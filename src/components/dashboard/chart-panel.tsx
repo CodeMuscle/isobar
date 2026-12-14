@@ -1,0 +1,187 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Card } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useMarketStream } from "@/hooks/market-stream";
+import { useNow } from "@/hooks/use-now";
+import { applyTick } from "@/lib/candles";
+import { formatNumber } from "@/lib/format";
+import { effectiveState, isUsable } from "@/lib/freshness";
+import { INSTRUMENTS, instrumentMeta, isInstrumentId, isTimeframe, TIMEFRAMES, tfSeconds } from "@/lib/instruments";
+import { formatAge } from "@/lib/time";
+import type { Candle, CandlesResponse, FeedState, InstrumentId, Timeframe } from "@/lib/types";
+import { CandleChart } from "./candle-chart";
+import { StatusChip } from "./status-chip";
+
+const EMPTY: Candle[] = [];
+
+async function fetchCandles(s: InstrumentId, t: Timeframe, signal: AbortSignal): Promise<CandlesResponse> {
+  const res = await fetch(`/api/candles?symbol=${s}&tf=${t}`, { cache: "no-store", signal });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as CandlesResponse;
+}
+const REFRESH_MS: Record<Timeframe, number> = {
+  "1m": 2 * 60_000,
+  "5m": 5 * 60_000,
+  "15m": 10 * 60_000,
+  "1h": 20 * 60_000,
+};
+
+export function ChartPanel() {
+  const [sym, setSym] = useState<InstrumentId>("XAUUSD");
+  const [tf, setTf] = useState<Timeframe>("5m");
+  const key = `${sym}:${tf}`;
+  // All series state is tagged with the selection it belongs to; a mismatch reads as "loading".
+  const [series, setSeries] = useState<{
+    key: string;
+    resp: CandlesResponse | null;
+    candles: Candle[];
+    error: string | null;
+  }>({ key: "", resp: null, candles: [], error: null });
+  const [hoverState, setHover] = useState<{ key: string; i: number | null }>({
+    key: "",
+    i: null,
+  });
+  const current = series.key === key;
+  const resp = current ? series.resp : null;
+  const candles = current ? series.candles : EMPTY;
+  const loadError = current ? series.error : null;
+  const hover = hoverState.key === key ? hoverState.i : null;
+  const { instruments, connected, clockSkewMs, onUpdate } = useMarketStream();
+  const now = useNow();
+  const meta = instrumentMeta(sym);
+  const snap = instruments[sym];
+  const feed = effectiveState(snap, connected, now + clockSkewMs);
+  const lastApplied = useRef(0);
+
+  useEffect(() => {
+    const ac = new AbortController();
+    const run = () =>
+      fetchCandles(sym, tf, ac.signal)
+        .then((data) => {
+          lastApplied.current = 0;
+          setSeries({ key, resp: data, candles: data.candles, error: null });
+        })
+        .catch((e: Error) => {
+          if (e.name === "AbortError") return;
+          setSeries((prev) => ({
+            ...(prev.key === key ? prev : { resp: null, candles: [] }),
+            key,
+            error: "Can't reach the app server",
+          }));
+        });
+    void run();
+    const t = setInterval(run, REFRESH_MS[tf]);
+    return () => {
+      ac.abort();
+      clearInterval(t);
+    };
+  }, [sym, tf, key]);
+
+  // Fold streamed prices into the last bar so the chart moves with the ticker.
+  useEffect(
+    () =>
+      onUpdate((u) => {
+        if (u.id !== sym || u.price === null || u.updatedAt === null) return;
+        if (!(u.state === "live" || u.state === "delayed")) return;
+        if (u.updatedAt <= lastApplied.current) return;
+        lastApplied.current = u.updatedAt;
+        const price = u.price;
+        const at = u.updatedAt;
+        setSeries((s) =>
+          s.key === key && s.candles.length ? { ...s, candles: applyTick(s.candles, price, at, tfSeconds(tf)) } : s,
+        );
+      }),
+    [onUpdate, sym, tf, key],
+  );
+
+  const shown = hover !== null ? candles[hover] : candles[candles.length - 1];
+  const prevIdx = hover !== null ? hover - 1 : candles.length - 2;
+  const prev = candles[Math.max(0, prevIdx)];
+
+  let chartState: FeedState;
+  let chartLabel: string | undefined;
+  if (loadError) {
+    chartState = "disconnected";
+    chartLabel = loadError;
+  } else if (!resp) chartState = "connecting";
+  else if (resp.candles.length === 0) {
+    chartState = feed === "unconfigured" ? "unconfigured" : "disconnected";
+    chartLabel = "No candles";
+  } else if (resp.stale) {
+    chartState = "stale";
+    chartLabel = `History ${formatAge(now - resp.fetchedAt)} old`;
+  } else chartState = feed;
+
+  return (
+    <Card aria-label="Chart" className="flex flex-col">
+      <div className="mb-3 flex flex-wrap items-center gap-2.5">
+        <Tabs value={sym} onValueChange={(v) => isInstrumentId(v) && setSym(v)}>
+          <TabsList aria-label="Symbol">
+            {INSTRUMENTS.map((i) => (
+              <TabsTrigger key={i.id} value={i.id}>
+                {i.id}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        <Tabs value={tf} onValueChange={(v) => isTimeframe(v) && setTf(v)}>
+          <TabsList aria-label="Timeframe">
+            {TIMEFRAMES.map((t) => (
+              <TabsTrigger key={t.id} value={t.id}>
+                {t.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        <div className="num text-muted-foreground flex flex-wrap gap-x-3.5 gap-y-1 text-xs" data-testid="ohlc">
+          {shown && prev ? (
+            <>
+              {(["open", "high", "low", "close"] as const).map((k) => (
+                <span key={k}>
+                  {k[0].toUpperCase()}{" "}
+                  <b className="text-foreground font-medium">{formatNumber(shown[k], meta.decimals)}</b>
+                </span>
+              ))}
+              <span className={shown.close >= prev.close ? "text-up" : "text-down"}>
+                {shown.close >= prev.close ? "+" : "−"}
+                {formatNumber(Math.abs(shown.close - prev.close), meta.decimals)} (
+                {shown.close >= prev.close ? "+" : "−"}
+                {Math.abs(((shown.close - prev.close) / prev.close) * 100).toFixed(2)}
+                %)
+              </span>
+            </>
+          ) : (
+            <span>O H L C —</span>
+          )}
+        </div>
+        <StatusChip state={chartState} label={chartLabel} className="ml-auto" />
+      </div>
+      <div className="relative flex min-h-[460px] flex-1 flex-col max-sm:min-h-[320px]">
+        <CandleChart
+          candles={candles}
+          decimals={meta.decimals}
+          seriesKey={`${sym}:${tf}`}
+          onHover={(i) => setHover({ key, i })}
+          dimmed={!isUsable(chartState)}
+        />
+        {candles.length === 0 && (
+          <div className="text-muted-foreground absolute inset-0 grid place-items-center text-center text-sm">
+            <div>
+              <p className="text-foreground m-0 font-medium">
+                {chartState === "connecting" ? "Loading candles…" : "No candle data"}
+              </p>
+              {resp?.error && <p className="m-0 mt-1 max-w-sm">{resp.error}</p>}
+              {loadError && <p className="m-0 mt-1">{loadError}</p>}
+            </div>
+          </div>
+        )}
+        <span className="pointer-events-none absolute top-2 left-3 text-[13px] font-semibold text-[#2e343c]">
+          {sym} · {TIMEFRAMES.find((t) => t.id === tf)!.label}
+          {resp?.source ? ` · ${resp.source}` : ""}
+        </span>
+      </div>
+    </Card>
+  );
+}
