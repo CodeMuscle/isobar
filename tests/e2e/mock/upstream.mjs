@@ -144,6 +144,10 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === "/bq/hubs/tick/negotiate" && req.method === "POST")
     return send({ negotiateVersion: 1, connectionToken: "mock-token", availableTransports: [] });
+  if (url.pathname === "/bq/api/latest") {
+    const syms = url.searchParams.getAll("symbols").filter((s) => s in BASE);
+    return send(Object.fromEntries(syms.map((s) => [s, bqTick(s)])));
+  }
   const bq = url.pathname.match(/^\/bq\/api\/([A-Z0-9]+)(\/ohlc)?$/);
   if (bq) {
     const [, sym, ohlc] = bq;
@@ -224,7 +228,9 @@ server.on("upgrade", (req, socket, head) => {
     bqWss.handleUpgrade(req, socket, head, (ws) => {
       let syms = [];
       const t = setInterval(() => {
-        for (const s of syms) ws.send(JSON.stringify({ type: 1, target: "ReceiveTick", arguments: [bqTick(s)] }) + RS);
+        // NAS100 is never streamed, so the suite covers the quote-polling fallback.
+        for (const s of syms.filter((x) => x !== "NAS100"))
+          ws.send(JSON.stringify({ type: 1, target: "ReceiveTick", arguments: [bqTick(s)] }) + RS);
       }, 400);
       const ping = setInterval(() => ws.send(JSON.stringify({ type: 6 }) + RS), 15_000);
       ws.on("message", (raw) => {

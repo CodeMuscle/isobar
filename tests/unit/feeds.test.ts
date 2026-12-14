@@ -6,7 +6,7 @@ import { tagNews } from "@/lib/news-tags";
 import { GateClosedError, RateGate } from "@/server/alltick/gate";
 import { AllTickError, tickMs, toCandles } from "@/server/alltick/parse";
 import { AllTickSocket } from "@/server/alltick/ws";
-import { dayReference, tickTime } from "@/server/biquote/rest";
+import { dayReference, extractTicks, tickTime } from "@/server/biquote/rest";
 import { SignalRHub } from "@/server/biquote/signalr";
 
 let cleanup: (() => void)[] = [];
@@ -135,6 +135,22 @@ describe("biquote", () => {
     const t = { symbol: "XAUUSD", mid: 102, dayDiffPercent: 2, lastQuoteAt: "2026-12-14T10:00:00Z" };
     expect(dayReference(t)).toBeCloseTo(100);
     expect(tickTime(t)).toBe(Date.UTC(2026, 11, 14, 10));
+  });
+
+  it("reads ticks in every shape the stream or REST might send", () => {
+    const mids = (raw: unknown, hint?: string) => extractTicks(raw, hint).map((t) => [t.symbol, t.mid]);
+    expect(mids([{ symbol: "XAUUSD", mid: 4171.2 }])).toEqual([["XAUUSD", 4171.2]]);
+    // MetaTrader style: bid/ask only, PascalCase
+    expect(mids([{ Symbol: "XAUUSD", Bid: 4171, Ask: 4171.4 }])).toEqual([["XAUUSD", 4171.2]]);
+    // [symbol, tick] arguments
+    expect(mids(["NAS100", { bid: 25810, ask: 25812 }], "NAS100")).toEqual([["NAS100", 25811]]);
+    // keyed by symbol, and wrapped
+    expect(mids({ XAUUSD: { mid: 1 }, XTIUSD: { mid: 2 } })).toEqual([
+      ["XAUUSD", 1],
+      ["XTIUSD", 2],
+    ]);
+    expect(mids({ data: [{ symbol: "BTCUSD", price: 92000 }] })).toEqual([["BTCUSD", 92000]]);
+    expect(mids([{ symbol: "XAUUSD", bid: 0, ask: 0 }])).toEqual([]);
   });
 
   it("speaks SignalR: negotiate, handshake, invoke and receive", async () => {

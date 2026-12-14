@@ -5,17 +5,43 @@ import { joinUrl } from "@/lib/url";
 
 const num = z.coerce.number().finite();
 
-export const biquoteTick = z.object({
-  symbol: z.string(),
-  mid: num,
-  bid: num.optional(),
-  ask: num.optional(),
-  dayDiffPercent: num.optional(),
-  timestamp: z.string().optional(),
-  lastQuoteAt: z.string().optional(),
-  marketState: z.enum(["open", "closed"]).optional(),
-  stale: z.boolean().optional(),
-});
+/**
+ * A quote from REST or the stream. Streamed ticks may carry only bid/ask (MetaTrader style),
+ * so mid is derived when it's missing; field names are matched case-insensitively.
+ */
+export const biquoteTick = z.preprocess(
+  (raw) =>
+    raw && typeof raw === "object" && !Array.isArray(raw)
+      ? Object.fromEntries(Object.entries(raw).map(([k, v]) => [k.charAt(0).toLowerCase() + k.slice(1), v]))
+      : raw,
+  z
+    .object({
+      symbol: z.string(),
+      mid: num.optional(),
+      bid: num.optional(),
+      ask: num.optional(),
+      price: num.optional(),
+      last: num.optional(),
+      dayDiffPercent: num.optional(),
+      timestamp: z.string().optional(),
+      lastQuoteAt: z.string().optional(),
+      marketState: z.enum(["open", "closed"]).optional(),
+      stale: z.boolean().optional(),
+    })
+    .transform((t, ctx) => {
+      const mid =
+        t.mid ??
+        (t.bid !== undefined && t.ask !== undefined && t.bid > 0 && t.ask > 0 ? (t.bid + t.ask) / 2 : undefined) ??
+        t.price ??
+        (t.last ? t.last : undefined) ??
+        t.bid;
+      if (mid === undefined || !(mid > 0)) {
+        ctx.addIssue({ code: "custom", message: "no price" });
+        return z.NEVER;
+      }
+      return { ...t, mid };
+    }),
+);
 export type BiquoteTick = z.infer<typeof biquoteTick>;
 
 /** When the quote was taken, in epoch ms (falls back to now). */
@@ -56,6 +82,42 @@ async function get(base: string, path: string, params: Record<string, string> = 
   });
   if (!res.ok) throw new Error(`biquote HTTP ${res.status} for ${url.pathname}`);
   return (await res.json()) as unknown;
+}
+
+/** Latest quotes for several symbols in one request (biquote allows 15,000 requests a minute). */
+export async function fetchLatest(base: string, symbols: string[]): Promise<BiquoteTick[]> {
+  const url = joinUrl(base, "/api/latest");
+  for (const s of symbols) url.searchParams.append("symbols", s);
+  url.searchParams.set("allowStale", "true");
+  const res = await fetch(url, {
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+    signal: AbortSignal.timeout(5_000),
+  });
+  if (!res.ok) throw new Error(`biquote HTTP ${res.status} for /api/latest`);
+  return extractTicks(await res.json());
+}
+
+/** Pulls every quote out of whatever shape a response or stream message has. */
+export function extractTicks(raw: unknown, symbolHint?: string): BiquoteTick[] {
+  const out: BiquoteTick[] = [];
+  const visit = (v: unknown, hint?: string, depth = 0) => {
+    if (depth > 4 || v === null || typeof v !== "object") return;
+    if (Array.isArray(v)) {
+      // [symbol, tick] pairs as well as plain lists
+      if (v.length === 2 && typeof v[0] === "string" && v[1] && typeof v[1] === "object")
+        return visit(v[1], v[0], depth + 1);
+      return v.forEach((x) => visit(x, hint, depth + 1));
+    }
+    const obj = v as Record<string, unknown>;
+    const withSymbol = obj.symbol || obj.Symbol ? obj : hint ? { ...obj, symbol: hint } : obj;
+    const t = biquoteTick.safeParse(withSymbol);
+    if (t.success) return void out.push(t.data);
+    // Keyed by symbol ({ XAUUSD: {...} }) or wrapped ({ data: [...] }).
+    for (const [k, x] of Object.entries(obj)) visit(x, /^[A-Z0-9._]{3,15}$/.test(k) ? k : hint, depth + 1);
+  };
+  visit(raw, symbolHint);
+  return out;
 }
 
 export async function fetchTick(base: string, symbol: string): Promise<BiquoteTick> {

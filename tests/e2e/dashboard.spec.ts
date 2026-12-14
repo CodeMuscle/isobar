@@ -77,7 +77,9 @@ test.describe("with live upstreams (mocked)", () => {
       .poll(async () => (await (await request.get(`${LIVE}/api/health`)).json()).hub.listeners)
       .toBeGreaterThanOrEqual(3);
     const health = await (await request.get(`${LIVE}/api/health`)).json();
-    expect(health.hub.transports).toMatchObject({ XAUUSD: "ws", WTOIL: "ws", USTEC: "ws", BTCUSD: "ws" });
+    // USTEC isn't streamed by the mock: it stays live through one-second quote polling.
+    expect(health.hub.transports).toMatchObject({ XAUUSD: "ws", WTOIL: "ws", USTEC: "poll", BTCUSD: "ws" });
+    expect(health.hub.biquoteStreamAgeSeconds.USTEC).toBeNull();
     expect(health.hub.biquoteSymbols).toMatchObject({ XAUUSD: "XAUUSD", WTOIL: "XTIUSD", USTEC: "NAS100" });
     expect(JSON.stringify(health)).not.toMatch(/test-key|test-fh/);
     await ctx.close();

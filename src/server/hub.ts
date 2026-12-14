@@ -17,7 +17,9 @@ import { AllTickRest } from "./alltick/rest";
 import { AllTickSocket } from "./alltick/ws";
 import {
   dayReference,
+  extractTicks,
   fetchCandles as biquoteCandles,
+  fetchLatest,
   fetchTick,
   resolveSymbol,
   tickTime,
@@ -48,7 +50,8 @@ const list = (v: string) =>
     .split(",")
     .map((c) => c.trim())
     .filter(Boolean);
-type Transport = "ws" | "rest" | "none";
+/** ws: streamed; poll: real-time quotes fetched every second; rest: budgeted polling (delayed). */
+type Transport = "ws" | "poll" | "rest" | "none";
 type Listener = (ev: StreamEvent) => void;
 
 interface CandleEntry {
@@ -114,6 +117,9 @@ export class MarketHub {
    * biquote's clock runs ahead of UTC, in whole hours (0 if its times are UTC).
    */
   private bqOffsetMs = 0;
+  private readonly bqLastStream = new Map<InstrumentId, number>();
+  private bqPollTimer: ReturnType<typeof setTimeout> | null = null;
+  private bqSampleLogged = false;
   private atHoursTimer: ReturnType<typeof setInterval> | null = null;
   private atRefTimer: ReturnType<typeof setInterval> | null = null;
   private coinbase: CoinbaseTicker | null = null;
@@ -226,6 +232,12 @@ export class MarketHub {
       allTickConfigured: Boolean(this.atRest),
       allTickCodes: Object.fromEntries(this.atActive),
       biquoteSymbols: Object.fromEntries(this.bqSymbol),
+      biquoteStreamAgeSeconds: Object.fromEntries(
+        [...this.bqSymbol.keys()].map((id) => [
+          id,
+          this.bqLastStream.has(id) ? Math.round((Date.now() - this.bqLastStream.get(id)!) / 1000) : null,
+        ]),
+      ),
       biquoteClockOffsetHours: this.bqOffsetMs / 3_600_000,
       allTickRest: this.atGate.stats(),
       transports: Object.fromEntries(this.transport),
@@ -301,6 +313,8 @@ export class MarketHub {
     this.bqHub = null;
     if (this.bqTimer) clearInterval(this.bqTimer);
     this.bqTimer = null;
+    if (this.bqPollTimer) clearTimeout(this.bqPollTimer);
+    this.bqPollTimer = null;
     if (this.atHoursTimer) clearInterval(this.atHoursTimer);
     if (this.atRefTimer) clearInterval(this.atRefTimer);
     this.atHoursTimer = null;
@@ -328,23 +342,27 @@ export class MarketHub {
     return [...this.bqCandidates.keys()].filter((id) => !this.refused.has(id));
   }
 
-  private applyBiquoteTick(id: InstrumentId, raw: unknown, viaStream: boolean) {
+  private applyBiquoteTick(id: InstrumentId, raw: unknown, via: "stream" | "poll" | "quote") {
     const t = biquoteTick.safeParse(raw);
     if (!t.success) return;
+    const viaStream = via === "stream";
+    if (viaStream) this.bqLastStream.set(id, Date.now());
+    // A polled quote that is fresh counts as live; once the stream delivers, it takes over.
+    if (via === "poll" && !t.data.stale && this.transport.get(id) !== "ws") this.transport.set(id, "poll");
     const s = this.snaps.get(id)!;
     const ref = dayReference(t.data);
     if (ref !== null) s.reference = ref;
     if (t.data.marketState) s.marketOpen = t.data.marketState === "open";
-    if (!viaStream && t.data.marketState === "open" && t.data.stale === false) {
+    if (via === "quote" && t.data.marketState === "open" && t.data.stale === false) {
       const ahead = tickTime(t.data) - Date.now();
       const offset = Math.abs(ahead) > 30 * 60_000 ? Math.round(ahead / 3_600_000) * 3_600_000 : 0;
       if (offset !== this.bqOffsetMs) log.info("biquote clock offset", { hours: offset / 3_600_000 });
       this.bqOffsetMs = offset;
     }
-    // Streamed ticks are stamped on arrival; quotes use their own time, corrected and never in the future.
-    const ts = viaStream ? Date.now() : Math.min(Date.now(), tickTime(t.data) - this.bqOffsetMs);
+    // Streamed and polled ticks are stamped on arrival; quotes use their own time, corrected and never in the future.
+    const ts = via !== "quote" ? Date.now() : Math.min(Date.now(), tickTime(t.data) - this.bqOffsetMs);
     // A REST quote must not roll back a newer streamed price.
-    if (!viaStream && s.updatedAt !== null && ts <= s.updatedAt) {
+    if (via === "quote" && s.updatedAt !== null && ts <= s.updatedAt) {
       this.recomputeState(id);
       return;
     }
@@ -370,17 +388,22 @@ export class MarketHub {
     this.bqHub = new SignalRHub(hubUrl, {
       onOpen: (hub) => void this.subscribeBiquote(hub),
       onMessage: (target, args) => {
-        if (!/tick/i.test(target)) return;
-        for (const a of args.flat()) {
-          const sym = (a as { symbol?: unknown })?.symbol;
-          const id = typeof sym === "string" ? this.bqSymbolToId.get(sym.toUpperCase()) : undefined;
-          if (id) this.applyBiquoteTick(id, a, true);
+        if (!this.bqSampleLogged) {
+          // One sample, to make an unexpected message shape easy to diagnose from the logs.
+          this.bqSampleLogged = true;
+          log.info("biquote first stream message", { target, sample: JSON.stringify(args).slice(0, 400) });
+        }
+        const hint = typeof args[0] === "string" ? args[0] : undefined;
+        for (const t of extractTicks(args, hint)) {
+          const id = this.bqSymbolToId.get(t.symbol.toUpperCase());
+          if (id) this.applyBiquoteTick(id, t, "stream");
         }
       },
       onStatus: (up, reason) => {
         if (up) return;
         for (const id of this.bqIds()) {
           if (this.transport.get(id) !== "ws") continue;
+          this.bqLastStream.delete(id);
           this.transport.set(id, "none");
           this.setState(id, "disconnected", `biquote stream ${reason ?? "down"}; reconnecting`);
           for (const [key, entry] of this.candles) if (key.startsWith(`${id}:`)) entry.fetchedAt = 0;
@@ -388,6 +411,29 @@ export class MarketHub {
       },
     });
     this.bqHub.start();
+    // If the stream is quiet for a symbol (blocked, or a message shape we don't read), poll quotes
+    // every second instead; biquote allows 15,000 requests a minute, so this is well inside it.
+    const poll = async () => {
+      this.bqPollTimer = null;
+      if (!this.running) return;
+      const quiet = [...this.bqSymbol].filter(([id]) => Date.now() - (this.bqLastStream.get(id) ?? 0) > 5_000);
+      if (quiet.length) {
+        try {
+          const ticks = await fetchLatest(
+            base,
+            quiet.map(([, sym]) => sym),
+          );
+          for (const t of ticks) {
+            const id = this.bqSymbolToId.get(t.symbol.toUpperCase());
+            if (id) this.applyBiquoteTick(id, t, "poll");
+          }
+        } catch (e) {
+          log.debug("biquote poll failed", { error: String(e) });
+        }
+      }
+      if (this.running) this.bqPollTimer = setTimeout(() => void poll(), this.cfg.BIQUOTE_POLL_MS);
+    };
+    this.bqPollTimer = setTimeout(() => void poll(), 3_000);
     // Market open/closed and the day's change come with quotes; refresh them now and then.
     this.bqTimer = setInterval(() => void this.refreshBiquoteQuotes(), 5 * 60_000);
   }
@@ -405,7 +451,7 @@ export class MarketHub {
           if (!found) return null;
           this.bqSymbol.set(id, found.symbol);
           this.bqSymbolToId.set(found.symbol.toUpperCase(), id);
-          this.applyBiquoteTick(id, found.tick, false);
+          this.applyBiquoteTick(id, found.tick, "quote");
           return found.symbol;
         })
         .finally(() => this.bqResolving.delete(id));
@@ -431,7 +477,7 @@ export class MarketHub {
   private async refreshBiquoteQuotes() {
     for (const [id, sym] of this.bqSymbol) {
       try {
-        this.applyBiquoteTick(id, await fetchTick(this.cfg.BIQUOTE_URL, sym), false);
+        this.applyBiquoteTick(id, await fetchTick(this.cfg.BIQUOTE_URL, sym), "quote");
       } catch (e) {
         log.warn("biquote quote failed", { id, error: String(e) });
       }
@@ -674,7 +720,7 @@ export class MarketHub {
     s.price = price;
     s.updatedAt = ts;
     if (reference !== undefined) s.reference = reference;
-    if (this.transport.get(id) === "ws") s.marketOpen = true;
+    if (this.transport.get(id) === "ws" && this.sources.get(id) !== "biquote") s.marketOpen = true;
     s.message = undefined;
     this.recomputeState(id, false);
     for (const [key, entry] of this.candles) {
@@ -692,7 +738,7 @@ export class MarketHub {
     if ((this.sources.get(id) === "twelvedata" && !this.rest) || this.refused.has(id)) state = "unconfigured";
     else if (s.price === null) state = t === "none" ? s.state : "connecting";
     else if (s.marketOpen === false) state = "closed";
-    else if (t === "ws") state = "live";
+    else if (t === "ws" || t === "poll") state = "live";
     else if (t === "rest") state = "delayed";
     else state = s.state === "disconnected" ? "disconnected" : "connecting";
     s.state = state;

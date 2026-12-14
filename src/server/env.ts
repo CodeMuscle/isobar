@@ -37,6 +37,8 @@ const schema = z.object({
   FEED_INSTRUMENTS: z.string().default("XAUUSD,WTOIL,USTEC"),
   BIQUOTE_URL: z.string().url().default("https://biquote.io"),
   BIQUOTE_HUB_PATH: z.string().default("/hubs/tick"),
+  /** Quote polling interval used only while the stream is quiet for a symbol. */
+  BIQUOTE_POLL_MS: z.coerce.number().int().min(250).default(1000),
   /** biquote symbol names, comma-separated; the first one biquote quotes is used. */
   BIQUOTE_SYMBOL_XAUUSD: z.string().default("XAUUSD,GOLD"),
   BIQUOTE_SYMBOL_BTCUSD: z.string().default("BTCUSD"),
