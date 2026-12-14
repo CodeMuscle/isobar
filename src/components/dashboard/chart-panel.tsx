@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Card } from "@/components/ui/card";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Card, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useMarketStream } from "@/hooks/market-stream";
 import { useNow } from "@/hooks/use-now";
@@ -9,9 +9,11 @@ import { applyTick } from "@/lib/candles";
 import { formatNumber } from "@/lib/format";
 import { effectiveState, isUsable } from "@/lib/freshness";
 import { INSTRUMENTS, instrumentMeta, isInstrumentId, isTimeframe, TIMEFRAMES, tfSeconds } from "@/lib/instruments";
-import { formatAge } from "@/lib/time";
+import { formatAge, formatIstTime } from "@/lib/time";
 import type { Candle, CandlesResponse, FeedState, InstrumentId, Timeframe } from "@/lib/types";
+import { runStrategies } from "@/lib/strategies";
 import { CandleChart } from "./candle-chart";
+import { StrategyPanel } from "./strategy-panel";
 import { StatusChip } from "./status-chip";
 
 const EMPTY: Candle[] = [];
@@ -96,6 +98,9 @@ export function ChartPanel() {
     [onUpdate, sym, tf, key],
   );
 
+  const [showLevels, setShowLevels] = useState(true);
+  const strat = useMemo(() => runStrategies({ candles, tf, decimals: meta.decimals }), [candles, tf, meta.decimals]);
+
   const shown = hover !== null ? candles[hover] : candles[candles.length - 1];
   const prevIdx = hover !== null ? hover - 1 : candles.length - 2;
   const prev = candles[Math.max(0, prevIdx)];
@@ -114,74 +119,97 @@ export function ChartPanel() {
     chartLabel = `History ${formatAge(now - resp.fetchedAt)} old`;
   } else chartState = feed;
 
+  const lastTick = snap?.updatedAt ?? null;
   return (
-    <Card aria-label="Chart" className="flex flex-col">
-      <div className="mb-3 flex flex-wrap items-center gap-2.5">
-        <Tabs value={sym} onValueChange={(v) => isInstrumentId(v) && setSym(v)}>
-          <TabsList aria-label="Symbol">
-            {INSTRUMENTS.map((i) => (
-              <TabsTrigger key={i.id} value={i.id}>
-                {i.id}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <Tabs value={tf} onValueChange={(v) => isTimeframe(v) && setTf(v)}>
-          <TabsList aria-label="Timeframe">
-            {TIMEFRAMES.map((t) => (
-              <TabsTrigger key={t.id} value={t.id}>
-                {t.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <div className="num text-muted-foreground flex flex-wrap gap-x-3.5 gap-y-1 text-xs" data-testid="ohlc">
-          {shown && prev ? (
-            <>
-              {(["open", "high", "low", "close"] as const).map((k) => (
-                <span key={k}>
-                  {k[0].toUpperCase()}{" "}
-                  <b className="text-foreground font-medium">{formatNumber(shown[k], meta.decimals)}</b>
-                </span>
-              ))}
-              <span className={shown.close >= prev.close ? "text-up" : "text-down"}>
-                {shown.close >= prev.close ? "+" : "−"}
-                {formatNumber(Math.abs(shown.close - prev.close), meta.decimals)} (
-                {shown.close >= prev.close ? "+" : "−"}
-                {Math.abs(((shown.close - prev.close) / prev.close) * 100).toFixed(2)}
-                %)
-              </span>
-            </>
-          ) : (
-            <span>O H L C —</span>
-          )}
+    <div className="flex flex-col gap-4">
+      <Card aria-label="Live chart" className="flex flex-col" data-testid="live-chart">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
+          <CardTitle className="text-foreground text-sm font-semibold">Live chart</CardTitle>
+          <span className="num text-muted-foreground text-[11px]" data-testid="last-tick">
+            {lastTick && isUsable(feed)
+              ? `Last tick ${formatIstTime(lastTick, true).replace(" ", `.${String(lastTick % 1000).padStart(3, "0")} `)} IST · ${snap?.source ?? ""}`
+              : ""}
+          </span>
         </div>
-        <StatusChip state={chartState} label={chartLabel} className="ml-auto" />
-      </div>
-      <div className="relative flex min-h-[460px] flex-1 flex-col max-sm:min-h-[320px]">
-        <CandleChart
-          candles={candles}
-          decimals={meta.decimals}
-          seriesKey={`${sym}:${tf}`}
-          onHover={(i) => setHover({ key, i })}
-          dimmed={!isUsable(chartState)}
-        />
-        {candles.length === 0 && (
-          <div className="text-muted-foreground absolute inset-0 grid place-items-center text-center text-sm">
-            <div>
-              <p className="text-foreground m-0 font-medium">
-                {chartState === "connecting" ? "Loading candles…" : "No candle data"}
-              </p>
-              {resp?.error && <p className="m-0 mt-1 max-w-sm">{resp.error}</p>}
-              {loadError && <p className="m-0 mt-1">{loadError}</p>}
-            </div>
+        <div className="mb-3 flex flex-wrap items-center gap-2.5">
+          <Tabs value={sym} onValueChange={(v) => isInstrumentId(v) && setSym(v)}>
+            <TabsList aria-label="Symbol">
+              {INSTRUMENTS.map((i) => (
+                <TabsTrigger key={i.id} value={i.id}>
+                  {i.id}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+          <Tabs value={tf} onValueChange={(v) => isTimeframe(v) && setTf(v)}>
+            <TabsList aria-label="Timeframe">
+              {TIMEFRAMES.map((t) => (
+                <TabsTrigger key={t.id} value={t.id}>
+                  {t.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+          <div className="num text-muted-foreground flex flex-wrap gap-x-3.5 gap-y-1 text-xs" data-testid="ohlc">
+            {shown && prev ? (
+              <>
+                {(["open", "high", "low", "close"] as const).map((k) => (
+                  <span key={k}>
+                    {k[0].toUpperCase()}{" "}
+                    <b className="text-foreground font-medium">{formatNumber(shown[k], meta.decimals)}</b>
+                  </span>
+                ))}
+                <span className={shown.close >= prev.close ? "text-up" : "text-down"}>
+                  {shown.close >= prev.close ? "+" : "−"}
+                  {formatNumber(Math.abs(shown.close - prev.close), meta.decimals)} (
+                  {shown.close >= prev.close ? "+" : "−"}
+                  {Math.abs(((shown.close - prev.close) / prev.close) * 100).toFixed(2)}
+                  %)
+                </span>
+              </>
+            ) : (
+              <span>O H L C —</span>
+            )}
           </div>
-        )}
-        <span className="pointer-events-none absolute top-2 left-3 text-[13px] font-semibold text-[#2e343c]">
-          {sym} · {TIMEFRAMES.find((t) => t.id === tf)!.label}
-          {resp?.source ? ` · ${resp.source}` : ""}
-        </span>
-      </div>
-    </Card>
+          <StatusChip state={chartState} label={chartLabel} className="ml-auto" />
+        </div>
+        <div className="relative flex min-h-[460px] flex-1 flex-col max-sm:min-h-[320px]">
+          <CandleChart
+            candles={candles}
+            decimals={meta.decimals}
+            seriesKey={`${sym}:${tf}`}
+            onHover={(i) => setHover({ key, i })}
+            dimmed={!isUsable(chartState)}
+            levels={showLevels ? strat.levels : []}
+          />
+          {candles.length === 0 && (
+            <div className="text-muted-foreground absolute inset-0 grid place-items-center text-center text-sm">
+              <div>
+                <p className="text-foreground m-0 font-medium">
+                  {chartState === "connecting" ? "Loading candles…" : "No candle data"}
+                </p>
+                {resp?.error && <p className="m-0 mt-1 max-w-sm">{resp.error}</p>}
+                {loadError && <p className="m-0 mt-1">{loadError}</p>}
+              </div>
+            </div>
+          )}
+          <span className="pointer-events-none absolute top-2 left-3 text-[13px] font-semibold text-[#2e343c]">
+            {sym} · {TIMEFRAMES.find((t) => t.id === tf)!.label}
+            {resp?.source ? ` · ${resp.source}` : ""}
+          </span>
+        </div>
+      </Card>
+      <StrategyPanel
+        sym={sym}
+        tf={tf}
+        decimals={meta.decimals}
+        setups={strat.setups}
+        context={strat.context}
+        usable={isUsable(chartState)}
+        enoughData={candles.length >= 30}
+        showLevels={showLevels}
+        onShowLevels={setShowLevels}
+      />
+    </div>
   );
 }

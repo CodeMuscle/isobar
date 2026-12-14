@@ -12,7 +12,7 @@ describe("MarketHub", () => {
   it("marks Twelve Data instruments unconfigured without a key and never calls upstream for them", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    const hub = new MarketHub(parseEnv({ BTC_SOURCE: "twelvedata" }));
+    const hub = new MarketHub(parseEnv({ BTC_SOURCE: "twelvedata", FEED_SOURCE: "twelvedata" }));
     const states = hub.snapshot().map((s) => s.state);
     expect(states).toEqual(["unconfigured", "unconfigured", "unconfigured", "unconfigured"]);
     const c = await hub.getCandles("XAUUSD", "5m");
@@ -45,6 +45,7 @@ describe("MarketHub", () => {
     );
     const hub = new MarketHub(
       parseEnv({
+        FEED_SOURCE: "twelvedata",
         TWELVEDATA_API_KEY: "secret-key",
         TWELVEDATA_MODE: "rest",
         TWELVEDATA_CREDITS_PER_MINUTE: "100",
@@ -87,7 +88,9 @@ describe("MarketHub", () => {
         return json({ values: [{ datetime: "2026-12-14 10:00:00", open: "1", high: "2", low: "0.5", close: "1.5" }] });
       }),
     );
-    const hub = new MarketHub(parseEnv({ TWELVEDATA_API_KEY: "k", TWELVEDATA_CREDITS_PER_MINUTE: "10" }));
+    const hub = new MarketHub(
+      parseEnv({ FEED_SOURCE: "twelvedata", TWELVEDATA_API_KEY: "k", TWELVEDATA_CREDITS_PER_MINUTE: "10" }),
+    );
     const [x, y] = await Promise.all([hub.getCandles("XAUUSD", "1m"), hub.getCandles("XAUUSD", "1m")]);
     await hub.getCandles("XAUUSD", "1m");
     expect(n).toBe(1);
@@ -97,7 +100,9 @@ describe("MarketHub", () => {
 
   it("serves an error, not invented data, when over the credit budget", async () => {
     vi.stubGlobal("fetch", vi.fn());
-    const hub = new MarketHub(parseEnv({ TWELVEDATA_API_KEY: "k", TWELVEDATA_CREDITS_PER_MINUTE: "0" }));
+    const hub = new MarketHub(
+      parseEnv({ FEED_SOURCE: "twelvedata", TWELVEDATA_API_KEY: "k", TWELVEDATA_CREDITS_PER_MINUTE: "0" }),
+    );
     const c = await hub.getCandles("USTEC", "1h");
     expect(c.candles).toEqual([]);
     expect(c.stale).toBe(true);

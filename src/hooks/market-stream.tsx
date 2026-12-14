@@ -46,15 +46,26 @@ export function MarketStreamProvider({ children }: { children: React.ReactNode }
     let es: EventSource | null = null;
     let retry: ReturnType<typeof setTimeout> | null = null;
     let closed = false;
+    let rotating = false;
 
     const open = () => {
       es = new EventSource("/api/stream");
+      es.onopen = () => {
+        rotating = false;
+      };
       es.onmessage = (m) => {
         lastMsg.current = Date.now();
         let ev: StreamEvent;
         try {
           ev = JSON.parse(m.data) as StreamEvent;
         } catch {
+          return;
+        }
+        if (ev.type === "rotate") {
+          // Planned hand-over: reconnect at once without flagging the feed as down.
+          rotating = true;
+          es?.close();
+          open();
           return;
         }
         if (ev.type === "update") listeners.current.forEach((l) => l(ev.instrument));
@@ -83,6 +94,7 @@ export function MarketStreamProvider({ children }: { children: React.ReactNode }
         });
       };
       es.onerror = () => {
+        if (rotating) return;
         // EventSource retries by itself; the UI shows disconnected until data flows again.
         setState((s) => (s.connected ? { ...s, connected: false } : s));
       };

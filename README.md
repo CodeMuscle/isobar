@@ -2,7 +2,7 @@
 
 # Isobar
 
-**Market pressure at a glance. A one-screen market dashboard in IST: live prices, a countdown to the next high-impact release, candles, a paper desk and the economic calendar.**
+**Market pressure at a glance. A one-screen market dashboard in IST: tick-by-tick prices, a live chart with a strategy scanner (CRT, ICT, SMC and more), market sessions, news, a countdown to the next high-impact release and the economic calendar.**
 
 [![CI](https://github.com/CodeMuscle/isobar/actions/workflows/ci.yml/badge.svg)](https://github.com/CodeMuscle/isobar/actions/workflows/ci.yml)
 ![Next.js](https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs)
@@ -10,9 +10,9 @@
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind-v4-38bdf8?logo=tailwindcss&logoColor=white)
 ![Node](https://img.shields.io/badge/node-%E2%89%A522-339933?logo=nodedotjs&logoColor=white)
 
-<img src="docs/screenshot.png" alt="Isobar dashboard: IST clock, four price cards, next-release countdown, candlestick chart, paper desk and economic calendar" width="100%">
+<img src="docs/screenshot.png" alt="Isobar design: sidebar, IST clock, four price cards, next-release countdown, market sessions, open positions and paper desk" width="100%">
 
-<sub>UI preview rendered against the project's test mock. The numbers in the image are not market data.</sub>
+<sub>Design preview with sample data. The numbers in the image are not market data.</sub>
 
 </div>
 
@@ -27,7 +27,8 @@
 - [Data sources](#data-sources)
 - [Quick start](#quick-start)
 - [Configuration](#configuration)
-- [Running on the Twelve Data free plan](#running-on-the-twelve-data-free-plan)
+- [Strategy scanner](#strategy-scanner)
+- [Running on free plans](#running-on-free-plans)
 - [Deployment](#deployment)
 - [HTTP API](#http-api)
 - [Project structure](#project-structure)
@@ -40,13 +41,16 @@
 
 ## Features
 
-| Widget           | What it shows                                                                                                                                                  |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Header**       | Live IST clock and cards for **XAUUSD**, **BTCUSD**, **WTOIL** and **USTEC**: price, change versus previous close (24h for BTC), and feed status.              |
-| **Next release** | Countdown to the next high-impact release, with forecast, previous and a "higher/lower than forecast" reaction guide. Releases at the same minute are grouped. |
-| **Chart**        | Candlesticks for any symbol at 1m, 5m, 15m or 1H, with an OHLC readout on hover. Live ticks update the last bar. Times are shown in IST.                       |
-| **Paper desk**   | Open long or short paper trades at the live price, with optional stop and target. Shows floating and booked P&L for the IST day. Stored only in your browser.  |
-| **Calendar**     | Upcoming and past releases grouped by IST day, with impact level and the next high-impact row highlighted.                                                     |
+| Widget               | What it shows                                                                                                                                                                                        |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Header**           | Live IST clock and cards for **XAUUSD**, **BTCUSD**, **WTOIL** and **USTEC**: tick-by-tick price, change on the day (24h for BTC), source and feed status.                                           |
+| **Next release**     | Countdown to the next high-impact release, with forecast, previous and a "higher/lower than forecast" reaction guide. Releases at the same minute are grouped.                                       |
+| **Live chart**       | Candlesticks for any symbol at 1m, 5m, 15m or 1H. Every tick updates the last bar as it arrives; the header shows the last tick time to the millisecond. Strategy levels can be drawn on the chart.  |
+| **Strategy scanner** | Reads the chart's candles on every update and lists active and forming setups (CRT, ICT, SMC, trend, momentum, breakout, reversal) with entry, stop, target and R:R. See [below](#strategy-scanner). |
+| **Market news**      | Headlines from Finnhub, refreshed every minute, tagged Gold, Bitcoin, Oil, Nasdaq or Macro, with filters.                                                                                            |
+| **Market sessions**  | Sydney, Tokyo, London and New York in IST with daylight saving handled per city: open/closed, countdowns, a day bar with a now marker, and the London–New York overlap.                              |
+| **Paper desk**       | Open long or short paper trades at the live price, with optional stop and target. Shows floating and booked P&L for the IST day. Stored only in your browser.                                        |
+| **Calendar**         | Upcoming and past releases grouped by IST day, with impact level and the next high-impact row highlighted.                                                                                           |
 
 **Every widget states its data status.** Each one shows `Live`, `Delayed`, `Closed`, `Stale`, `Disconnected` or `No feed`. When data is missing or old, the widget says so; it never fills the gap with sample or simulated numbers.
 
@@ -55,22 +59,29 @@
 ```mermaid
 flowchart LR
   subgraph Upstream
-    TDWS[Twelve Data<br/>WebSocket]
-    TDREST[Twelve Data<br/>REST]
+    BQ[biquote<br/>SignalR + REST]
+    AT[AllTick<br/>WebSocket + REST]
+    TD[Twelve Data<br/>WebSocket + REST]
     CB[Coinbase<br/>WebSocket + REST]
+    FH[Finnhub<br/>news]
     FF[Calendar feed<br/>JSON]
   end
   subgraph Server["Next.js server (one long-running Node process)"]
     HUB[MarketHub<br/>single upstream connection<br/>credit limiter · caches]
     CAL[Calendar service<br/>cache]
+    NEWS[News service<br/>cache]
     SSE["/api/stream (SSE)"]
     CANDLES["/api/candles"]
     CALAPI["/api/calendar"]
+    NEWSAPI["/api/news"]
   end
-  TDWS --> HUB
-  TDREST --> HUB
+  BQ --> HUB
+  AT --> HUB
+  TD --> HUB
   CB --> HUB
   FF --> CAL
+  FH --> NEWS
+  NEWS --> NEWSAPI
   HUB --> SSE
   HUB --> CANDLES
   CAL --> CALAPI
@@ -78,11 +89,13 @@ flowchart LR
   SSE --> B2[Browser tab]
   CANDLES --> B1
   CALAPI --> B1
+  NEWSAPI --> B1
 ```
 
 - **One upstream connection, fanned out.** Browsers never call a data provider. One `MarketHub` per server process holds the provider connections and pushes updates to every open tab over Server-Sent Events. Ten open tabs use the same number of upstream credits as one.
 - **On-demand.** Feeds open when the first viewer connects and close `IDLE_SHUTDOWN_SECONDS` after the last one leaves, so no credits are spent while nobody is watching.
-- **WebSocket where the plan allows, REST otherwise.** In `auto` mode the hub subscribes over the Twelve Data WebSocket. Any symbol the plan refuses moves to REST polling at an interval worked out from the credit budget.
+- **Streaming first.** Gold, oil and the Nasdaq stream tick by tick from biquote (SignalR) or AllTick (WebSocket); Bitcoin from Coinbase. Updates reach the browser at up to 10 per second per symbol. With Twelve Data, symbols the plan refuses on the WebSocket move to REST polling sized to the credit budget.
+- **Provider names are resolved, not guessed.** Each instrument lists candidate symbol names (`BIQUOTE_SYMBOL_*`, `ALLTICK_CODE_*`); the hub uses the first one the provider actually quotes and reports it in `/api/health`.
 - **Built for a shared API key.** `CreditLimiter` caps this app at its configured share per minute and per UTC day. It also pauses when Twelve Data reports that the account has no credits left (HTTP `429` or `api-credits-left: 0`), so usage by another app on the same key is respected too.
 - **Spends credits only where they change something.** Quotes load first, so closed markets aren't polled. Symbols the plan doesn't cover are marked `No feed` and never requested again. Concurrent candle requests are merged into one upstream call and cached per symbol and timeframe.
 - **Recovers on its own.** Upstream sockets reconnect with jittered exponential backoff, a connect timeout and a silence watchdog. In the browser, a watchdog on server pings marks the page `Disconnected` within seconds of losing the server.
@@ -90,23 +103,26 @@ flowchart LR
 
 ## Data sources
 
-| Data                                         | Source                                                                               | Cost                | Notes                                                                                                        |
-| -------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------- | ------------------------------------------------------------------------------------------------------------ |
-| XAUUSD, WTOIL, USTEC prices and candles      | [Twelve Data](https://twelvedata.com)                                                | Your plan's credits | Symbols are configurable. See [plan coverage](#running-on-the-twelve-data-free-plan).                        |
-| BTCUSD prices and candles                    | [Coinbase Exchange](https://docs.cdp.coinbase.com/exchange/docs/welcome) public feed | Free, no key        | Set `BTC_SOURCE=twelvedata` to use Twelve Data instead.                                                      |
-| Economic calendar and next-release countdown | Forex Factory weekly export (`nfs.faireconomy.media`)                                | Free, no key        | Unofficial, refreshed about hourly, **no actual figures**. Cached server-side for 15 minutes to stay polite. |
+| Data                                         | Default source                                                                       | Cost         | Notes                                                                                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------------------------ | ------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| XAUUSD, WTOIL, USTEC prices and candles      | [biquote](https://biquote.io)                                                        | Free, no key | CFD prices from a MetaTrader 5 broker feed (mid of bid/ask), streamed over SignalR. Not exchange data. Switch with `FEED_SOURCE`. |
+| Alternative: same instruments                | [AllTick](https://alltick.co)                                                        | Free key     | `FEED_SOURCE=alltick`. Free plan: one WebSocket per token, 5 symbols, REST once per 10 s and 1,000 a day.                         |
+| Alternative: same instruments                | [Twelve Data](https://twelvedata.com)                                                | Your plan    | `FEED_SOURCE=twelvedata`. Oil and indices need a paid plan. See [free plans](#running-on-free-plans).                             |
+| BTCUSD prices and candles                    | [Coinbase Exchange](https://docs.cdp.coinbase.com/exchange/docs/welcome) public feed | Free, no key | `BTC_SOURCE` can also be `biquote`, `alltick` or `twelvedata`.                                                                    |
+| News headlines                               | [Finnhub](https://finnhub.io/docs/api/market-news) market news                       | Free key     | General, forex and crypto categories, refreshed every minute and cached server-side.                                              |
+| Economic calendar and next-release countdown | Forex Factory weekly export (`nfs.faireconomy.media`)                                | Free, no key | Unofficial, refreshed about hourly, **no actual figures**. Cached server-side for 15 minutes to stay polite.                      |
 
-**Why this calendar source:** It's the only free, keyless feed with the schedule, impact, forecast and previous figures this dashboard needs. Paid APIs (Financial Modeling Prep, Trading Economics, Finnhub premium) add actual figures. The calendar code sits behind a small provider interface in `src/server/calendar/`, so switching to one of them is one file.
+**Why biquote by default:** it is the only source found that streams gold, WTI and the Nasdaq 100 tick by tick for free with no key, and it serves candles for every chart timeframe. It is a small independent service, so check its terms before commercial use; switching to AllTick or Twelve Data is one environment variable.
 
 ## Quick start
 
-Prerequisites: **Node.js 22+** and a Twelve Data API key (the free plan works).
+Prerequisites: **Node.js 22+**. No key is needed for prices; add a free Finnhub key for news.
 
 ```bash
 git clone https://github.com/CodeMuscle/isobar.git
 cd isobar
-npm install
-cp .env.example .env.local      # then set TWELVEDATA_API_KEY
+npm ci
+cp .env.example .env.local      # optional: FINNHUB_API_KEY, ALLTICK_TOKEN, TWELVEDATA_API_KEY
 npm run dev                     # http://localhost:3000
 ```
 
@@ -117,33 +133,70 @@ npm run build
 npm start                       # runs the standalone server on $PORT (default 3000)
 ```
 
-Without a key the app still runs. Bitcoin and the calendar work, and the Twelve Data cards show `No feed`.
-
 ## Configuration
 
 All variables are read **on the server only** and validated at startup with Zod (`src/server/env.ts`). None of them is sent to the browser.
 
-| Variable                                                                           | Default               | Purpose                                                                                            |
-| ---------------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------------------------------------- |
-| `TWELVEDATA_API_KEY`                                                               | —                     | Twelve Data API key. When it's missing, the Twelve Data cards show `No feed`.                      |
-| `TWELVEDATA_MODE`                                                                  | `auto`                | `auto` tries the WebSocket and falls back to REST per symbol. `ws` and `rest` force one transport. |
-| `TWELVEDATA_CREDITS_PER_MINUTE`                                                    | `4`                   | This app's share of the account's per-minute credits.                                              |
-| `TWELVEDATA_CREDITS_PER_DAY`                                                       | `400`                 | This app's share of the daily credits. `0` means no daily cap (paid plans).                        |
-| `TWELVEDATA_MIN_POLL_SECONDS`                                                      | `15`                  | Fastest REST price poll, however large the budget.                                                 |
-| `TD_SYMBOL_XAUUSD`                                                                 | `XAU/USD`             | Twelve Data symbol behind the XAUUSD card.                                                         |
-| `TD_SYMBOL_WTOIL`                                                                  | `WTI/USD`             | Symbol behind the WTOIL card.                                                                      |
-| `TD_SYMBOL_USTEC`                                                                  | `NDX`                 | Symbol behind the USTEC card.                                                                      |
-| `TD_SYMBOL_BTCUSD`                                                                 | `BTC/USD`             | Used only when `BTC_SOURCE=twelvedata`.                                                            |
-| `BTC_SOURCE`                                                                       | `coinbase`            | `coinbase` (free stream) or `twelvedata`.                                                          |
-| `COINBASE_PRODUCT`                                                                 | `BTC-USD`             | Coinbase product ID.                                                                               |
-| `CALENDAR_PROVIDER`                                                                | `forexfactory`        | Calendar source.                                                                                   |
-| `CALENDAR_FF_URLS`                                                                 | this week + next week | Comma-separated feed URLs. The first is required; later ones may not be published yet.             |
-| `CALENDAR_REFRESH_SECONDS`                                                         | `900`                 | How often the server refetches the calendar.                                                       |
-| `IDLE_SHUTDOWN_SECONDS`                                                            | `300`                 | How long after the last viewer leaves before upstream feeds close.                                 |
-| `LOG_LEVEL`                                                                        | `info`                | `debug`, `info`, `warn` or `error`. Logs are JSON lines.                                           |
-| `TWELVEDATA_REST_URL`, `TWELVEDATA_WS_URL`, `COINBASE_REST_URL`, `COINBASE_WS_URL` | provider URLs         | Overridable for tests and proxies.                                                                 |
+| Variable                                                                           | Default                      | Purpose                                                                                            |
+| ---------------------------------------------------------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------- |
+| `FEED_SOURCE`                                                                      | `biquote`                    | Price source for `FEED_INSTRUMENTS`: `biquote`, `alltick` or `twelvedata`.                         |
+| `FEED_INSTRUMENTS`                                                                 | `XAUUSD,WTOIL,USTEC`         | Instruments that use `FEED_SOURCE`.                                                                |
+| `BIQUOTE_SYMBOL_*`                                                                 | see `.env.example`           | biquote names to try per instrument, in order.                                                     |
+| `ALLTICK_TOKEN`                                                                    | —                            | AllTick token (only for `alltick`). One token allows one WebSocket.                                |
+| `ALLTICK_CODE_*`                                                                   | see `.env.example`           | AllTick codes to try per instrument; a refused code falls through to the next.                     |
+| `ALLTICK_REST_MIN_GAP_SECONDS`, `ALLTICK_REST_PER_DAY`                             | `10`, `900`                  | AllTick REST pace and daily cap (free plan limits).                                                |
+| `FINNHUB_API_KEY`                                                                  | —                            | Finnhub key for news. Without it the news panel shows `No feed`.                                   |
+| `NEWS_CATEGORIES`, `NEWS_REFRESH_SECONDS`                                          | `general,forex,crypto`, `60` | Finnhub categories and refresh interval.                                                           |
+| `STREAM_ROTATE_SECONDS`                                                            | `280` on Vercel, else `0`    | Ends each browser stream before a serverless time limit; the browser reconnects at once.           |
+| `TWELVEDATA_API_KEY`                                                               | —                            | Twelve Data API key (only for `twelvedata`).                                                       |
+| `TWELVEDATA_MODE`                                                                  | `auto`                       | `auto` tries the WebSocket and falls back to REST per symbol. `ws` and `rest` force one transport. |
+| `TWELVEDATA_CREDITS_PER_MINUTE`                                                    | `4`                          | This app's share of the account's per-minute credits.                                              |
+| `TWELVEDATA_CREDITS_PER_DAY`                                                       | `400`                        | This app's share of the daily credits. `0` means no daily cap (paid plans).                        |
+| `TWELVEDATA_MIN_POLL_SECONDS`                                                      | `15`                         | Fastest REST price poll, however large the budget.                                                 |
+| `TD_SYMBOL_XAUUSD`                                                                 | `XAU/USD`                    | Twelve Data symbol behind the XAUUSD card.                                                         |
+| `TD_SYMBOL_WTOIL`                                                                  | `WTI/USD`                    | Symbol behind the WTOIL card.                                                                      |
+| `TD_SYMBOL_USTEC`                                                                  | `NDX`                        | Symbol behind the USTEC card.                                                                      |
+| `TD_SYMBOL_BTCUSD`                                                                 | `BTC/USD`                    | Used only when `BTC_SOURCE=twelvedata`.                                                            |
+| `BTC_SOURCE`                                                                       | `coinbase`                   | `coinbase`, `biquote`, `alltick` or `twelvedata`.                                                  |
+| `COINBASE_PRODUCT`                                                                 | `BTC-USD`                    | Coinbase product ID.                                                                               |
+| `CALENDAR_PROVIDER`                                                                | `forexfactory`               | Calendar source.                                                                                   |
+| `CALENDAR_FF_URLS`                                                                 | this week + next week        | Comma-separated feed URLs. The first is required; later ones may not be published yet.             |
+| `CALENDAR_REFRESH_SECONDS`                                                         | `900`                        | How often the server refetches the calendar.                                                       |
+| `IDLE_SHUTDOWN_SECONDS`                                                            | `300`                        | How long after the last viewer leaves before upstream feeds close.                                 |
+| `LOG_LEVEL`                                                                        | `info`                       | `debug`, `info`, `warn` or `error`. Logs are JSON lines.                                           |
+| `TWELVEDATA_REST_URL`, `TWELVEDATA_WS_URL`, `COINBASE_REST_URL`, `COINBASE_WS_URL` | provider URLs                | Overridable for tests and proxies.                                                                 |
 
-## Running on the Twelve Data free plan
+## Strategy scanner
+
+The scanner runs in the browser on the chart's own candles, so it updates with every tick and costs no API calls. Each setup has a direction, a status (`Active`: conditions hold on the latest bar; `Watch`: forming or waiting for a trigger), entry, stop, target, reward-to-risk and the confirmations it found. Where a strategy has no structural target, the target is set at **1:3**. Detectors are pure functions in [`src/lib/strategies/`](src/lib/strategies/) with unit tests.
+
+| Family   | Strategy                     | Rule as implemented                                                                                                                                                                                                                                                                                                                                              |
+| -------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CRT      | Candle Range Theory          | A higher-timeframe candle (1H for 1m charts, 4H for 5m and 15m, daily from 5 PM New York for 1H) sets a range. The next candle trades beyond one end and closes back inside: trade toward the other end, stop beyond the sweep, 50% as first objective. Confirmed by a lower-timeframe CHoCH or FVG after the sweep, a kill zone and higher-timeframe structure. |
+| ICT      | Silver Bullet                | First fair value gap formed inside 3–4 AM, 10–11 AM or 2–3 PM New York; entry at its midpoint, target the nearest liquidity.                                                                                                                                                                                                                                     |
+| ICT      | Judas swing                  | After midnight New York, price runs the Asian range (8 PM–midnight) on one side and returns inside: fade the false move toward the other side.                                                                                                                                                                                                                   |
+| ICT      | Fibonacci OTE                | 62–79% retracement of the last swing leg (70.5% entry), stop beyond the leg's origin, target the −27% extension.                                                                                                                                                                                                                                                 |
+| SMC      | Liquidity sweep + BOS        | A wick through a swing high or low that closes back inside, then a break of structure the other way.                                                                                                                                                                                                                                                             |
+| SMC      | Fair value gap / inverse FVG | Three-candle imbalances with their state (open, tapped, filled, inverted). Retest of an open gap with the trend; an inverted gap flips to support or resistance.                                                                                                                                                                                                 |
+| SMC      | Order block                  | The last opposite candle before a break of structure, until price closes through it.                                                                                                                                                                                                                                                                             |
+| Trend    | VWAP + EMA                   | EMA 20 above EMA 50 and price above session VWAP (or the reverse), entry on a pullback to the EMA 20.                                                                                                                                                                                                                                                            |
+| Momentum | Bollinger squeeze            | Band width in its tightest 20% of the last 120 bars, then a close outside the bands.                                                                                                                                                                                                                                                                             |
+| Breakout | London breakout, ORB         | Holding outside the Asian range during London; close outside the 9:30–9:45 New York opening range.                                                                                                                                                                                                                                                               |
+| Reversal | RSI divergence               | Higher high with lower RSI (or the reverse) on the last two swings: a warning, not an entry.                                                                                                                                                                                                                                                                     |
+
+Context shown above the list: market structure on the chart timeframe and the CRT timeframe, premium or discount against the New York midnight open, and the current or next kill zone. Levels drawn on the chart: CRT high, low and 50%, nearby FVGs, equal highs and lows, OTE, equilibrium, VWAP, the Asian and opening ranges.
+
+These are mechanical readings of price patterns, not signals to trade. Backtest and forward-test any strategy before risking money on it.
+
+## Running on free plans
+
+**biquote** (default) needs no key and has no published per-minute limit on its stream.
+
+**AllTick free plan:** one WebSocket connection per token (a second connection, such as a dev server on the same token, is cut off), at most 5 symbols, REST once every 10 seconds and 1,000 calls a day. Isobar uses the REST budget only for chart history and the daily reference price; live ticks keep the cached bars current.
+
+**Finnhub free plan:** 60 calls a minute. Isobar makes one call per category per minute (3 by default).
+
+### Twelve Data free plan
 
 The free **Basic** plan allows **8 credits per minute and 800 per day across the whole account**, and is licensed for **non-commercial** use. With the default share (4/min, 400/day) this app leaves half for any other app on the same key.
 
@@ -160,7 +213,9 @@ To see live prices on every card, upgrade the plan and raise `TWELVEDATA_CREDITS
 
 ## Deployment
 
-Isobar needs a **long-running Node.js process**: the hub keeps WebSocket and SSE connections open. Any container host works (Docker, Fly.io, Railway, Render, a VM). Serverless platforms such as Vercel functions do **not**, because each request would open its own upstream connections and SSE streams would be cut off.
+### Container (recommended)
+
+Isobar works best as a **long-running Node.js process**: one hub keeps the upstream connections and fans them out over SSE. Any container host works (Docker, Fly.io, Railway, Render, a VM).
 
 ```bash
 docker build -t isobar .
@@ -169,18 +224,27 @@ docker run -p 3000:3000 --env-file .env.local isobar
 
 The image is a multi-stage build on `node:22-alpine` that runs the Next.js standalone server as a non-root user, with a health check on `/api/health`. Secrets are passed at runtime and never baked into the image.
 
-**Scaling:** run **one instance**, or one per region. Each instance keeps its own upstream connections and credit budget, so with N instances set each one's share to 1/N.
+### Vercel
+
+The app deploys to Vercel as is (import the repository, add the environment variables, deploy). It is built for it in two ways: `/api/stream` declares `maxDuration = 300`, and on Vercel each browser stream is handed over to a fresh connection after 280 seconds (`STREAM_ROTATE_SECONDS`) so the feed never shows a gap. Trade-offs to know:
+
+- **Each function instance opens its own upstream connections.** Fine for biquote and Coinbase; **don't use AllTick's free plan on Vercel**, since it allows one connection per token.
+- **Idle instances shut down**, so the first viewer after a quiet spell waits a moment while feeds reconnect.
+- Function duration counts toward your plan's usage while a tab is open. Use a container host if you want one shared connection and no rotation.
+
+**Scaling:** run **one instance**, or one per region. Each instance keeps its own upstream connections and credit budget, so with N instances set each one's Twelve Data share to 1/N.
 
 **Reverse proxies:** SSE responses are sent with `Cache-Control: no-transform` and `X-Accel-Buffering: no`. Make sure your proxy doesn't buffer `/api/stream`, and that its idle timeout is longer than the 15-second ping.
 
 ## HTTP API
 
-| Endpoint                               | Returns                                                                                                                                                  |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/stream`                      | `text/event-stream`. Starts with `snapshot` (all instruments), then `update` per change (at most 4 per second per symbol) and a `ping` every 15 seconds. |
-| `GET /api/candles?symbol=XAUUSD&tf=5m` | `{ candles, source, fetchedAt, stale, error? }`. `tf` is one of `1m`, `5m`, `15m`, `1h`.                                                                 |
-| `GET /api/calendar`                    | `{ events, source, fetchedAt, stale, hasActuals, error? }`. Times are epoch milliseconds (UTC).                                                          |
-| `GET /api/health`                      | Liveness, transports per symbol, REST poll interval, credit usage. Contains no secrets.                                                                  |
+| Endpoint                               | Returns                                                                                                                                                                                        |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/stream`                      | `text/event-stream`. Starts with `snapshot` (all instruments), then `update` per change (at most 10 per second per symbol), a `ping` every 15 seconds and `rotate` before a planned hand-over. |
+| `GET /api/candles?symbol=XAUUSD&tf=5m` | `{ candles, source, fetchedAt, stale, error? }`. `tf` is one of `1m`, `5m`, `15m`, `1h`.                                                                                                       |
+| `GET /api/calendar`                    | `{ events, source, fetchedAt, stale, hasActuals, error? }`. Times are epoch milliseconds (UTC).                                                                                                |
+| `GET /api/news`                        | `{ items, source, fetchedAt, stale, configured, error? }`. Each item has `headline`, `source`, `url`, `time` and market `tags`.                                                                |
+| `GET /api/health`                      | Liveness, transports per symbol, REST poll interval, credit usage. Contains no secrets.                                                                                                        |
 
 Types for these payloads live in [`src/lib/types.ts`](src/lib/types.ts).
 
@@ -189,19 +253,20 @@ Types for these payloads live in [`src/lib/types.ts`](src/lib/types.ts).
 ```
 src/
 ├── app/
-│   ├── api/                 # stream (SSE), candles, calendar, health
+│   ├── api/                 # stream (SSE), candles, calendar, news, health
 │   ├── layout.tsx           # fonts, metadata
 │   └── page.tsx
 ├── components/
-│   ├── dashboard/           # header, ticker cards, news band, chart, paper desk, calendar
+│   ├── dashboard/           # header, tickers, news band, live chart, strategy scanner, news, sessions, paper desk, calendar
 │   └── ui/                  # shadcn/ui primitives (new-york style)
 ├── hooks/                   # SSE stream context, shared clock, calendar polling, paper desk store
-├── lib/                     # shared, framework-free logic: types, candles, IST time, outcomes, desk maths
-├── server/                  # server-only: env, hub, credit limiter, provider clients, calendar
+├── lib/                     # shared, framework-free logic: types, candles, IST time, sessions, desk maths
+│   └── strategies/          # CRT, ICT, SMC, trend and momentum detectors
+├── server/                  # server-only: env, hub, provider clients (biquote, AllTick, Twelve Data, Coinbase), news, calendar
 └── instrumentation.ts       # graceful SSE shutdown on SIGTERM
 tests/
 ├── unit/                    # Vitest
-└── e2e/                     # Playwright, plus mock/upstream.mjs (Twelve Data, Coinbase, calendar)
+└── e2e/                     # Playwright, plus mock/upstream.mjs (every upstream)
 ```
 
 ## Testing
@@ -213,7 +278,7 @@ npm run test:e2e         # Playwright end-to-end tests
 npm run lint && npm run typecheck && npm run format:check
 ```
 
-The end-to-end suite starts a local **mock of every upstream** (Twelve Data REST and WebSocket, Coinbase, the calendar feed) and two app servers. One is wired to the mock to test the live path. The other has no key and a failing calendar, to prove each widget shows a degraded state instead of numbers. Tests never touch real providers or spend credits.
+The end-to-end suite starts a local **mock of every upstream** (biquote REST and SignalR, Twelve Data, Coinbase, Finnhub, the calendar feed) and two app servers. One is wired to the mock to test the live path. The other has no key and a failing calendar, to prove each widget shows a degraded state instead of numbers. Tests never touch real providers or spend credits.
 
 CI (`.github/workflows/ci.yml`) runs lint, typecheck, format check, unit tests, the build and the end-to-end tests on every push and pull request.
 
@@ -221,8 +286,12 @@ CI (`.github/workflows/ci.yml`) runs lint, typecheck, format check, unit tests, 
 
 | Symptom                                                 | Likely cause                                                                                                                         |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Card shows `biquote quotes none of …`                   | biquote doesn't list any of the names in `BIQUOTE_SYMBOL_*`, or it is down. Check a name at `https://biquote.io/api/NAME`.           |
+| Card shows `AllTick refused …`                          | The code isn't in AllTick's list or your plan. Set `ALLTICK_CODE_*` to the code from AllTick's product list.                         |
+| AllTick cards keep reconnecting                         | Another process is using the token's one WebSocket (for example a second dev server).                                                |
+| News shows `No feed`                                    | `FINNHUB_API_KEY` isn't set.                                                                                                         |
 | Card shows `No feed: Server has no Twelve Data API key` | `TWELVEDATA_API_KEY` isn't set in the server's environment.                                                                          |
-| Card shows `No feed: Not on this Twelve Data plan`      | The symbol isn't covered by the plan. See [free plan](#running-on-the-twelve-data-free-plan). Change `TD_SYMBOL_*` or upgrade.       |
+| Card shows `No feed: Not on this Twelve Data plan`      | The symbol isn't covered by the plan. See [free plan](#running-on-free-plans). Change `TD_SYMBOL_*` or upgrade.                      |
 | Card shows `Delayed` with an age such as `6m ago`       | REST polling on a small budget. This is expected on the free plan.                                                                   |
 | Prices stop and show `Stale`                            | The per-minute or daily credit share is used up, or the account limit was hit by the other app. Check `/api/health` → `hub.credits`. |
 | Every widget shows `Disconnected`                       | The browser lost the app server. It reconnects automatically.                                                                        |
@@ -230,7 +299,7 @@ CI (`.github/workflows/ci.yml`) runs lint, typecheck, format check, unit tests, 
 
 ## Security
 
-- The API key lives in server environment variables only. It's read in `server-only` modules, sent to Twelve Data REST as an `Authorization` header, and never logged. The WebSocket requires the key in its URL; that URL is never logged either.
+- API keys live in server environment variables only. They're read in `server-only` modules, sent as headers where the provider allows (Twelve Data, Finnhub, AllTick REST) and never logged. Where a provider requires the key in a WebSocket URL, that URL is never logged either.
 - `.env*` files are git-ignored except `.env.example`.
 - Paper trades stay in the browser's `localStorage`; the server stores no user data.
 - Default security headers: `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy` and `Permissions-Policy`.
@@ -240,6 +309,8 @@ To report a security issue, please open a private advisory on GitHub rather than
 ## Roadmap
 
 - [ ] Calendar provider with actual figures (paid; adapter in `src/server/calendar/`)
+- [ ] Backtesting the scanner's strategies over stored candles, with win rate and expectancy per strategy
+- [ ] Send a setup to the paper desk with 0.5% risk sizing
 - [ ] Price alerts around high-impact releases
 - [ ] Shared budget store (for example Redis) so several instances can split one credit budget
 
@@ -252,4 +323,4 @@ To report a security issue, please open a private advisory on GitHub rather than
 
 ## Disclaimer
 
-For information and paper trading only. Market data may be delayed, incomplete or wrong. Nothing here is investment advice. Twelve Data's free plan is licensed for non-commercial use; review your data providers' terms before any commercial use.
+For information and paper trading only. Market data may be delayed, incomplete or wrong. Nothing here is investment advice. biquote prices are CFD quotes from a broker feed, not exchange data. Twelve Data's free plan is licensed for non-commercial use; review your data providers' terms before any commercial use.

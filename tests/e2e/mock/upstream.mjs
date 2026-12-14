@@ -1,10 +1,53 @@
-// Test double for Twelve Data (REST + WebSocket), Coinbase (REST + WebSocket) and the calendar feed.
+// Test double for Twelve Data (REST + WebSocket), Coinbase (REST + WebSocket), biquote (REST + SignalR),
+// Finnhub news and the calendar feed.
 // Used only by the Playwright suite; production never points here.
 import http from "node:http";
 import { WebSocketServer } from "ws";
 
 const PORT = Number(process.env.MOCK_PORT ?? 4010);
-const BASE = { "XAU/USD": 4171.05, "WTI/USD": 71.42, NDX: 25812.4, "BTC-USD": 92418.5 };
+const BASE = {
+  "XAU/USD": 4171.05,
+  "WTI/USD": 71.42,
+  NDX: 25812.4,
+  "BTC-USD": 92418.5,
+  // biquote names: oil and Nasdaq use the fallback names, so name resolution is exercised.
+  XAUUSD: 4171.05,
+  XTIUSD: 71.42,
+  NAS100: 25812.4,
+};
+const BQ_INTERVAL = { "1m": "1min", "5m": "5min", "15m": "15min", "1h": "1h" };
+const bqTick = (symbol) => ({
+  symbol,
+  mid: price(symbol),
+  bid: price(symbol) - 0.1,
+  ask: price(symbol) + 0.1,
+  dayDiffPercent: 0.42,
+  timestamp: new Date().toISOString(),
+  lastQuoteAt: new Date().toISOString(),
+  marketState: "open",
+  stale: false,
+  quoteAgeSeconds: 0,
+});
+
+function news() {
+  const now = Math.floor(Date.now() / 1000);
+  return [
+    [now - 120, "Gold climbs as traders price in a Fed rate cut", "Reuters"],
+    [now - 900, "Oil steadies after OPEC+ keeps output unchanged", "Bloomberg"],
+    [now - 1800, "Nvidia lifts the Nasdaq to a record close", "CNBC"],
+    [now - 3600, "Bitcoin ETF inflows rebound for a third day", "CoinDesk"],
+  ].map(([datetime, headline, source], i) => ({
+    category: "general",
+    datetime,
+    headline,
+    id: 1000 + i,
+    image: "",
+    related: "",
+    source,
+    summary: `${headline}.`,
+    url: `https://example.com/news/${1000 + i}`,
+  }));
+}
 const price = (sym) => {
   const t = Date.now() / 1000;
   return +(BASE[sym] * (1 + 0.0008 * Math.sin(t / 7) + 0.0004 * Math.sin(t / 2.3))).toFixed(2);
@@ -95,6 +138,34 @@ const server = http.createServer((req, res) => {
         .map((k) => [k.t, k.l, k.h, k.o, k.c, 1]),
     );
   }
+  if (url.pathname === "/fh/news") {
+    if (req.headers["x-finnhub-token"] !== "test-fh") return send({ error: "Invalid API key" }, 401);
+    return send(url.searchParams.get("category") === "general" ? news() : []);
+  }
+  if (url.pathname === "/bq/hubs/tick/negotiate" && req.method === "POST")
+    return send({ negotiateVersion: 1, connectionToken: "mock-token", availableTransports: [] });
+  const bq = url.pathname.match(/^\/bq\/api\/([A-Z0-9]+)(\/ohlc)?$/);
+  if (bq) {
+    const [, sym, ohlc] = bq;
+    if (!(sym in BASE)) return send({ error: "unknown symbol" }, 404);
+    if (!ohlc) return send(bqTick(sym));
+    const iv = BQ_INTERVAL[url.searchParams.get("interval")];
+    const bars = series(sym, iv, Number(url.searchParams.get("limit") ?? 100)).reverse();
+    return send({
+      symbol: sym,
+      interval: url.searchParams.get("interval"),
+      bars: bars.map((k, i) => ({
+        openTime: new Date(k.t * 1000).toISOString(),
+        open: k.o,
+        high: k.h,
+        low: k.l,
+        close: k.c,
+        volume: 0,
+        tickVolume: 10,
+        isOpen: i === 0,
+      })),
+    });
+  }
   if (url.pathname === "/ff/thisweek.json") return send(calendar());
   if (url.pathname === "/ff/down.json") return send({ error: "down" }, 503);
   send({ error: "not found" }, 404);
@@ -102,6 +173,8 @@ const server = http.createServer((req, res) => {
 
 const tdWss = new WebSocketServer({ noServer: true });
 const cbWss = new WebSocketServer({ noServer: true });
+const bqWss = new WebSocketServer({ noServer: true });
+const RS = "\u001e";
 server.on("upgrade", (req, socket, head) => {
   const url = new URL(req.url, "http://x");
   if (url.pathname === "/tdws") {
@@ -146,6 +219,28 @@ server.on("upgrade", (req, socket, head) => {
         500,
       );
       ws.on("close", () => clearInterval(t));
+    });
+  } else if (url.pathname === "/bq/hubs/tick") {
+    bqWss.handleUpgrade(req, socket, head, (ws) => {
+      let syms = [];
+      const t = setInterval(() => {
+        for (const s of syms) ws.send(JSON.stringify({ type: 1, target: "ReceiveTick", arguments: [bqTick(s)] }) + RS);
+      }, 400);
+      const ping = setInterval(() => ws.send(JSON.stringify({ type: 6 }) + RS), 15_000);
+      ws.on("message", (raw) => {
+        for (const frame of String(raw).split(RS).filter(Boolean)) {
+          const m = JSON.parse(frame);
+          if (m.protocol === "json") ws.send(`{}${RS}`);
+          else if (m.type === 1 && m.target === "Subscribe") {
+            syms = [...new Set([...syms, ...[m.arguments[0]].flat()])];
+            if (m.invocationId) ws.send(JSON.stringify({ type: 3, invocationId: m.invocationId }) + RS);
+          }
+        }
+      });
+      ws.on("close", () => {
+        clearInterval(t);
+        clearInterval(ping);
+      });
     });
   } else socket.destroy();
 });

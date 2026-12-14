@@ -15,6 +15,45 @@ test.describe("with live upstreams (mocked)", () => {
     await expect(page.getByTestId("news-band")).toContainText("Higher than 0.3%");
     await expect(page.getByTestId("ohlc")).toContainText(/O \d/);
     await expect(page.getByTestId("calendar")).toContainText("Claimant Count Change");
+    await expect(page.getByTestId("ticker-WTOIL")).toHaveAttribute("title", "biquote");
+  });
+
+  test("live chart, strategy scanner and news", async ({ page }) => {
+    await page.goto(LIVE);
+    const chart = page.getByTestId("live-chart");
+    await expect(chart).toContainText("Live chart");
+    await expect(page.getByTestId("last-tick")).toContainText(
+      /Last tick \d{1,2}:\d{2}:\d{2}\.\d{3} [AP]M IST · biquote/,
+      {
+        timeout: 15_000,
+      },
+    );
+    const scanner = page.getByTestId("strategies");
+    await expect(scanner).toContainText("Strategy scanner · XAUUSD 5m");
+    await expect(scanner).toContainText(/\d+ active · \d+ watching/);
+    await scanner.getByRole("tab", { name: "CRT" }).click();
+    await expect(scanner.getByRole("tab", { name: "CRT" })).toHaveAttribute("data-state", "active");
+    const news = page.getByTestId("news");
+    await expect(news.locator("[data-state]").first()).toHaveAttribute("data-state", "live");
+    await expect(news).toContainText("Gold climbs as traders price in a Fed rate cut");
+    await news.getByRole("tab", { name: "Oil" }).click();
+    await expect(news).toContainText("OPEC+");
+    await expect(news).not.toContainText("Nvidia");
+  });
+
+  test("planned stream rotation reconnects without a gap", async ({ page }) => {
+    await page.goto(LIVE);
+    const chip = page.getByTestId("ticker-XAUUSD").locator("[data-state]");
+    await expect(chip).toHaveAttribute("data-state", "live", { timeout: 15_000 });
+    const rotated = page.waitForRequest((r) => r.url().endsWith("/api/stream"), { timeout: 10_000 });
+    const states = new Set<string>();
+    const until = Date.now() + 8_000;
+    while (Date.now() < until) {
+      states.add((await chip.getAttribute("data-state")) ?? "");
+      await page.waitForTimeout(200);
+    }
+    await rotated;
+    expect([...states]).toEqual(["live"]);
   });
 
   test("paper trade opens at the live price and closes", async ({ page }) => {
@@ -39,7 +78,8 @@ test.describe("with live upstreams (mocked)", () => {
       .toBeGreaterThanOrEqual(3);
     const health = await (await request.get(`${LIVE}/api/health`)).json();
     expect(health.hub.transports).toMatchObject({ XAUUSD: "ws", WTOIL: "ws", USTEC: "ws", BTCUSD: "ws" });
-    expect(JSON.stringify(health)).not.toContain("test-key");
+    expect(health.hub.biquoteSymbols).toMatchObject({ XAUUSD: "XAUUSD", WTOIL: "XTIUSD", USTEC: "NAS100" });
+    expect(JSON.stringify(health)).not.toMatch(/test-key|test-fh/);
     await ctx.close();
   });
 });
@@ -60,5 +100,6 @@ test.describe("with upstreams unavailable", () => {
     await expect(page.getByTestId("countdown")).toContainText("--");
     await expect(page.getByTestId("calendar")).toContainText("Calendar unavailable");
     await expect(page.getByText("No candle data")).toBeVisible();
+    await expect(page.getByTestId("news")).toContainText("Add FINNHUB_API_KEY");
   });
 });

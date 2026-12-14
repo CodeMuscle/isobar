@@ -8,10 +8,20 @@ import {
   CrosshairMode,
   LineStyle,
   type IChartApi,
+  type IPriceLine,
   type ISeriesApi,
   type UTCTimestamp,
 } from "lightweight-charts";
+import type { Level } from "@/lib/strategies";
 import type { Candle } from "@/lib/types";
+
+const TONE: Record<Level["tone"], string> = {
+  up: "#3ecf8e",
+  down: "#f0626e",
+  info: "#6ea8fe",
+  amber: "#e6b450",
+  muted: "#8d939c",
+};
 
 const IST_SHIFT = 19_800; // lightweight-charts renders UTC; shift so axis labels read as IST
 
@@ -22,9 +32,11 @@ interface Props {
   seriesKey: string;
   onHover: (index: number | null) => void;
   dimmed: boolean;
+  /** Strategy levels drawn as labelled horizontal lines. */
+  levels?: Level[];
 }
 
-export function CandleChart({ candles, decimals, seriesKey, onHover, dimmed }: Props) {
+export function CandleChart({ candles, decimals, seriesKey, onHover, dimmed, levels = [] }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -32,10 +44,15 @@ export function CandleChart({ candles, decimals, seriesKey, onHover, dimmed }: P
   const lastLen = useRef(0);
   const hover = useRef(onHover);
   const data = useRef(candles);
+  const lines = useRef<IPriceLine[]>([]);
+  const levelsRef = useRef(levels);
   useEffect(() => {
     hover.current = onHover;
     data.current = candles;
+    levelsRef.current = levels;
   });
+  // Redraw only when a level actually moves (not on every tick).
+  const levelsKey = levels.map((l) => `${l.label}@${l.price.toFixed(decimals)}`).join("|");
 
   useEffect(() => {
     if (!el.current) return;
@@ -130,6 +147,24 @@ export function CandleChart({ candles, decimals, seriesKey, onHover, dimmed }: P
     }
     lastLen.current = candles.length;
   }, [candles, seriesKey]);
+
+  useEffect(() => {
+    const s = series.current;
+    if (!s) return;
+    for (const l of lines.current) s.removePriceLine(l);
+    lines.current = levelsRef.current.map((l) =>
+      s.createPriceLine({
+        price: l.price,
+        title: l.label,
+        color: TONE[l.tone],
+        lineWidth: 1,
+        lineStyle: l.dashed ? LineStyle.Dashed : LineStyle.Solid,
+        axisLabelVisible: true,
+        axisLabelColor: TONE[l.tone],
+        axisLabelTextColor: "#0e1013",
+      }),
+    );
+  }, [levelsKey]);
 
   return (
     <div

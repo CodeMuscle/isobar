@@ -15,7 +15,7 @@ export interface InstrumentSnapshot {
   price: number | null;
   /** Reference price used for the change figure (previous close, or 24h open for crypto). */
   reference: number | null;
-  referenceLabel: "prev close" | "24h";
+  referenceLabel: "prev close" | "24h" | "today";
   /** Epoch ms of the last price update from upstream. */
   updatedAt: number | null;
   marketOpen: boolean | null;
@@ -50,7 +50,9 @@ export interface CandlesResponse {
 export type StreamEvent =
   | { type: "snapshot"; instruments: InstrumentSnapshot[]; serverTime: number }
   | { type: "update"; instrument: InstrumentSnapshot }
-  | { type: "ping"; serverTime: number };
+  | { type: "ping"; serverTime: number }
+  /** The server is about to end this stream on purpose (platform time limit); reconnect now. */
+  | { type: "rotate" };
 
 export type Impact = "high" | "medium" | "low" | "holiday";
 
@@ -73,5 +75,27 @@ export interface CalendarResponse {
   stale: boolean;
   /** Whether the source publishes actual figures. */
   hasActuals: boolean;
+  error?: string;
+}
+
+export type NewsTag = InstrumentId | "macro";
+
+export interface NewsItem {
+  id: string;
+  /** Epoch ms (UTC). */
+  time: number;
+  headline: string;
+  summary: string;
+  source: string;
+  url: string;
+  tags: NewsTag[];
+}
+
+export interface NewsResponse {
+  items: NewsItem[];
+  source: string;
+  fetchedAt: number | null;
+  stale: boolean;
+  configured: boolean;
   error?: string;
 }

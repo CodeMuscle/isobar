@@ -3,6 +3,12 @@ import { z } from "zod";
 
 const int = (def: number) => z.coerce.number().int().nonnegative().default(def);
 
+const optionalSecret = z
+  .string()
+  .trim()
+  .optional()
+  .transform((v) => (v ? v : undefined));
+
 const schema = z.object({
   TWELVEDATA_API_KEY: z
     .string()
@@ -23,7 +29,37 @@ const schema = z.object({
   TD_SYMBOL_BTCUSD: z.string().default("BTC/USD"),
   TD_SYMBOL_WTOIL: z.string().default("WTI/USD"),
   TD_SYMBOL_USTEC: z.string().default("NDX"),
-  BTC_SOURCE: z.enum(["coinbase", "twelvedata"]).default("coinbase"),
+  /**
+   * Where the instruments in FEED_INSTRUMENTS get prices. biquote is free and needs no key;
+   * alltick needs ALLTICK_TOKEN; twelvedata needs TWELVEDATA_API_KEY (and a paid plan for oil and indices).
+   */
+  FEED_SOURCE: z.enum(["biquote", "alltick", "twelvedata"]).default("biquote"),
+  FEED_INSTRUMENTS: z.string().default("XAUUSD,WTOIL,USTEC"),
+  BIQUOTE_URL: z.string().url().default("https://biquote.io"),
+  BIQUOTE_HUB_PATH: z.string().default("/hubs/tick"),
+  /** biquote symbol names, comma-separated; the first one biquote quotes is used. */
+  BIQUOTE_SYMBOL_XAUUSD: z.string().default("XAUUSD,GOLD"),
+  BIQUOTE_SYMBOL_BTCUSD: z.string().default("BTCUSD"),
+  BIQUOTE_SYMBOL_WTOIL: z.string().default("USOIL,XTIUSD,WTI,USOUSD"),
+  BIQUOTE_SYMBOL_USTEC: z.string().default("USTEC,NAS100,US100,NDX100"),
+  ALLTICK_TOKEN: optionalSecret,
+  ALLTICK_WS_URL: z.string().url().default("wss://quote.alltick.co/quote-b-ws-api"),
+  ALLTICK_REST_URL: z.string().url().default("https://quote.alltick.co"),
+  ALLTICK_KLINE_PATH: z.string().default("/quote-b-api/kline"),
+  /** Free plan: one REST request every 10 seconds and 1,000 a day. */
+  ALLTICK_REST_MIN_GAP_SECONDS: int(10),
+  ALLTICK_REST_PER_DAY: int(900),
+  /** AllTick product codes, comma-separated; later codes are tried if AllTick refuses earlier ones. */
+  ALLTICK_CODE_XAUUSD: z.string().default("XAUUSD,GOLD"),
+  ALLTICK_CODE_BTCUSD: z.string().default("BTCUSDT"),
+  ALLTICK_CODE_WTOIL: z.string().default("USOIL"),
+  ALLTICK_CODE_USTEC: z.string().default("NAS100,US100,USTEC"),
+  /** Finnhub key for market news headlines. */
+  FINNHUB_API_KEY: optionalSecret,
+  FINNHUB_REST_URL: z.string().url().default("https://finnhub.io/api/v1"),
+  NEWS_CATEGORIES: z.string().default("general,forex,crypto"),
+  NEWS_REFRESH_SECONDS: int(60),
+  BTC_SOURCE: z.enum(["coinbase", "biquote", "alltick", "twelvedata"]).default("coinbase"),
   COINBASE_WS_URL: z.string().url().default("wss://ws-feed.exchange.coinbase.com"),
   COINBASE_REST_URL: z.string().url().default("https://api.exchange.coinbase.com"),
   COINBASE_PRODUCT: z.string().default("BTC-USD"),
@@ -34,6 +70,15 @@ const schema = z.object({
       "https://nfs.faireconomy.media/ff_calendar_thisweek.json,https://nfs.faireconomy.media/ff_calendar_nextweek.json",
     ),
   CALENDAR_REFRESH_SECONDS: int(900),
+  /**
+   * End each browser stream after this many seconds so the browser reconnects before a
+   * serverless time limit. Defaults to 280 on Vercel (limit 300) and 0 (never) elsewhere.
+   */
+  STREAM_ROTATE_SECONDS: z.coerce
+    .number()
+    .int()
+    .nonnegative()
+    .default(process.env.VERCEL ? 280 : 0),
   /** Close upstream connections after this long with no browser connected. */
   IDLE_SHUTDOWN_SECONDS: int(300),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),

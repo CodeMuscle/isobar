@@ -10,6 +10,20 @@ import type {
   StreamEvent,
   Timeframe,
 } from "@/lib/types";
+import { cfdMarketOpen } from "@/lib/market-hours";
+import { joinUrl } from "@/lib/url";
+import { GateClosedError, RateGate } from "./alltick/gate";
+import { AllTickRest } from "./alltick/rest";
+import { AllTickSocket } from "./alltick/ws";
+import {
+  dayReference,
+  fetchCandles as biquoteCandles,
+  fetchTick,
+  resolveSymbol,
+  tickTime,
+  biquoteTick,
+} from "./biquote/rest";
+import { SignalRHub } from "./biquote/signalr";
 import { coinbaseCandles, CoinbaseTicker } from "./coinbase";
 import { CreditLimiter, pricePollIntervalMs } from "./credit-limiter";
 import { env, type Env } from "./env";
@@ -20,7 +34,20 @@ import { TwelveDataSocket } from "./twelvedata/ws";
 
 const log = logger("hub");
 
-type Source = "twelvedata" | "coinbase";
+type Source = "twelvedata" | "coinbase" | "alltick" | "biquote";
+
+const SOURCE_LABEL: Record<Source, string> = {
+  twelvedata: "Twelve Data",
+  coinbase: "Coinbase",
+  alltick: "AllTick",
+  biquote: "biquote",
+};
+
+const list = (v: string) =>
+  v
+    .split(",")
+    .map((c) => c.trim())
+    .filter(Boolean);
 type Transport = "ws" | "rest" | "none";
 type Listener = (ev: StreamEvent) => void;
 
@@ -41,7 +68,11 @@ const CANDLE_TTL_MS: Record<Timeframe, number> = {
 const QUOTE_REFRESH_MS = 60 * 60_000;
 const WS_STALE_MS = 5 * 60_000;
 const COINBASE_STALE_MS = 30_000;
-const BROADCAST_MIN_GAP_MS = 250;
+/** AllTick ticks arrive several times a second while a market trades; a minute of silence is stale. */
+const ALLTICK_STALE_MS = 60_000;
+/** History from AllTick is refreshed rarely: live ticks keep the cached bars current between fetches. */
+const ALLTICK_CANDLE_TTL_MS = 60 * 60_000;
+const BROADCAST_MIN_GAP_MS = 100;
 
 /**
  * The only place that talks to market data providers. Every browser tab subscribes here over
@@ -62,9 +93,29 @@ export class MarketHub {
   private readonly lastBroadcast = new Map<InstrumentId, number>();
   /** Symbols the Twelve Data plan refuses; never polled or subscribed again in this process. */
   private readonly refused = new Set<InstrumentId>();
+  private readonly atRest: AllTickRest | null;
+  private readonly atGate: RateGate;
+  /** Per instrument, the AllTick codes to try in order; and every such code back to its instrument. */
+  private readonly atGroups = new Map<InstrumentId, string[]>();
+  private readonly atCodeToId = new Map<string, InstrumentId>();
+  private readonly atActive = new Map<InstrumentId, string>();
+  /** Per instrument, the biquote names to try; and the one biquote actually quotes. */
+  private readonly bqCandidates = new Map<InstrumentId, string[]>();
+  private readonly bqSymbol = new Map<InstrumentId, string>();
+  private readonly bqSymbolToId = new Map<string, InstrumentId>();
 
   private running = false;
   private tdSocket: TwelveDataSocket | null = null;
+  private atSocket: AllTickSocket | null = null;
+  private bqHub: SignalRHub | null = null;
+  private bqTimer: ReturnType<typeof setInterval> | null = null;
+  /**
+   * MetaTrader feeds often stamp times in the broker's zone. Learned from live quotes: how far
+   * biquote's clock runs ahead of UTC, in whole hours (0 if its times are UTC).
+   */
+  private bqOffsetMs = 0;
+  private atHoursTimer: ReturnType<typeof setInterval> | null = null;
+  private atRefTimer: ReturnType<typeof setInterval> | null = null;
   private coinbase: CoinbaseTicker | null = null;
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private quoteTimer: ReturnType<typeof setInterval> | null = null;
@@ -83,26 +134,56 @@ export class MarketHub {
       WTOIL: cfg.TD_SYMBOL_WTOIL,
       USTEC: cfg.TD_SYMBOL_USTEC,
     };
+    this.atGate = new RateGate(cfg.ALLTICK_REST_MIN_GAP_SECONDS * 1000, cfg.ALLTICK_REST_PER_DAY);
+    this.atRest = cfg.ALLTICK_TOKEN
+      ? new AllTickRest(cfg.ALLTICK_REST_URL, cfg.ALLTICK_KLINE_PATH, cfg.ALLTICK_TOKEN, this.atGate)
+      : null;
+    const feedWanted = new Set(list(cfg.FEED_INSTRUMENTS));
+    const atCodes: Record<InstrumentId, string> = {
+      XAUUSD: cfg.ALLTICK_CODE_XAUUSD,
+      BTCUSD: cfg.ALLTICK_CODE_BTCUSD,
+      WTOIL: cfg.ALLTICK_CODE_WTOIL,
+      USTEC: cfg.ALLTICK_CODE_USTEC,
+    };
+    const bqSyms: Record<InstrumentId, string> = {
+      XAUUSD: cfg.BIQUOTE_SYMBOL_XAUUSD,
+      BTCUSD: cfg.BIQUOTE_SYMBOL_BTCUSD,
+      WTOIL: cfg.BIQUOTE_SYMBOL_WTOIL,
+      USTEC: cfg.BIQUOTE_SYMBOL_USTEC,
+    };
     for (const id of INSTRUMENT_IDS) {
-      const source: Source = id === "BTCUSD" && cfg.BTC_SOURCE === "coinbase" ? "coinbase" : "twelvedata";
+      const source: Source = feedWanted.has(id) ? cfg.FEED_SOURCE : id === "BTCUSD" ? cfg.BTC_SOURCE : "twelvedata";
+      if (source === "biquote") this.bqCandidates.set(id, list(bqSyms[id]));
+      if (source === "alltick") {
+        const group = list(atCodes[id]);
+        this.atGroups.set(id, group);
+        this.atActive.set(id, group[0]);
+        for (const c of group) this.atCodeToId.set(c, id);
+      }
       this.sources.set(id, source);
       if (source === "twelvedata") {
         this.tdSymbolToId.set(tdSym[id], id);
         this.idToTdSymbol.set(id, tdSym[id]);
       }
       this.transport.set(id, "none");
-      const unconfigured = source === "twelvedata" && !this.rest;
+      const missingKey =
+        source === "twelvedata" && !this.rest
+          ? "Server has no Twelve Data API key"
+          : source === "alltick" && !this.atRest
+            ? "Server has no AllTick token"
+            : undefined;
+      if (missingKey) this.refused.add(id);
       this.snaps.set(id, {
         id,
         price: null,
         reference: null,
-        referenceLabel: source === "coinbase" ? "24h" : "prev close",
+        referenceLabel: source === "coinbase" ? "24h" : source === "biquote" ? "today" : "prev close",
         updatedAt: null,
         marketOpen: source === "coinbase" ? true : null,
-        state: unconfigured ? "unconfigured" : "connecting",
-        source: source === "coinbase" ? "Coinbase" : "Twelve Data",
-        staleAfterMs: COINBASE_STALE_MS,
-        message: unconfigured ? "Server has no Twelve Data API key" : undefined,
+        state: missingKey ? "unconfigured" : "connecting",
+        source: SOURCE_LABEL[source],
+        staleAfterMs: source === "coinbase" ? COINBASE_STALE_MS : ALLTICK_STALE_MS,
+        message: missingKey,
       });
     }
   }
@@ -142,6 +223,11 @@ export class MarketHub {
       listeners: this.listeners.size,
       mode: this.cfg.TWELVEDATA_MODE,
       twelveDataConfigured: Boolean(this.rest),
+      allTickConfigured: Boolean(this.atRest),
+      allTickCodes: Object.fromEntries(this.atActive),
+      biquoteSymbols: Object.fromEntries(this.bqSymbol),
+      biquoteClockOffsetHours: this.bqOffsetMs / 3_600_000,
+      allTickRest: this.atGate.stats(),
       transports: Object.fromEntries(this.transport),
       restPollSeconds: Number.isFinite(this.pollIntervalMs) ? Math.round(this.pollIntervalMs / 1000) : null,
       credits: this.limiter.stats(),
@@ -186,6 +272,9 @@ export class MarketHub {
       this.coinbase.start();
     }
 
+    if (this.atIds().length) this.startAllTick();
+    if (this.bqCandidates.size) void this.startBiquote();
+
     const tdIds = this.tdIds();
     if (!this.rest || tdIds.length === 0) return;
 
@@ -206,6 +295,16 @@ export class MarketHub {
     this.running = false;
     this.tdSocket?.stop();
     this.tdSocket = null;
+    this.atSocket?.stop();
+    this.atSocket = null;
+    this.bqHub?.stop();
+    this.bqHub = null;
+    if (this.bqTimer) clearInterval(this.bqTimer);
+    this.bqTimer = null;
+    if (this.atHoursTimer) clearInterval(this.atHoursTimer);
+    if (this.atRefTimer) clearInterval(this.atRefTimer);
+    this.atHoursTimer = null;
+    this.atRefTimer = null;
     this.coinbase?.stop();
     this.coinbase = null;
     if (this.pollTimer) clearTimeout(this.pollTimer);
@@ -221,6 +320,220 @@ export class MarketHub {
 
   private tdIds() {
     return INSTRUMENT_IDS.filter((id) => this.sources.get(id) === "twelvedata" && !this.refused.has(id));
+  }
+
+  // ---------- biquote ----------
+
+  private bqIds() {
+    return [...this.bqCandidates.keys()].filter((id) => !this.refused.has(id));
+  }
+
+  private applyBiquoteTick(id: InstrumentId, raw: unknown, viaStream: boolean) {
+    const t = biquoteTick.safeParse(raw);
+    if (!t.success) return;
+    const s = this.snaps.get(id)!;
+    const ref = dayReference(t.data);
+    if (ref !== null) s.reference = ref;
+    if (t.data.marketState) s.marketOpen = t.data.marketState === "open";
+    if (!viaStream && t.data.marketState === "open" && t.data.stale === false) {
+      const ahead = tickTime(t.data) - Date.now();
+      const offset = Math.abs(ahead) > 30 * 60_000 ? Math.round(ahead / 3_600_000) * 3_600_000 : 0;
+      if (offset !== this.bqOffsetMs) log.info("biquote clock offset", { hours: offset / 3_600_000 });
+      this.bqOffsetMs = offset;
+    }
+    // Streamed ticks are stamped on arrival; quotes use their own time, corrected and never in the future.
+    const ts = viaStream ? Date.now() : Math.min(Date.now(), tickTime(t.data) - this.bqOffsetMs);
+    // A REST quote must not roll back a newer streamed price.
+    if (!viaStream && s.updatedAt !== null && ts <= s.updatedAt) {
+      this.recomputeState(id);
+      return;
+    }
+    if (viaStream) this.transport.set(id, "ws");
+    this.onPrice(id, t.data.mid, ts);
+  }
+
+  /** Find each instrument's biquote name, seed prices over REST, then stream over SignalR. */
+  private async startBiquote() {
+    const base = this.cfg.BIQUOTE_URL;
+    const before = this.bqSymbol.size;
+    await Promise.all(this.bqIds().map((id) => this.biquoteSymbol(id)));
+    if (!this.running) return;
+    const unresolved = this.bqIds().filter((id) => !this.bqSymbol.has(id));
+    for (const id of unresolved)
+      this.setState(id, "disconnected", `biquote quotes none of ${this.bqCandidates.get(id)!.join(", ")}; retrying`);
+    // Names that failed may just mean biquote was down: try again in a minute.
+    if (unresolved.length) setTimeout(() => void (this.running && this.startBiquote()), 60_000);
+    if (this.bqHub && this.bqSymbol.size > before) void this.subscribeBiquote(this.bqHub);
+    if (this.bqHub || this.bqSymbol.size === 0) return;
+
+    const hubUrl = joinUrl(base, this.cfg.BIQUOTE_HUB_PATH).toString();
+    this.bqHub = new SignalRHub(hubUrl, {
+      onOpen: (hub) => void this.subscribeBiquote(hub),
+      onMessage: (target, args) => {
+        if (!/tick/i.test(target)) return;
+        for (const a of args.flat()) {
+          const sym = (a as { symbol?: unknown })?.symbol;
+          const id = typeof sym === "string" ? this.bqSymbolToId.get(sym.toUpperCase()) : undefined;
+          if (id) this.applyBiquoteTick(id, a, true);
+        }
+      },
+      onStatus: (up, reason) => {
+        if (up) return;
+        for (const id of this.bqIds()) {
+          if (this.transport.get(id) !== "ws") continue;
+          this.transport.set(id, "none");
+          this.setState(id, "disconnected", `biquote stream ${reason ?? "down"}; reconnecting`);
+          for (const [key, entry] of this.candles) if (key.startsWith(`${id}:`)) entry.fetchedAt = 0;
+        }
+      },
+    });
+    this.bqHub.start();
+    // Market open/closed and the day's change come with quotes; refresh them now and then.
+    this.bqTimer = setInterval(() => void this.refreshBiquoteQuotes(), 5 * 60_000);
+  }
+
+  private readonly bqResolving = new Map<InstrumentId, Promise<string | null>>();
+
+  /** The biquote name for an instrument, looked up once (shared by the feed and candle requests). */
+  private biquoteSymbol(id: InstrumentId): Promise<string | null> {
+    const known = this.bqSymbol.get(id);
+    if (known) return Promise.resolve(known);
+    let p = this.bqResolving.get(id);
+    if (!p) {
+      p = resolveSymbol(this.cfg.BIQUOTE_URL, this.bqCandidates.get(id) ?? [])
+        .then((found) => {
+          if (!found) return null;
+          this.bqSymbol.set(id, found.symbol);
+          this.bqSymbolToId.set(found.symbol.toUpperCase(), id);
+          this.applyBiquoteTick(id, found.tick, false);
+          return found.symbol;
+        })
+        .finally(() => this.bqResolving.delete(id));
+      this.bqResolving.set(id, p);
+    }
+    return p;
+  }
+
+  private async subscribeBiquote(hub: SignalRHub) {
+    const symbols = [...this.bqSymbol.values()];
+    // The docs show both an array and single names; try the array, then one call per name.
+    const err = await hub.invoke("Subscribe", symbols);
+    if (err) {
+      log.warn("biquote array subscribe refused; subscribing one by one", { error: err });
+      for (const sym of symbols) {
+        const e = await hub.invoke("Subscribe", sym);
+        if (e) log.warn("biquote subscribe refused", { sym, error: e });
+      }
+    }
+    log.info("biquote subscribed", { symbols });
+  }
+
+  private async refreshBiquoteQuotes() {
+    for (const [id, sym] of this.bqSymbol) {
+      try {
+        this.applyBiquoteTick(id, await fetchTick(this.cfg.BIQUOTE_URL, sym), false);
+      } catch (e) {
+        log.warn("biquote quote failed", { id, error: String(e) });
+      }
+    }
+  }
+
+  // ---------- AllTick ----------
+
+  private atIds() {
+    return [...this.atGroups.keys()].filter((id) => !this.refused.has(id));
+  }
+
+  private startAllTick() {
+    const ids = this.atIds();
+    const markHours = () => {
+      const open = cfdMarketOpen(Date.now());
+      for (const id of this.atIds()) {
+        const s = this.snaps.get(id)!;
+        // Crypto never closes; the rest follow CFD hours.
+        const next = id === "BTCUSD" ? true : open;
+        if (s.marketOpen !== next) {
+          s.marketOpen = next;
+          this.recomputeState(id);
+        }
+      }
+    };
+    markHours();
+    this.atHoursTimer = setInterval(markHours, 30_000);
+
+    this.atSocket = new AllTickSocket(
+      this.cfg.ALLTICK_WS_URL,
+      this.cfg.ALLTICK_TOKEN!,
+      ids.map((id) => this.atGroups.get(id)!),
+      {
+        onTick: (code, price, ts) => {
+          const id = this.atCodeToId.get(code);
+          if (!id || this.atActive.get(id) !== code) return;
+          this.transport.set(id, "ws");
+          this.onPrice(id, price, ts);
+        },
+        onAccepted: (code) => {
+          const id = this.atCodeToId.get(code);
+          if (!id) return;
+          this.atActive.set(id, code);
+          this.transport.set(id, "ws");
+          this.recomputeState(id);
+        },
+        onRefused: (code, reason) => {
+          const id = this.atCodeToId.get(code);
+          if (!id) return;
+          const group = this.atGroups.get(id)!;
+          const next = group[group.indexOf(code) + 1];
+          log.warn("AllTick refused code", { id, code, reason, next });
+          if (next) {
+            this.atActive.set(id, next);
+            return;
+          }
+          this.refused.add(id);
+          this.transport.set(id, "none");
+          this.setState(id, "unconfigured", `AllTick refused ${group.join(", ")} (${reason}). Set ALLTICK_CODE_${id}.`);
+        },
+        onStatus: (up, reason) => {
+          for (const id of this.atIds()) {
+            if (up) continue;
+            this.transport.set(id, "none");
+            this.setState(id, "disconnected", `AllTick stream ${reason ?? "down"}; reconnecting`);
+            // Bars may have been missed while down; refetch history on next request.
+            for (const [key, entry] of this.candles) if (key.startsWith(`${id}:`)) entry.fetchedAt = 0;
+          }
+        },
+      },
+    );
+    this.atSocket.start();
+
+    // Let the first chart load use the REST slots (one per 10s on the free plan) before these.
+    setTimeout(() => void (this.running && this.refreshAllTickReferences()), 45_000);
+    this.atRefTimer = setInterval(() => void this.refreshAllTickReferences(), QUOTE_REFRESH_MS);
+  }
+
+  /** Previous daily close for the change figure, and a last price to show before the first tick. */
+  private async refreshAllTickReferences() {
+    if (!this.atRest) return;
+    for (const id of this.atIds()) {
+      if (!this.running) return;
+      const code = this.atActive.get(id)!;
+      try {
+        const days = await this.atRest.candles(code, "1d", 3);
+        const s = this.snaps.get(id)!;
+        const today = Math.floor(Date.now() / 864e5) * 86_400;
+        // The last bar is today's (still forming) once the new trading day has started.
+        const prev = days.filter((d) => d.time < today).at(-1);
+        if (prev) s.reference = prev.close;
+        const last = days.at(-1);
+        if (s.price === null && last) {
+          s.price = last.close;
+          s.updatedAt = last.time * 1000;
+        }
+        this.recomputeState(id);
+      } catch (e) {
+        log.warn("AllTick daily bars failed", { id, code, error: String(e) });
+      }
+    }
   }
 
   // ---------- Twelve Data ----------
@@ -421,7 +734,8 @@ export class MarketHub {
   async getCandles(id: InstrumentId, tf: Timeframe): Promise<CandlesResponse> {
     const key = `${id}:${tf}`;
     let entry = this.candles.get(key);
-    const fresh = entry && !entry.error && Date.now() - entry.fetchedAt < CANDLE_TTL_MS[tf];
+    const ttl = this.sources.get(id) === "alltick" ? ALLTICK_CANDLE_TTL_MS : CANDLE_TTL_MS[tf];
+    const fresh = entry && !entry.error && Date.now() - entry.fetchedAt < ttl;
     if (!fresh) {
       if (!entry) {
         entry = { candles: [], fetchedAt: 0, source: "" };
@@ -440,7 +754,7 @@ export class MarketHub {
       candles: e.candles,
       fetchedAt: e.fetchedAt,
       source: e.source,
-      stale: Boolean(e.error) || age > CANDLE_TTL_MS[tf] * 2,
+      stale: Boolean(e.error) || age > ttl * 2,
       error: e.error,
     };
   }
@@ -450,6 +764,18 @@ export class MarketHub {
       if (this.sources.get(id) === "coinbase") {
         entry.candles = await coinbaseCandles(this.cfg.COINBASE_REST_URL, this.cfg.COINBASE_PRODUCT, tf);
         entry.source = "Coinbase";
+      } else if (this.sources.get(id) === "biquote") {
+        const sym = await this.biquoteSymbol(id);
+        if (!sym) throw new Error(`biquote quotes none of ${this.bqCandidates.get(id)!.join(", ")}`);
+        const shift = Math.round(this.bqOffsetMs / 1000);
+        entry.candles = (await biquoteCandles(this.cfg.BIQUOTE_URL, sym, tf, 300)).map((c) =>
+          shift ? { ...c, time: c.time - shift } : c,
+        );
+        entry.source = "biquote";
+      } else if (this.sources.get(id) === "alltick") {
+        if (!this.atRest) throw new Error("Server has no AllTick token");
+        entry.candles = await this.atRest.candles(this.atActive.get(id)!, tf, 300);
+        entry.source = "AllTick";
       } else {
         if (!this.rest) throw new Error("Server has no Twelve Data API key");
         entry.candles = await this.rest.candles(this.idToTdSymbol.get(id)!, tf);
@@ -461,9 +787,11 @@ export class MarketHub {
       entry.error =
         e instanceof BudgetExceededError
           ? "Twelve Data credit budget used up; showing cached candles"
-          : e instanceof Error
-            ? e.message
-            : String(e);
+          : e instanceof GateClosedError
+            ? `${e.message}; showing cached candles`
+            : e instanceof Error
+              ? e.message
+              : String(e);
       log.warn("candle fetch failed", { id, tf, error: entry.error });
     }
   }

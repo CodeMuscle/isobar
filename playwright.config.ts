@@ -5,7 +5,7 @@ const MOCK = "http://127.0.0.1:4010";
 /**
  * Two app servers from one build:
  *  - :3100 wired to the local upstream mock (live path end to end)
- *  - :3101 with no Twelve Data key and a failing calendar (every degraded state)
+ *  - :3101 with no keys, unreachable feeds and a failing calendar (every degraded state)
  * Run `npm run build` first.
  */
 export default defineConfig({
@@ -34,6 +34,11 @@ export default defineConfig({
         COINBASE_WS_URL: "ws://127.0.0.1:4010/cbws",
         COINBASE_REST_URL: `${MOCK}/cb/`,
         CALENDAR_FF_URLS: `${MOCK}/ff/thisweek.json`,
+        BIQUOTE_URL: `${MOCK}/bq`,
+        FINNHUB_API_KEY: "test-fh",
+        FINNHUB_REST_URL: `${MOCK}/fh`,
+        // Short, so the suite sees the planned reconnect a serverless host needs.
+        STREAM_ROTATE_SECONDS: "5",
       },
     },
     {
@@ -42,6 +47,8 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
       env: {
         TWELVEDATA_API_KEY: "",
+        FEED_SOURCE: "twelvedata",
+        FINNHUB_API_KEY: "",
         COINBASE_WS_URL: "ws://127.0.0.1:9/nothing",
         COINBASE_REST_URL: "http://127.0.0.1:9/",
         CALENDAR_FF_URLS: `${MOCK}/ff/down.json`,

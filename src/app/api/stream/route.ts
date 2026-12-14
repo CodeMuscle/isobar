@@ -1,5 +1,13 @@
 import { connection } from "next/server";
+import { env } from "@/server/env";
 import { hub } from "@/server/hub";
+
+/**
+ * Serverless hosts (Vercel) cap how long one request may run. The stream hands the browser a
+ * fresh connection before that limit (STREAM_ROTATE_SECONDS); on a long-running server it is 0
+ * and the stream stays open.
+ */
+export const maxDuration = 300;
 
 /** Server-Sent Events: one hub subscription per browser tab; upstream connections are shared. */
 export async function GET(request: Request) {
@@ -37,6 +45,18 @@ export async function GET(request: Request) {
         } catch {}
       };
       request.signal.addEventListener("abort", () => cleanup());
+      const rotateAfter = env().STREAM_ROTATE_SECONDS;
+      if (rotateAfter > 0) {
+        const rotate = setTimeout(() => {
+          send(`data: ${JSON.stringify({ type: "rotate" })}\n\n`);
+          cleanup();
+        }, rotateAfter * 1000);
+        const prev = cleanup;
+        cleanup = () => {
+          clearTimeout(rotate);
+          prev();
+        };
+      }
       if (closedBeforeReady) cleanup(); // server was already shutting down
     },
     cancel() {
