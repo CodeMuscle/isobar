@@ -3,7 +3,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { deskSchema, type Desk, type Position } from "@/lib/desk";
 
-const KEY = "market-weather.desk.v1";
+const KEY = "isobar.desk.v1";
 const EMPTY: Desk = { open: [], closed: [] };
 const listeners = new Set<() => void>();
 

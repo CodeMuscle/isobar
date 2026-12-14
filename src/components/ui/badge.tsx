@@ -2,7 +2,7 @@ import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
-/** The "chip" from the Market Weather design. */
+/** The "chip" from the Isobar design. */
 const badgeVariants = cva(
   "inline-flex items-center gap-1 whitespace-nowrap rounded-[6px] px-2 py-0.5 text-[11px] font-normal",
   {

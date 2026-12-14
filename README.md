@@ -1,20 +1,22 @@
 <div align="center">
 
-# Market Weather
+# Isobar
 
-**A one-screen market dashboard in IST: live prices, a countdown to the next high-impact release, candles, a paper desk and the economic calendar.**
+**Market pressure at a glance. A one-screen market dashboard in IST: live prices, a countdown to the next high-impact release, candles, a paper desk and the economic calendar.**
 
-[![CI](https://github.com/CodeMuscle/market-weather/actions/workflows/ci.yml/badge.svg)](https://github.com/CodeMuscle/market-weather/actions/workflows/ci.yml)
+[![CI](https://github.com/CodeMuscle/isobar/actions/workflows/ci.yml/badge.svg)](https://github.com/CodeMuscle/isobar/actions/workflows/ci.yml)
 ![Next.js](https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind-v4-38bdf8?logo=tailwindcss&logoColor=white)
 ![Node](https://img.shields.io/badge/node-%E2%89%A522-339933?logo=nodedotjs&logoColor=white)
 
-<img src="docs/screenshot.png" alt="Market Weather dashboard: IST clock, four price cards, next-release countdown, candlestick chart, paper desk and economic calendar" width="100%">
+<img src="docs/screenshot.png" alt="Isobar dashboard: IST clock, four price cards, next-release countdown, candlestick chart, paper desk and economic calendar" width="100%">
 
 <sub>UI preview rendered against the project's test mock. The numbers in the image are not market data.</sub>
 
 </div>
+
+> _Isobar_ (n.): a line on a weather map joining places of equal pressure. The app is built the same way: one screen showing where the pressure is building before the next release lands.
 
 ---
 
@@ -101,8 +103,8 @@ flowchart LR
 Prerequisites: **Node.js 22+** and a Twelve Data API key (the free plan works).
 
 ```bash
-git clone https://github.com/CodeMuscle/market-weather.git
-cd market-weather
+git clone https://github.com/CodeMuscle/isobar.git
+cd isobar
 npm install
 cp .env.example .env.local      # then set TWELVEDATA_API_KEY
 npm run dev                     # http://localhost:3000
@@ -158,11 +160,11 @@ To see live prices on every card, upgrade the plan and raise `TWELVEDATA_CREDITS
 
 ## Deployment
 
-Market Weather needs a **long-running Node.js process**: the hub keeps WebSocket and SSE connections open. Any container host works (Docker, Fly.io, Railway, Render, a VM). Serverless platforms such as Vercel functions do **not**, because each request would open its own upstream connections and SSE streams would be cut off.
+Isobar needs a **long-running Node.js process**: the hub keeps WebSocket and SSE connections open. Any container host works (Docker, Fly.io, Railway, Render, a VM). Serverless platforms such as Vercel functions do **not**, because each request would open its own upstream connections and SSE streams would be cut off.
 
 ```bash
-docker build -t market-weather .
-docker run -p 3000:3000 --env-file .env.local market-weather
+docker build -t isobar .
+docker run -p 3000:3000 --env-file .env.local isobar
 ```
 
 The image is a multi-stage build on `node:22-alpine` that runs the Next.js standalone server as a non-root user, with a health check on `/api/health`. Secrets are passed at runtime and never baked into the image.

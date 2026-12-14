@@ -121,7 +121,7 @@ export async function coinbaseCandles(baseUrl: string, product: string, tf: Time
   const url = joinUrl(baseUrl, `/products/${encodeURIComponent(product)}/candles`);
   url.searchParams.set("granularity", String(GRANULARITY[tf]));
   const res = await fetch(url, {
-    headers: { "User-Agent": "market-weather/1.0", Accept: "application/json" },
+    headers: { "User-Agent": "isobar/1.0", Accept: "application/json" },
     cache: "no-store",
     signal: AbortSignal.timeout(10_000),
   });

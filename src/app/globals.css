@@ -3,7 +3,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Market Weather palette, mapped onto shadcn/ui tokens. The app is dark-only by design. */
+/* Isobar palette, mapped onto shadcn/ui tokens. The app is dark-only by design. */
 :root {
   color-scheme: dark;
   --radius: 14px;

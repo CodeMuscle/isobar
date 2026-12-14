@@ -34,7 +34,7 @@ async function fetchAll(): Promise<void> {
     urls.map(async (url) => {
       const res = await fetch(url, {
         headers: {
-          "User-Agent": "market-weather/1.0",
+          "User-Agent": "isobar/1.0",
           Accept: "application/json",
         },
         cache: "no-store",
