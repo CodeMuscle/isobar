@@ -7,6 +7,7 @@ import { ChartPanel } from "./chart-panel";
 import { Header } from "./header";
 import { NewsBand } from "./news-band";
 import { PaperDesk } from "./paper-desk";
+import { SessionsCard } from "./sessions-card";
 
 export function Dashboard() {
   const cal = useCalendar();
@@ -19,6 +20,7 @@ export function Dashboard() {
           <ChartPanel />
           <div className="flex flex-col gap-4">
             <PaperDesk events={cal.data?.events ?? []} />
+            <SessionsCard />
             <CalendarPanel {...cal} />
           </div>
         </section>
