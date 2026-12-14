@@ -330,7 +330,7 @@ export class MarketHub {
         if (q instanceof TwelveDataError && q.isPlanOrAuth) {
           this.refused.add(id);
           this.transport.set(id, "none");
-          this.setState(id, "unconfigured", `Not available on this Twelve Data plan (${q.message})`);
+          this.setState(id, "unconfigured", `Not on this Twelve Data plan: ${q.message}`);
           continue;
         }
         if (q instanceof Error) {

@@ -77,11 +77,11 @@ export class TwelveDataError extends Error {
   ) {
     super(`Twelve Data ${code}: ${message}`);
   }
-  /** 429: account out of credits. 401/403: key or plan does not allow this. */
+  /** 429: account out of credits. 400/401/403/404: bad symbol, key, or not on this plan (permanent). */
   get isRateLimit() {
     return this.code === 429;
   }
   get isPlanOrAuth() {
-    return this.code === 401 || this.code === 403 || this.code === 404;
+    return this.code === 400 || this.code === 401 || this.code === 403 || this.code === 404;
   }
 }
