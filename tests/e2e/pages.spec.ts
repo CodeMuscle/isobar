@@ -153,3 +153,60 @@ test("risk guard shows the trade sequence rule and paper trades are 0.50 lot", a
   await page.goto(`${LIVE}/risk-sizing`);
   await expect(page.getByRole("button", { name: /Open 0\.50 lot paper trade/ })).toBeVisible();
 });
+
+test("the theme switch picks dark or light, and the choice holds from the first paint", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto(`${LIVE}/settings`);
+  const html = page.locator("html");
+  await expect(html).toHaveClass(/\bdark\b/);
+  const theme = page.getByRole("group", { name: "Theme" });
+  await theme.getByRole("button", { name: "Light" }).click();
+  await expect(html).toHaveClass(/\blight\b/);
+  await expect(html).not.toHaveClass(/\bdark\b/);
+  // After a reload the class is already right before the app hydrates.
+  await page.reload({ waitUntil: "commit" });
+  await page.waitForFunction(() => document.body !== null);
+  expect(await page.evaluate(() => document.documentElement.classList.contains("light"))).toBe(true);
+  // System follows the device.
+  await page.getByRole("group", { name: "Theme" }).getByRole("button", { name: "System" }).click();
+  await expect(html).toHaveClass(/\bdark\b/);
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(html).toHaveClass(/\blight\b/);
+});
+
+for (const [name, size] of [
+  ["desktop", { width: 1280, height: 800 }],
+  ["phone", { width: 390, height: 844 }],
+] as const) {
+  test(`the navbar theme menu switches the theme on ${name}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto(`${LIVE}/settings`);
+    const html = page.locator("html");
+    const button = page.getByRole("button", { name: /^Theme: / });
+    await expect(button).toHaveCount(1);
+    await expect(button).toHaveAccessibleName("Theme: System");
+    await button.click();
+    const menu = page.getByRole("menu", { name: "Theme" });
+    await expect(menu.getByRole("menuitemradio", { name: "System" })).toHaveAttribute("aria-checked", "true");
+    await menu.getByRole("menuitemradio", { name: "Light" }).click();
+    await expect(menu).toBeHidden();
+    await expect(html).toHaveClass(/\blight\b/);
+    await expect(button).toHaveAccessibleName("Theme: Light");
+    // The settings switch shows the same choice.
+    await expect(page.getByRole("group", { name: "Theme" }).getByRole("button", { name: "Light" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    // Escape closes the menu without a change; the keyboard can pick Dark.
+    await button.click();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(button).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Enter");
+    await expect(html).toHaveClass(/\bdark\b/);
+    await expect(button).toHaveAccessibleName("Theme: Dark");
+  });
+}

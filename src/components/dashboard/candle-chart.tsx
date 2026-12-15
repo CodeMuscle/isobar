@@ -15,17 +15,40 @@ import {
   type ISeriesApi,
   type UTCTimestamp,
 } from "lightweight-charts";
+import { useChartColors } from "@/hooks/use-theme";
 import { drawnOf, feedMode, NOTHING_DRAWN } from "@/lib/candles";
+import type { ChartColors } from "@/lib/theme";
 import type { Level } from "@/lib/strategies";
 import type { Candle } from "@/lib/types";
 
-const TONE: Record<Level["tone"], string> = {
-  up: "#3ecf8e",
-  down: "#f0626e",
-  info: "#6ea8fe",
-  amber: "#e6b450",
-  muted: "#8d939c",
-};
+const toneOf = (c: ChartColors): Record<Level["tone"], string> => ({
+  up: c.up,
+  down: c.down,
+  info: c.primary,
+  amber: c.amber,
+  muted: c.text,
+});
+
+/** Chart, crosshair and candle colours for a theme; applied at creation and whenever the theme changes. */
+function themeOptions(c: ChartColors) {
+  return {
+    chart: {
+      layout: { textColor: c.text },
+      grid: { vertLines: { color: c.grid }, horzLines: { color: c.gridAlt } },
+      crosshair: {
+        vertLine: { color: c.crosshair, labelBackgroundColor: c.crosshairLabel },
+        horzLine: { color: c.crosshair, labelBackgroundColor: c.crosshairLabel },
+      },
+    },
+    candles: {
+      upColor: c.up,
+      downColor: c.down,
+      wickUpColor: c.up,
+      wickDownColor: c.down,
+      priceLineColor: c.primary,
+    },
+  };
+}
 
 const IST_SHIFT = 19_800; // lightweight-charts renders UTC; shift so axis labels read as IST
 
@@ -69,6 +92,7 @@ export function CandleChart({
   const series = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const drawn = useRef(NOTHING_DRAWN);
   const hover = useRef(onHover);
+  const colors = useChartColors();
   const data = useRef(candles);
   const lines = useRef<IPriceLine[]>([]);
   const levelsRef = useRef(levels);
@@ -89,14 +113,9 @@ export function CandleChart({
       autoSize: true,
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
-        textColor: "#8d939c",
         fontFamily: "var(--font-inter), system-ui, sans-serif",
         fontSize: 11,
         attributionLogo: true,
-      },
-      grid: {
-        vertLines: { color: "#1a1d22" },
-        horzLines: { color: "#1d2127" },
       },
       rightPriceScale: { borderVisible: false },
       timeScale: {
@@ -107,27 +126,12 @@ export function CandleChart({
       },
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: {
-          color: "#8d939c",
-          style: LineStyle.Dashed,
-          labelBackgroundColor: "#2a3039",
-        },
-        horzLine: {
-          color: "#8d939c",
-          style: LineStyle.Dashed,
-          labelBackgroundColor: "#2a3039",
-        },
+        vertLine: { style: LineStyle.Dashed },
+        horzLine: { style: LineStyle.Dashed },
       },
     });
-    const s = c.addSeries(CandlestickSeries, {
-      upColor: "#3ecf8e",
-      downColor: "#f0626e",
-      borderVisible: false,
-      wickUpColor: "#3ecf8e",
-      wickDownColor: "#f0626e",
-      priceLineColor: "#6ea8fe",
-      priceLineStyle: LineStyle.Dashed,
-    });
+    // Colours come from the theme effect below, which runs right after this one.
+    const s = c.addSeries(CandlestickSeries, { borderVisible: false, priceLineStyle: LineStyle.Dashed });
     c.subscribeCrosshairMove((p) => {
       if (p.time === undefined || !p.point) return hover.current(null);
       const t = (p.time as number) - IST_SHIFT;
@@ -146,6 +150,12 @@ export function CandleChart({
       drawn.current = NOTHING_DRAWN;
     };
   }, []);
+
+  useEffect(() => {
+    const o = themeOptions(colors);
+    chart.current?.applyOptions(o.chart);
+    series.current?.applyOptions(o.candles);
+  }, [colors]);
 
   useEffect(() => {
     series.current?.applyOptions({
@@ -189,6 +199,7 @@ export function CandleChart({
   useEffect(() => {
     const s = series.current;
     if (!s) return;
+    const TONE = toneOf(colors);
     for (const l of lines.current) s.removePriceLine(l);
     lines.current = levelsRef.current.map((l) =>
       s.createPriceLine({
@@ -199,14 +210,15 @@ export function CandleChart({
         lineStyle: l.dashed ? LineStyle.Dashed : LineStyle.Solid,
         axisLabelVisible: true,
         axisLabelColor: TONE[l.tone],
-        axisLabelTextColor: "#0e1013",
+        axisLabelTextColor: colors.onColor,
       }),
     );
-  }, [levelsKey]);
+  }, [levelsKey, colors]);
 
   // Markers redraw only when the set of trades or the bars they sit on change.
   const markersKey = markers.map((m) => `${m.time}:${m.side}:${m.text}:${m.win}`).join("|");
   useEffect(() => {
+    const TONE = toneOf(colors);
     markerApi.current?.setMarkers(
       [...markersRef.current]
         .sort((a, b) => a.time - b.time)
@@ -228,7 +240,7 @@ export function CandleChart({
           text: m.text,
         })),
     );
-  }, [markersKey, seriesKey]);
+  }, [markersKey, seriesKey, colors]);
 
   return (
     <div

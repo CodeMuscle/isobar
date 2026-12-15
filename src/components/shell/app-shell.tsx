@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Logo } from "@/components/dashboard/logo";
+import { ThemeMenu } from "@/components/shell/theme-menu";
+import { ThemeSync } from "@/hooks/use-theme";
 import { MarketStreamProvider } from "@/hooks/market-stream";
 import { CalendarProvider } from "@/hooks/use-calendar";
 import { NewsProvider } from "@/hooks/use-news";
@@ -70,6 +72,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <MarketStreamProvider>
       <CalendarProvider>
         <NewsProvider>
+          <ThemeSync />
           <PaperEngine />
           <SyncEngine />
           <Mt5AutoImport />
@@ -79,7 +82,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               aria-label="Pages"
               inert={!shown}
               className={cn(
-                "z-40 flex h-dvh w-64 flex-none flex-col border-r bg-[#111317]",
+                "bg-sidebar z-40 flex h-dvh w-64 flex-none flex-col border-r",
                 "nav:sticky nav:top-0",
                 "max-nav:fixed max-nav:inset-y-0 max-nav:left-0 max-nav:w-[min(288px,86vw)] max-nav:pt-[env(safe-area-inset-top)] max-nav:transition-transform max-nav:duration-200 motion-reduce:transition-none",
                 !shown && "max-nav:-translate-x-full",
@@ -88,6 +91,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div className="flex flex-none items-center gap-3 border-b px-[18px] pt-[18px] pb-4">
                 <Logo className="size-[38px] flex-none" />
                 <span className="text-[19px] leading-none font-semibold tracking-[-0.01em]">Isobar</span>
+                {!drawer && <ThemeMenu className="ml-auto" />}
                 <button
                   type="button"
                   className="hover:bg-accent nav:hidden ml-auto grid size-11 place-items-center rounded-[10px]"
@@ -102,7 +106,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </svg>
                 </button>
               </div>
-              <nav className="min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:#2a3039_transparent] overflow-y-auto overscroll-contain px-2.5 pt-1 pb-7">
+              <nav className="min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:var(--accent)_transparent] overflow-y-auto overscroll-contain px-2.5 pt-1 pb-[max(1.75rem,env(safe-area-inset-bottom))]">
                 {NAV.map((g) => (
                   <div key={g.label} className="mt-3 border-t pt-0.5 first:mt-0 first:border-t-0">
                     <div className="text-muted-foreground mx-2.5 mt-3.5 mb-1.5 text-xs font-semibold">{g.label}</div>
@@ -116,8 +120,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               href={it.href}
                               aria-current={active ? "page" : undefined}
                               className={cn(
-                                "flex min-h-11 items-center gap-3 rounded-[10px] px-2 py-[5px] text-sm text-[#d3d6db] hover:bg-[#1b1f25]",
-                                active && "text-foreground bg-[#1b1f25] font-medium",
+                                "text-nav-foreground hover:bg-muted flex min-h-11 items-center gap-3 rounded-[10px] px-2 py-[5px] text-sm",
+                                active && "text-foreground bg-muted font-medium",
                               )}
                             >
                               <span className="bg-primary/15 text-primary grid size-8 flex-none place-items-center rounded-[9px]">
@@ -165,6 +169,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Logo className="size-8 flex-none" />
                   <span className="text-[17px] font-semibold">Isobar</span>
                 </Link>
+                {drawer && <ThemeMenu className="ml-auto" />}
               </div>
               {children}
             </div>

@@ -38,9 +38,12 @@ export function OverlayToggles({
           type="button"
           aria-pressed={d.on}
           onClick={() => onToggle(d.id)}
-          className={cn(chip, d.on && "text-foreground border-[#3a4250] bg-[#1b1f25]", d.count === 0 && "opacity-60")}
+          className={cn(chip, d.on && "text-foreground border-strong-border bg-muted", d.count === 0 && "opacity-60")}
         >
-          <i className="size-2 rounded-full" style={{ background: d.on ? (d.color ?? "#6ea8fe") : "#3a4250" }} />
+          <i
+            className="size-2 rounded-full"
+            style={{ background: d.on ? (d.color ?? "var(--primary)") : "var(--strong-border)" }}
+          />
           {d.label}
           {d.count !== undefined && d.count > 0 && <span className="num text-muted-foreground">{d.count}</span>}
         </button>

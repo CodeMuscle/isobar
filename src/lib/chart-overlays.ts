@@ -16,17 +16,17 @@ export const OVERLAY_GROUPS = [
 ] as const;
 export type OverlayGroup = (typeof OVERLAY_GROUPS)[number]["id"];
 
-/** Chip colours, matching the lines each group draws. */
+/** Chip colours, matching the lines each group draws (CSS variables, so they follow the theme). */
 export const GROUP_COLOR: Record<OverlayGroup, string> = {
-  session: "#8d939c",
-  crt: "#6ea8fe",
-  fvg: "#3ecf8e",
-  liquidity: "#e6b450",
-  fib: "#e6b450",
-  zones: "#f0626e",
-  setup: "#6ea8fe",
-  trades: "#e7e9ec",
-  other: "#8d939c",
+  session: "var(--muted-foreground)",
+  crt: "var(--primary)",
+  fvg: "var(--up)",
+  liquidity: "var(--amber)",
+  fib: "var(--amber)",
+  zones: "var(--down)",
+  setup: "var(--primary)",
+  trades: "var(--foreground)",
+  other: "var(--muted-foreground)",
 };
 
 const RULES: [RegExp, OverlayGroup][] = [

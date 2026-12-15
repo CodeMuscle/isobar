@@ -277,7 +277,7 @@ export function Correlations() {
                 times={sel.t}
                 fmt={(v) => r2(v)}
                 series={[
-                  { label: "20-day", values: sel.roll20, color: "#6ea8fe" },
+                  { label: "20-day", values: sel.roll20, color: "var(--color-primary)" },
                   { label: "50-day", values: sel.roll50, color: "var(--color-amber)" },
                 ]}
                 hlines={[
@@ -287,7 +287,7 @@ export function Correlations() {
               />
               <Legend
                 items={[
-                  { label: "20-day", color: "#6ea8fe" },
+                  { label: "20-day", color: "var(--color-primary)" },
                   { label: "50-day", color: "var(--color-amber)" },
                 ]}
               />

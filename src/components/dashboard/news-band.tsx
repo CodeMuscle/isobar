@@ -17,7 +17,7 @@ export function calendarState(data: CalendarResponse | null, unreachable: boolea
 
 const Tri = ({ up }: { up: boolean }) => (
   <svg viewBox="0 0 16 16" className="size-[18px] flex-none" aria-hidden>
-    {up ? <path d="M2 12h12L8 3z" fill="#3ecf8e" /> : <path d="M2 4h12L8 13z" fill="#f0626e" />}
+    {up ? <path d="M2 12h12L8 3z" fill="var(--up)" /> : <path d="M2 4h12L8 13z" fill="var(--down)" />}
   </svg>
 );
 
@@ -55,7 +55,7 @@ export function NewsBand({
           <span className="text-primary text-xs font-semibold tracking-[.14em] uppercase">
             {ev ? `Next news · ${istWeekday(ev.time)}` : "Next news"}
           </span>
-          <span className="border-down/45 bg-down/10 rounded-md border px-[9px] py-[3px] text-[11px] font-semibold tracking-[.1em] text-[#ff8a94] uppercase">
+          <span className="border-down/45 bg-down/10 text-down-soft rounded-md border px-[9px] py-[3px] text-[11px] font-semibold tracking-[.1em] uppercase">
             High impact
           </span>
           {state !== "live" && <StatusChip state={state} label={freshness ?? undefined} />}
@@ -113,8 +113,8 @@ export function NewsBand({
                 aria-hidden
                 className="flex h-12 w-1.5 flex-none flex-col justify-center gap-3 @max-[640px]:h-9 @max-[640px]:w-1 @max-[640px]:gap-2 @min-[1500px]:h-[60px]"
               >
-                <span className="size-1.5 rounded-full bg-[#3a414b] @max-[640px]:size-1" />
-                <span className="size-1.5 rounded-full bg-[#3a414b] @max-[640px]:size-1" />
+                <span className="bg-strong-border size-1.5 rounded-full @max-[640px]:size-1" />
+                <span className="bg-strong-border size-1.5 rounded-full @max-[640px]:size-1" />
               </i>
             )}
             <div className="min-w-[72px] text-center @max-[820px]:min-w-0 @max-[820px]:flex-1">
@@ -182,7 +182,7 @@ export function NewsBand({
                     <Tri up={goldUp} />
                     <span>
                       <b className="block text-[15px] leading-tight font-bold">{o.label}</b>
-                      <span className="block text-xs text-[#aab0b8]">{o.effect}</span>
+                      <span className="text-dim-foreground block text-xs">{o.effect}</span>
                     </span>
                   </div>
                 );
