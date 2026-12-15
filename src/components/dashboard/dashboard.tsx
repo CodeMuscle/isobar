@@ -1,6 +1,5 @@
 "use client";
 
-import { MarketStreamProvider } from "@/hooks/market-stream";
 import { useCalendar } from "@/hooks/use-calendar";
 import { useNews } from "@/hooks/use-news";
 import { CalendarPanel } from "./calendar-panel";
@@ -15,19 +14,21 @@ export function Dashboard() {
   const cal = useCalendar();
   const news = useNews();
   return (
-    <MarketStreamProvider>
-      <div className="mx-auto grid max-w-[1760px] gap-4 px-6 py-5 max-sm:gap-3 max-sm:p-3">
+    <>
+      <div className="mx-auto grid max-w-[1760px] gap-4 px-6 py-5 @max-[640px]:gap-3 @max-[640px]:p-3">
         <Header />
         <NewsBand {...cal} />
-        <section className="grid grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)] items-stretch gap-4 max-[1020px]:grid-cols-1">
+        <section className="grid grid-cols-[minmax(0,2.4fr)_minmax(340px,1fr)] items-stretch gap-4 @max-[1100px]:grid-cols-1">
           <div className="flex flex-col gap-4">
             <ChartPanel />
             <NewsPanel {...news} />
           </div>
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-4 @min-[720px]:@max-[1100px]:grid @min-[720px]:@max-[1100px]:grid-cols-2 @min-[720px]:@max-[1100px]:items-start">
             <PaperDesk events={cal.data?.events ?? []} />
             <SessionsCard />
-            <CalendarPanel {...cal} />
+            <div className="col-span-full">
+              <CalendarPanel {...cal} />
+            </div>
           </div>
         </section>
       </div>
@@ -36,6 +37,6 @@ export function Dashboard() {
         Forex Factory. Every widget shows when its data is delayed, stale or disconnected. Strategy setups are pattern
         detections and paper trades are simulated in this browser. Nothing here is investment advice.
       </p>
-    </MarketStreamProvider>
+    </>
   );
 }

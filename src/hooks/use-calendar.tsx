@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import type { CalendarResponse } from "@/lib/types";
 
 interface CalendarState {
@@ -12,7 +12,7 @@ interface CalendarState {
 
 const POLL_MS = 60_000;
 
-export function useCalendar(): CalendarState {
+function useCalendarPoll(): CalendarState {
   const [state, setState] = useState<CalendarState>({
     data: null,
     unreachable: false,
@@ -41,3 +41,12 @@ export function useCalendar(): CalendarState {
 
   return state;
 }
+
+const Ctx = createContext<CalendarState>({ data: null, unreachable: false, loading: true });
+
+/** One calendar poll for the whole app; every page and the paper engine read it. */
+export function CalendarProvider({ children }: { children: React.ReactNode }) {
+  return <Ctx.Provider value={useCalendarPoll()}>{children}</Ctx.Provider>;
+}
+
+export const useCalendar = () => useContext(Ctx);

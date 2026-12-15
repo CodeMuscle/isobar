@@ -1,77 +1,58 @@
 "use client";
 
-import { useCallback, useSyncExternalStore } from "react";
-import { deskSchema, type Desk, type Position } from "@/lib/desk";
+import { useCallback } from "react";
+import { deskSchema, type ClosedTrade, type Desk, type Position } from "@/lib/desk";
+import { localStore } from "./use-local";
 
-const KEY = "isobar.desk.v1";
 const EMPTY: Desk = { open: [], closed: [] };
-const listeners = new Set<() => void>();
-
-let cacheRaw: string | null | undefined;
-let cacheDesk: Desk = EMPTY;
-
-function read(): Desk {
-  const raw = localStorage.getItem(KEY);
-  if (raw !== cacheRaw) {
-    cacheRaw = raw;
-    try {
-      const parsed = deskSchema.safeParse(JSON.parse(raw ?? "null"));
-      cacheDesk = parsed.success ? parsed.data : EMPTY;
-    } catch {
-      cacheDesk = EMPTY;
-    }
-  }
-  return cacheDesk;
-}
-
-function subscribe(cb: () => void) {
-  listeners.add(cb);
-  const onStorage = (e: StorageEvent) => e.key === KEY && cb(); // other tabs
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(cb);
-    window.removeEventListener("storage", onStorage);
-  };
-}
-
-function write(fn: (d: Desk) => Desk) {
-  const next = fn(read());
-  const cutoff = Date.now() - 30 * 864e5; // keep 30 days of history
-  next.closed = next.closed.filter((c) => c.closedAt > cutoff);
-  localStorage.setItem(KEY, JSON.stringify(next));
-  listeners.forEach((l) => l());
-}
+const KEEP_MS = 400 * 864e5; // the journal keeps about a year of closed trades
 
 /** Paper positions live in this browser only (localStorage); nothing is sent to the server. */
+export const deskStore = localStore("isobar.desk.v1", deskSchema, EMPTY);
+
+export function openPaper(p: Omit<Position, "id" | "openedAt"> & { openedAt?: number }): Position {
+  const pos: Position = { ...p, id: crypto.randomUUID(), openedAt: p.openedAt ?? Date.now() };
+  deskStore.set((d) => ({ ...d, open: [...d.open, pos] }));
+  return pos;
+}
+
+export function closePaper(id: string, exit: number, pnl: number, reason: ClosedTrade["reason"] = "manual") {
+  let closed: ClosedTrade | null = null;
+  deskStore.set((d) => {
+    const p = d.open.find((x) => x.id === id);
+    if (!p) return d;
+    closed = { ...p, exit, pnl, closedAt: Date.now(), reason };
+    const cutoff = Date.now() - KEEP_MS;
+    return {
+      open: d.open.filter((x) => x.id !== id),
+      closed: [...d.closed.filter((c) => c.closedAt > cutoff), closed],
+    };
+  });
+  return closed as ClosedTrade | null;
+}
+
+export function updatePaper(id: string, patch: Partial<Pick<Position, "stop" | "target" | "note" | "strategy">>) {
+  deskStore.set((d) => ({ ...d, open: d.open.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
+}
+
+export function addClosed(trades: ClosedTrade[]) {
+  deskStore.set((d) => ({ ...d, closed: [...d.closed, ...trades].sort((a, b) => a.closedAt - b.closedAt) }));
+}
+
+export function updateClosed(id: string, patch: Partial<Pick<ClosedTrade, "note" | "strategy">>) {
+  deskStore.set((d) => ({ ...d, closed: d.closed.map((c) => (c.id === id ? { ...c, ...patch } : c)) }));
+}
+
+export function removeClosed(id: string) {
+  deskStore.set((d) => ({ ...d, closed: d.closed.filter((c) => c.id !== id) }));
+}
+
 export function useDesk() {
-  const desk = useSyncExternalStore(subscribe, read, () => null);
-
+  const [desk, , ready] = deskStore.use();
   const openPosition = useCallback(
-    (p: Omit<Position, "id" | "openedAt">) =>
-      write((d) => ({
-        ...d,
-        open: [...d.open, { ...p, id: crypto.randomUUID(), openedAt: Date.now() }],
-      })),
+    (p: Omit<Position, "id" | "openedAt">) => void openPaper({ origin: "desk", ...p }),
     [],
   );
-
-  const closePosition = useCallback(
-    (id: string, exit: number, pnl: number) =>
-      write((d) => {
-        const p = d.open.find((x) => x.id === id);
-        if (!p) return d;
-        return {
-          open: d.open.filter((x) => x.id !== id),
-          closed: [...d.closed, { ...p, exit, pnl, closedAt: Date.now() }],
-        };
-      }),
-    [],
-  );
-
-  return {
-    desk: desk ?? EMPTY,
-    ready: desk !== null,
-    openPosition,
-    closePosition,
-  };
+  const closePosition = useCallback((id: string, exit: number, pnl: number) => void closePaper(id, exit, pnl), []);
+  return { desk, ready, openPosition, closePosition };
 }

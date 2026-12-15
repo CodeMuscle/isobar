@@ -44,6 +44,12 @@ const schema = z.object({
   BIQUOTE_SYMBOL_BTCUSD: z.string().default("BTCUSD"),
   BIQUOTE_SYMBOL_WTOIL: z.string().default("USOIL,XTIUSD,WTI,USOUSD"),
   BIQUOTE_SYMBOL_USTEC: z.string().default("USTEC,NAS100,US100,NDX100"),
+  // Context markets for the DXY and Correlations pages. Comma lists: the first name biquote quotes wins.
+  BIQUOTE_SYMBOL_DXY: z.string().default("DXY,USDX,DX,USDIDX,DOLLAR.IDX"),
+  BIQUOTE_SYMBOL_XAGUSD: z.string().default("XAGUSD,SILVER"),
+  BIQUOTE_SYMBOL_US500: z.string().default("US500,SPX500,SP500,US500.cash"),
+  BIQUOTE_SYMBOL_US10Y: z.string().default("US10Y,UST10Y,TNOTE,US10YR"),
+  BIQUOTE_SYMBOL_US2Y: z.string().default("US2Y,UST02Y,US02Y"),
   ALLTICK_TOKEN: optionalSecret,
   ALLTICK_WS_URL: z.string().url().default("wss://quote.alltick.co/quote-b-ws-api"),
   ALLTICK_REST_URL: z.string().url().default("https://quote.alltick.co"),
@@ -58,6 +64,12 @@ const schema = z.object({
   ALLTICK_CODE_USTEC: z.string().default("NAS100,US100,USTEC"),
   /** Finnhub key for market news headlines. */
   FINNHUB_API_KEY: optionalSecret,
+  // Telegram alerts: a bot token from BotFather and the chat the bot posts to.
+  TELEGRAM_BOT_TOKEN: optionalSecret,
+  TELEGRAM_CHAT_ID: z.string().trim().default(""),
+  TELEGRAM_API_URL: z.string().url().default("https://api.telegram.org"),
+  /** Browsers must send this before the server relays an alert, so strangers can't post to your chat. */
+  ALERT_PASSPHRASE: optionalSecret,
   FINNHUB_REST_URL: z.string().url().default("https://finnhub.io/api/v1"),
   NEWS_CATEGORIES: z.string().default("general,forex,crypto"),
   NEWS_REFRESH_SECONDS: int(60),

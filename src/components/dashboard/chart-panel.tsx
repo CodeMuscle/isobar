@@ -173,7 +173,7 @@ export function ChartPanel() {
           </div>
           <StatusChip state={chartState} label={chartLabel} className="ml-auto" />
         </div>
-        <div className="relative flex min-h-[460px] flex-1 flex-col max-sm:min-h-[320px]">
+        <div className="relative flex min-h-[460px] flex-1 flex-col @max-[640px]:min-h-[320px]">
           <CandleChart
             candles={candles}
             decimals={meta.decimals}

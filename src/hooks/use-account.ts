@@ -1,0 +1,190 @@
+"use client";
+
+import { useMemo } from "react";
+import { z } from "zod";
+import {
+  DEFAULT_GUARD,
+  DEFAULT_GUARD_STATE,
+  DEFAULT_SETTINGS,
+  guardSchema,
+  guardStateSchema,
+  settingsSchema,
+  summarize,
+  type Prices,
+} from "@/lib/account";
+import { useMarketStream } from "./market-stream";
+import { useNow } from "./use-now";
+import { deskStore } from "./use-desk";
+import { localStore } from "./use-local";
+
+export const settingsStore = localStore("isobar.settings.v1", settingsSchema, DEFAULT_SETTINGS);
+export const guardStore = localStore("isobar.guard.v1", guardSchema, DEFAULT_GUARD);
+export const guardStateStore = localStore("isobar.guard-state.v1", guardStateSchema, DEFAULT_GUARD_STATE);
+
+// ---------- bot ----------
+
+export const BOT_TFS = ["5m", "15m", "1h"] as const;
+const botLog = z.object({ time: z.number(), level: z.enum(["info", "warn", "error"]), msg: z.string() });
+export const botSchema = z.object({
+  status: z.enum(["running", "paused", "stopped"]),
+  since: z.number(),
+  /** Scanner strategies the bot may trade; empty means all of them. */
+  strategies: z.array(z.string()),
+  tf: z.enum(BOT_TFS),
+  autoTrade: z.boolean(),
+  minConfirm: z.number().int().min(0).max(6),
+  /** Setup ids already alerted or traded, so each fires once. */
+  seen: z.array(z.string()),
+  log: z.array(botLog),
+});
+export type Bot = z.infer<typeof botSchema>;
+export type BotLog = z.infer<typeof botLog>;
+export const botStore = localStore("isobar.bot.v1", botSchema, {
+  status: "stopped",
+  since: 0,
+  strategies: [],
+  tf: "15m",
+  autoTrade: false,
+  minConfirm: 2,
+  seen: [],
+  log: [],
+});
+export function logBot(level: BotLog["level"], msg: string) {
+  botStore.set((b) => ({ ...b, log: [{ time: Date.now(), level, msg }, ...b.log].slice(0, 200) }));
+}
+
+// ---------- alerts ----------
+
+export const ALERT_TYPES = {
+  buy: "New BUY signal",
+  sell: "New SELL signal",
+  entry: "Entry executed",
+  stop: "Stop-loss hit",
+  target: "Take-profit hit",
+  dayloss: "Risk limit reached",
+  spread: "Spread too high",
+  news: "Economic news alert",
+  feed: "Price feed down",
+  bot: "Bot stopped",
+} as const;
+export type AlertType = keyof typeof ALERT_TYPES;
+export const ALERT_GROUP: Record<AlertType, "signals" | "trades" | "risk" | "system"> = {
+  buy: "signals",
+  sell: "signals",
+  entry: "trades",
+  stop: "trades",
+  target: "trades",
+  dayloss: "risk",
+  spread: "risk",
+  news: "system",
+  feed: "system",
+  bot: "system",
+};
+const alertItem = z.object({
+  id: z.string(),
+  time: z.number(),
+  type: z.enum(Object.keys(ALERT_TYPES) as [AlertType, ...AlertType[]]),
+  message: z.string(),
+  read: z.boolean(),
+});
+export type AlertItem = z.infer<typeof alertItem>;
+export const alertsSchema = z.object({
+  settings: z.object({
+    enabled: z.boolean(),
+    popups: z.boolean(),
+    minConfirm: z.number().int().min(0).max(6),
+    spreadAbove: z.number().nonnegative(),
+    newsMinutes: z.number().int().nonnegative(),
+    telegram: z.boolean(),
+  }),
+  items: z.array(alertItem),
+  /** Keys of one-off alerts already sent (news events, spread episodes). */
+  sent: z.array(z.string()),
+});
+export const alertsStore = localStore("isobar.alerts.v1", alertsSchema, {
+  settings: { enabled: true, popups: true, minConfirm: 2, spreadAbove: 0.35, newsMinutes: 15, telegram: false },
+  items: [],
+  sent: [],
+});
+
+/** Fires an alert once per key. Returns whether it was recorded. */
+export function pushAlert(type: AlertType, message: string, onceKey?: string): boolean {
+  let added = false;
+  alertsStore.set((a) => {
+    if (!a.settings.enabled) return a;
+    if (onceKey && a.sent.includes(onceKey)) return a;
+    added = true;
+    return {
+      ...a,
+      items: [{ id: crypto.randomUUID(), time: Date.now(), type, message, read: false }, ...a.items].slice(0, 300),
+      sent: onceKey ? [onceKey, ...a.sent].slice(0, 400) : a.sent,
+    };
+  });
+  return added;
+}
+
+// ---------- execution log ----------
+
+const order = z.object({
+  id: z.string(),
+  time: z.number(),
+  ticket: z.string(),
+  symbol: z.string(),
+  side: z.union([z.literal(1), z.literal(-1)]),
+  kind: z.enum(["open", "close"]),
+  lots: z.number(),
+  requested: z.number().nullable(),
+  fill: z.number().nullable(),
+  spread: z.number().nullable(),
+  /** Age of the price the fill used, in ms: how stale the quote was when the order went in. */
+  quoteAgeMs: z.number().nullable(),
+  status: z.enum(["filled", "rejected"]),
+  note: z.string(),
+});
+export type Order = z.infer<typeof order>;
+const mod = z.object({
+  time: z.number(),
+  ticket: z.string(),
+  symbol: z.string(),
+  change: z.enum(["Stop-loss", "Take-profit"]),
+  from: z.number().nullable(),
+  to: z.number().nullable(),
+});
+export const execStore = localStore("isobar.exec.v1", z.object({ orders: z.array(order), mods: z.array(mod) }), {
+  orders: [],
+  mods: [],
+});
+export function logOrder(o: Omit<Order, "id" | "time">) {
+  execStore.set((e) => ({
+    ...e,
+    orders: [{ ...o, id: crypto.randomUUID(), time: Date.now() }, ...e.orders].slice(0, 500),
+  }));
+}
+export function logMod(m: Omit<z.infer<typeof mod>, "time">) {
+  execStore.set((e) => ({ ...e, mods: [{ ...m, time: Date.now() }, ...e.mods].slice(0, 300) }));
+}
+
+// ---------- combined view ----------
+
+/** Paper account summary at live prices. */
+export function useAccount() {
+  const [desk, , ready] = deskStore.use();
+  const [settings] = settingsStore.use();
+  const [gs] = guardStateStore.use();
+  const { instruments } = useMarketStream();
+  const now = useNow();
+  const prices: Prices = useMemo(
+    () => ({
+      XAUUSD: instruments.XAUUSD?.price ?? null,
+      BTCUSD: instruments.BTCUSD?.price ?? null,
+      WTOIL: instruments.WTOIL?.price ?? null,
+      USTEC: instruments.USTEC?.price ?? null,
+    }),
+    [instruments],
+  );
+  const summary = useMemo(
+    () => summarize(desk, settings, prices, now, gs),
+    [desk, settings, prices, now, gs],
+  );
+  return { desk, settings, prices, summary, ready, now };
+}

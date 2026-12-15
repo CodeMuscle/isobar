@@ -1,0 +1,286 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { entryBlock, guardChecks, LOCKING, summarize, type Prices } from "@/lib/account";
+import { effectiveState } from "@/lib/freshness";
+import { formatNumber } from "@/lib/format";
+import { runStrategies } from "@/lib/strategies";
+import { formatIstTime, istDayStart } from "@/lib/time";
+import { useMarketStream } from "@/hooks/market-stream";
+import {
+  ALERT_TYPES,
+  alertsStore,
+  botStore,
+  guardStateStore,
+  guardStore,
+  logBot,
+  pushAlert,
+  settingsStore,
+  type AlertItem,
+} from "@/hooks/use-account";
+import { useCalendar } from "@/hooks/use-calendar";
+import { deskStore } from "@/hooks/use-desk";
+import { useHistory } from "@/hooks/use-history";
+import { executeClose, executeOpen, lotsFor } from "@/hooks/use-trading";
+import { cn } from "@/lib/utils";
+
+const TICK_MS = 2_000;
+
+/**
+ * Runs the paper account in the background on every page: stops and targets, the risk guard and
+ * its locks, alerts, and the bot. It only ever touches this browser's paper account.
+ */
+/** One tab runs the engine (Web Locks), so several open tabs don't double-fire trades or alerts. */
+function useLeader(): boolean {
+  const [leader, setLeader] = useState(false);
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !navigator.locks) {
+      const t = setTimeout(() => setLeader(true), 0);
+      return () => clearTimeout(t);
+    }
+    const ac = new AbortController();
+    let release: () => void = () => {};
+    navigator.locks
+      .request("isobar-engine", { signal: ac.signal }, () => {
+        setLeader(true);
+        return new Promise<void>((r) => (release = r));
+      })
+      .catch(() => {});
+    return () => {
+      ac.abort();
+      release();
+      setLeader(false);
+    };
+  }, []);
+  return leader;
+}
+
+export const ALERT_KEY_STORAGE = "isobar.alert-passphrase";
+
+/** Relays a new alert to Telegram through this app's server, when the user turned it on. */
+async function forward(items: AlertItem[]) {
+  const key = localStorage.getItem(ALERT_KEY_STORAGE);
+  if (!key) return;
+  for (const i of items.slice(0, 5).reverse()) {
+    await fetch("/api/alerts/telegram", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-alert-passphrase": key },
+      body: JSON.stringify({ title: ALERT_TYPES[i.type], message: i.message, time: `${formatIstTime(i.time)} IST` }),
+    }).catch(() => {});
+  }
+}
+
+export function PaperEngine() {
+  const leader = useLeader();
+  const stream = useMarketStream();
+  const cal = useCalendar();
+  const [bot] = botStore.use();
+  const hist = useHistory("XAUUSD", bot.tf);
+  const latest = useRef({ stream, cal, hist });
+  useEffect(() => {
+    latest.current = { stream, cal, hist };
+  });
+
+  // Stops and targets: checked on every price update.
+  useEffect(() => {
+    if (!leader) return;
+    return stream.onUpdate((u) => {
+      if (u.price === null || !(u.state === "live" || u.state === "delayed")) return;
+      for (const p of deskStore.get().open) {
+        if (p.symbol !== u.id) continue;
+        const hitStop = p.stop !== null && (p.side > 0 ? u.price <= p.stop : u.price >= p.stop);
+        const hitTarget = p.target !== null && (p.side > 0 ? u.price >= p.target : u.price <= p.target);
+        if (hitStop || hitTarget) executeClose(p, u, hitStop ? "stop" : "target");
+      }
+    });
+  }, [leader, stream.onUpdate]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Telegram relay: new alerts since this tab took the lead.
+  useEffect(() => {
+    if (!leader) return;
+    let known = new Set(alertsStore.get().items.map((i) => i.id));
+    return alertsStore.subscribe(() => {
+      const a = alertsStore.get();
+      const fresh = a.items.filter((i) => !known.has(i.id));
+      known = new Set(a.items.map((i) => i.id));
+      if (fresh.length && a.settings.telegram) void forward(fresh);
+    });
+  }, [leader]);
+
+  const primed = useRef<string | null>(null);
+  useEffect(() => {
+    if (!leader) return;
+    const t = setInterval(() => {
+      const { stream: s, cal: c, hist: h } = latest.current;
+      const now = Date.now();
+      const prices: Prices = {};
+      for (const id of ["XAUUSD", "BTCUSD", "WTOIL", "USTEC"] as const) prices[id] = s.instruments[id]?.price ?? null;
+      const desk = deskStore.get();
+      const settings = settingsStore.get();
+      const guard = guardStore.get();
+      let gs = guardStateStore.get();
+      const sum = summarize(desk, settings, prices, now, gs);
+
+      // Track today's equity high and the all-time peak for the drawdown limits.
+      const day = istDayStart(now);
+      const dayHigh = gs.dayHigh?.day === day ? Math.max(gs.dayHigh.equity, sum.equity) : sum.equity;
+      const peak = Math.max(gs.peak ?? sum.equity, sum.equity);
+      if (
+        gs.dayHigh?.day !== day ||
+        Math.abs((gs.dayHigh?.equity ?? 0) - dayHigh) > 0.5 ||
+        Math.abs((gs.peak ?? 0) - peak) > 0.5
+      ) {
+        guardStateStore.set((g) => ({ ...g, dayHigh: { day, equity: dayHigh }, peak }));
+        gs = guardStateStore.get();
+      }
+
+      const xau = s.instruments.XAUUSD;
+      const spread = xau?.spread ?? null;
+      const events = c.data?.events ?? [];
+      const fmt = (v: number) => `${v < 0 ? "−" : ""}$${formatNumber(Math.abs(v), 2)}`;
+      const checks = guardChecks(sum, guard, gs, spread, events, now, fmt);
+      const tripped = checks.find((k) => LOCKING.has(k.id) && !k.ok);
+      if (tripped && !gs.lock) {
+        guardStateStore.set((g) => ({ ...g, lock: { reason: `${tripped.label} (${tripped.value})`, at: now } }));
+        pushAlert("dayloss", `${tripped.label} reached: ${tripped.value}. New trades are locked until you reset.`);
+        if (botStore.get().status === "running") logBot("warn", `Risk lock: ${tripped.label}. No new entries.`);
+        gs = guardStateStore.get();
+      }
+
+      // Alerts that watch the market.
+      const a = alertsStore.get().settings;
+      if (spread !== null && spread > a.spreadAbove)
+        pushAlert(
+          "spread",
+          `XAUUSD spread $${spread.toFixed(2)} is above your $${a.spreadAbove.toFixed(2)} alert`,
+          `spread:${Math.floor(now / 600_000)}`,
+        );
+      for (const e of events) {
+        if (e.impact !== "high" || e.currency !== "USD") continue;
+        const lead = e.time - now;
+        if (lead > 0 && lead <= a.newsMinutes * 60_000)
+          pushAlert(
+            "news",
+            `${e.currency} ${e.title} at ${formatIstTime(e.time)} IST, in ${Math.ceil(lead / 60_000)} min`,
+            `news:${e.id}`,
+          );
+      }
+
+      // Signals and the bot, on gold at the bot's timeframe.
+      if (h.candles.length < 60) return;
+      const b = botStore.get();
+      const res = runStrategies({ candles: h.candles, tf: b.tf, decimals: 2 });
+      const fresh = res.setups.filter(
+        (x) =>
+          x.status === "active" && x.entry !== null && x.stop !== null && x.target !== null && !b.seen.includes(x.id),
+      );
+      if (!fresh.length) return;
+      botStore.set((bb) => ({ ...bb, seen: [...fresh.map((x) => x.id), ...bb.seen].slice(0, 300) }));
+      // The first pass after loading (or a timeframe change) only learns what is already on the chart:
+      // alerts and entries are for setups that appear while you watch.
+      if (primed.current !== b.tf) {
+        primed.current = b.tf;
+        return;
+      }
+      const feed = effectiveState(xau, s.connected, now + s.clockSkewMs);
+      for (const x of fresh) {
+        const side = x.direction === "long" ? "BUY" : "SELL";
+        if (x.confirmations.length >= a.minConfirm)
+          pushAlert(
+            x.direction === "long" ? "buy" : "sell",
+            `${side} signal: ${x.strategy} ${b.tf} at ${formatNumber(x.entry!, 2)}, ${x.confirmations.length} confirmation${x.confirmations.length === 1 ? "" : "s"}`,
+          );
+        if (b.status !== "running") continue;
+        if (b.strategies.length && !b.strategies.includes(x.strategy)) continue;
+        logBot("info", `${side} signal, ${x.strategy} ${b.tf} at ${formatNumber(x.entry!, 2)}`);
+        if (!b.autoTrade) continue;
+        if (x.confirmations.length < b.minConfirm) {
+          logBot("info", `Skipped: ${x.confirmations.length} confirmations, below your ${b.minConfirm}`);
+          continue;
+        }
+        const now2 = summarize(deskStore.get(), settings, prices, Date.now(), gs);
+        const block = gs.stopped
+          ? "Automated trading is stopped"
+          : entryBlock(guardChecks(now2, guard, gs, spread, events, Date.now(), fmt), gs);
+        if (block) {
+          logBot("warn", `Entry skipped: ${block}`);
+          continue;
+        }
+        if (now2.tradesToday >= settings.maxTrades) {
+          logBot("warn", `Entry skipped: ${now2.tradesToday} of ${settings.maxTrades} trades used today`);
+          continue;
+        }
+        const px = xau?.price ?? x.entry!;
+        const lots = lotsFor((now2.equity * settings.riskPct) / 100, px, x.stop!, "XAUUSD");
+        const r = executeOpen(
+          {
+            symbol: "XAUUSD",
+            side: x.direction === "long" ? 1 : -1,
+            lots,
+            stop: x.stop,
+            target: x.target,
+            strategy: x.strategy,
+            tf: b.tf,
+            origin: "bot",
+            requested: x.entry,
+          },
+          xau,
+          feed,
+        );
+        logBot(
+          r.ok ? "info" : "error",
+          r.ok
+            ? `Order filled: ${side} ${lots.toFixed(2)} XAUUSD at ${formatNumber(r.position.entry, 2)}`
+            : `Order rejected: ${r.error}`,
+        );
+      }
+    }, TICK_MS);
+    return () => clearInterval(t);
+  }, [leader]);
+
+  return <Toasts />;
+}
+
+/** On-page pop-ups for new alerts (only this browser sees them). */
+function Toasts() {
+  const [alerts] = alertsStore.use();
+  const [shown, setShown] = useState<AlertItem[]>([]);
+  const seenRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (seenRef.current === null) {
+      seenRef.current = new Set(alerts.items.map((i) => i.id));
+      return;
+    }
+    const fresh = alerts.items.filter((i) => !seenRef.current!.has(i.id));
+    fresh.forEach((i) => seenRef.current!.add(i.id));
+    if (!fresh.length || !alerts.settings.popups) return;
+    setShown((s) => [...fresh, ...s].slice(0, window.innerWidth < 640 ? 1 : 3));
+    const ids = fresh.map((f) => f.id);
+    const t = setTimeout(() => setShown((s) => s.filter((x) => !ids.includes(x.id))), 6_000);
+    return () => clearTimeout(t);
+  }, [alerts]);
+  return (
+    <div
+      className="pointer-events-none fixed right-3 bottom-3 z-50 grid w-[min(380px,calc(100vw-24px))] gap-2"
+      role="status"
+      aria-live="polite"
+    >
+      {shown.map((t) => (
+        <div
+          key={t.id}
+          className={cn(
+            "bg-card pointer-events-auto rounded-[10px] border border-l-[3px] px-3.5 py-2.5 text-[13px] shadow-lg",
+            t.type === "stop" || t.type === "dayloss"
+              ? "border-l-down"
+              : t.type === "target" || t.type === "buy"
+                ? "border-l-up"
+                : "border-l-primary",
+          )}
+        >
+          <b className="text-muted-foreground block text-[11px] font-medium">{ALERT_TYPES[t.type]}</b>
+          {t.message}
+        </div>
+      ))}
+    </div>
+  );
+}

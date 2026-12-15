@@ -23,6 +23,8 @@ export interface InstrumentSnapshot {
   source: string;
   /** How long after updatedAt the client should consider this price stale. */
   staleAfterMs: number;
+  /** Ask minus bid from the latest quote, when the feed sends both. */
+  spread?: number | null;
   message?: string;
 }
 
@@ -36,10 +38,12 @@ export interface Candle {
 }
 
 export type Timeframe = "1m" | "5m" | "15m" | "1h";
+/** Timeframes the candles API serves: the live chart's, plus daily bars for the analysis pages. */
+export type HistoryTf = Timeframe | "1d";
 
 export interface CandlesResponse {
   id: InstrumentId;
-  tf: Timeframe;
+  tf: HistoryTf;
   candles: Candle[];
   fetchedAt: number;
   source: string;
@@ -98,4 +102,28 @@ export interface NewsResponse {
   stale: boolean;
   configured: boolean;
   error?: string;
+}
+
+export type MarketId = "DXY" | "XAGUSD" | "US500" | "US10Y" | "US2Y";
+
+/** A context market (dollar, yields, silver, stocks) for the analysis pages. */
+export interface ContextMarket {
+  id: MarketId;
+  name: string;
+  /** The upstream symbol that answered, or null when no free feed quotes it. */
+  symbol: string | null;
+  price: number | null;
+  reference: number | null;
+  updatedAt: number | null;
+  /** Daily bars, oldest first (about a year). */
+  daily: Candle[];
+  /** Hourly bars, oldest first. */
+  hourly: Candle[];
+  error?: string;
+}
+
+export interface MarketsResponse {
+  markets: ContextMarket[];
+  source: string;
+  fetchedAt: number;
 }

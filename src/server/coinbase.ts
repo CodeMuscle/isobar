@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import type { Candle, Timeframe } from "@/lib/types";
+import type { Candle, HistoryTf } from "@/lib/types";
 import { joinUrl } from "@/lib/url";
 import { backoffMs } from "./backoff";
 import { logger } from "./log";
@@ -108,7 +108,8 @@ export class CoinbaseTicker {
   }
 }
 
-const GRANULARITY: Record<Timeframe, number> = {
+const GRANULARITY: Record<HistoryTf, number> = {
+  "1d": 86400,
   "1m": 60,
   "5m": 300,
   "15m": 900,
@@ -117,7 +118,7 @@ const GRANULARITY: Record<Timeframe, number> = {
 const cbCandles = z.array(z.tuple([z.number(), z.number(), z.number(), z.number(), z.number(), z.number()]));
 
 /** Public candles endpoint: rows are [time, low, high, open, close, volume], newest first. */
-export async function coinbaseCandles(baseUrl: string, product: string, tf: Timeframe): Promise<Candle[]> {
+export async function coinbaseCandles(baseUrl: string, product: string, tf: HistoryTf): Promise<Candle[]> {
   const url = joinUrl(baseUrl, `/products/${encodeURIComponent(product)}/candles`);
   url.searchParams.set("granularity", String(GRANULARITY[tf]));
   const res = await fetch(url, {

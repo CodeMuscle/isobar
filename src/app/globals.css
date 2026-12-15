@@ -31,6 +31,11 @@
   --faint: #5c636d;
 }
 
+/* Sidebar becomes a drawer below this width (phones, tablets, small laptops). */
+@theme {
+  --breakpoint-nav: 75rem;
+}
+
 @theme inline {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;

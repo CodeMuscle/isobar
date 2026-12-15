@@ -169,7 +169,7 @@ export function CandleChart({ candles, decimals, seriesKey, onHover, dimmed, lev
   return (
     <div
       ref={el}
-      className={`h-[460px] w-full flex-1 transition-opacity max-sm:h-[320px] ${dimmed ? "opacity-45" : ""}`}
+      className={`h-[460px] w-full flex-1 transition-opacity @max-[640px]:h-[320px] ${dimmed ? "opacity-45" : ""}`}
       role="img"
       aria-label="Candlestick chart"
     />

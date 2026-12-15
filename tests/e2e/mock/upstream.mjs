@@ -14,8 +14,12 @@ const BASE = {
   XAUUSD: 4171.05,
   XTIUSD: 71.42,
   NAS100: 25812.4,
+  // Context markets: no yields, so the "no free feed" state is exercised.
+  DXY: 99.42,
+  XAGUSD: 51.6,
+  US500: 6862.4,
 };
-const BQ_INTERVAL = { "1m": "1min", "5m": "5min", "15m": "15min", "1h": "1h" };
+const BQ_INTERVAL = { "1m": "1min", "5m": "5min", "15m": "15min", "1h": "1h", "1d": "1day" };
 const bqTick = (symbol) => ({
   symbol,
   mid: price(symbol),
@@ -52,7 +56,7 @@ const price = (sym) => {
   const t = Date.now() / 1000;
   return +(BASE[sym] * (1 + 0.0008 * Math.sin(t / 7) + 0.0004 * Math.sin(t / 2.3))).toFixed(2);
 };
-const STEP = { "1min": 60, "5min": 300, "15min": 900, "1h": 3600 };
+const STEP = { "1min": 60, "5min": 300, "15min": 900, "1h": 3600, "1day": 86400 };
 function series(sym, interval, n) {
   const step = STEP[interval];
   const end = Math.floor(Date.now() / 1000 / step) * step;

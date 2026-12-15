@@ -1,0 +1,255 @@
+import type { ReactNode } from "react";
+
+export interface NavItem {
+  href: string;
+  label: string;
+  icon: ReactNode;
+}
+
+export interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+/** Sidebar pages, in the order and wording of the design. */
+export const NAV: NavGroup[] = [
+  {
+    label: "Market",
+    items: [
+      {
+        href: "/",
+        label: "Gold overview",
+        icon: (
+          <>
+            <rect x="4" y="4" width="16" height="16" rx="3" />
+            <path d="M7.5 15l3-3.5 2.5 2 3.5-4.5" />
+          </>
+        ),
+      },
+      {
+        href: "/gold-charts",
+        label: "Gold charts",
+        icon: (
+          <>
+            <path d="M7 4v16M12 6v14M17 3v15" />
+            <rect x="5.5" y="8" width="3" height="6" rx=".5" />
+            <rect x="10.5" y="10" width="3" height="5" rx=".5" />
+            <rect x="15.5" y="6" width="3" height="7" rx=".5" />
+          </>
+        ),
+      },
+      {
+        href: "/ai-brief",
+        label: "AI market brief",
+        icon: (
+          <>
+            <path d="M11 3l1.8 4.7 4.7 1.8-4.7 1.8L11 16l-1.8-4.7L4.5 9.5l4.7-1.8z" />
+            <path d="M18 14.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" />
+          </>
+        ),
+      },
+      {
+        href: "/session-clock",
+        label: "Gold session clock",
+        icon: (
+          <>
+            <circle cx="12" cy="12" r="8" />
+            <path d="M12 8v4l2.8 1.8" />
+          </>
+        ),
+      },
+      {
+        href: "/economic-calendar",
+        label: "Economic calendar",
+        icon: (
+          <>
+            <rect x="4" y="6" width="16" height="14" rx="2" />
+            <path d="M4 10.5h16M8.5 4v4M15.5 4v4M8 14h2M14 14h2M8 17h2" />
+          </>
+        ),
+      },
+      {
+        href: "/fed-watch",
+        label: "News & Fed watch",
+        icon: (
+          <>
+            <rect x="4" y="5" width="12.5" height="14" rx="2" />
+            <path d="M16.5 9H20v8a2 2 0 0 1-2 2h-1.5M7.5 9h5.5M7.5 12h5.5M7.5 15h3.5" />
+          </>
+        ),
+      },
+    ],
+  },
+  {
+    label: "Analysis",
+    items: [
+      {
+        href: "/key-levels",
+        label: "Gold key levels",
+        icon: (
+          <>
+            <path d="M4 7h16M4 17h16" />
+            <path d="M4 12h16" strokeDasharray="2.5 2.5" />
+          </>
+        ),
+      },
+      {
+        href: "/market-structure",
+        label: "Liquidity & market structure",
+        icon: (
+          <>
+            <circle cx="12" cy="12" r="8" />
+            <circle cx="12" cy="12" r="4.5" />
+            <circle cx="12" cy="12" r="1.2" />
+          </>
+        ),
+      },
+      {
+        href: "/signals",
+        label: "Signals & setups",
+        icon: <path d="M5 19v-2M9.5 19v-5M14 19v-8M18.5 19V5" />,
+      },
+      {
+        href: "/usd-dxy",
+        label: "USD strength & DXY",
+        icon: <path d="M12 3.5v17M16 8c0-1.7-1.8-3-4-3s-4 1.3-4 3 1.8 2.6 4 3 4 1.3 4 3-1.8 3-4 3-4-1.3-4-3" />,
+      },
+      {
+        href: "/correlations",
+        label: "Correlations",
+        icon: (
+          <>
+            <circle cx="7" cy="7" r="2.5" />
+            <circle cx="17" cy="17" r="2.5" />
+            <path d="M9.5 7H14a3 3 0 0 1 3 3v4.5M7 9.5V14a3 3 0 0 0 3 3h4.5" />
+          </>
+        ),
+      },
+      {
+        href: "/volatility",
+        label: "Volatility monitor",
+        icon: (
+          <>
+            <path d="M4.5 17a8 8 0 1 1 15 0" />
+            <path d="M12 14l3.5-4.5" />
+            <circle cx="12" cy="14.5" r="1" />
+          </>
+        ),
+      },
+    ],
+  },
+  {
+    label: "Trading & automation",
+    items: [
+      {
+        href: "/algo-bot",
+        label: "Algo bot monitor",
+        icon: (
+          <>
+            <rect x="5" y="8" width="14" height="11" rx="3" />
+            <path d="M12 4.5V8M9.5 13.5h.01M14.5 13.5h.01M3 13v2M21 13v2" />
+          </>
+        ),
+      },
+      {
+        href: "/positions",
+        label: "Open positions",
+        icon: (
+          <>
+            <rect x="4" y="8" width="16" height="11" rx="2" />
+            <path d="M9 8V6.5A1.5 1.5 0 0 1 10.5 5h3A1.5 1.5 0 0 1 15 6.5V8M4 13h16" />
+          </>
+        ),
+      },
+      {
+        href: "/risk-sizing",
+        label: "Risk & position sizing",
+        icon: (
+          <>
+            <rect x="6" y="4" width="12" height="16" rx="2" />
+            <path d="M9 8h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01" />
+          </>
+        ),
+      },
+      {
+        href: "/risk-guard",
+        label: "Risk guard / kill switch",
+        icon: (
+          <>
+            <path d="M12 3.5l7 3v5c0 4.5-3 7.5-7 9.5-4-2-7-5-7-9.5v-5z" />
+            <path d="M12 9v4M12 16h.01" />
+          </>
+        ),
+      },
+      {
+        href: "/alerts",
+        label: "Alert center",
+        icon: (
+          <>
+            <path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14z" />
+            <path d="M10 20.5a2 2 0 0 0 4 0" />
+          </>
+        ),
+      },
+      {
+        href: "/execution",
+        label: "Execution monitor",
+        icon: <path d="M4 7l1.5 1.5L8 6M4 13l1.5 1.5L8 12M11 7h9M11 13h9M11 18h9" />,
+      },
+    ],
+  },
+  {
+    label: "Performance",
+    items: [
+      {
+        href: "/strategy-analytics",
+        label: "Strategy analytics",
+        icon: (
+          <>
+            <path d="M4 17l5-5 4 3 7-8" />
+            <path d="M15 7h5v5" />
+          </>
+        ),
+      },
+      {
+        href: "/session-performance",
+        label: "Performance by session",
+        icon: (
+          <>
+            <circle cx="12" cy="12" r="8" />
+            <path d="M12 6.5V12h4.5" />
+          </>
+        ),
+      },
+      {
+        href: "/backtest",
+        label: "Backtest & replay",
+        icon: (
+          <>
+            <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" />
+            <path d="M4.5 4.5v3.5H8M12 8.5V12l2.5 1.5" />
+          </>
+        ),
+      },
+      {
+        href: "/rulebook",
+        label: "Strategy rulebook",
+        icon: (
+          <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z" />
+        ),
+      },
+      {
+        href: "/journal",
+        label: "Trade journal",
+        icon: (
+          <>
+            <path d="M6 4h9l3 3v13H6z" />
+            <path d="M9 10h6M9 13.5h6M9 17h3" />
+          </>
+        ),
+      },
+    ],
+  },
+];
+
+export const NAV_ITEMS = NAV.flatMap((g) => g.items);

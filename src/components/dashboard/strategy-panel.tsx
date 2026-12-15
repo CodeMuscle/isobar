@@ -81,7 +81,7 @@ export function StrategyPanel({
         </div>
       </div>
 
-      <dl className="num m-0 mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:grid-cols-4">
+      <dl className="num m-0 mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs @min-[640px]:grid-cols-4">
         <div>
           <dt className="text-muted-foreground">Structure {tf}</dt>
           <dd className={cn("m-0 font-medium", TREND[context.trend].cls)}>{TREND[context.trend].label}</dd>

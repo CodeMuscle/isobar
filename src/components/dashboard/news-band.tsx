@@ -42,7 +42,7 @@ export function NewsBand({
   return (
     <Card
       aria-label="Next high-impact release"
-      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-8 gap-y-[18px] max-md:grid-cols-1 max-sm:p-4"
+      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-8 gap-y-[18px] @max-[768px]:grid-cols-1 @max-[640px]:p-4"
       data-testid="news-band"
     >
       <div>
@@ -53,7 +53,7 @@ export function NewsBand({
           <Badge variant="down">High impact</Badge>
           {state !== "live" && <StatusChip state={state} label={freshness ?? undefined} />}
         </div>
-        <h2 className="mt-2 mb-1 text-[28px] leading-[1.15] font-semibold tracking-[-0.01em] max-sm:text-[22px]">
+        <h2 className="mt-2 mb-1 text-[28px] leading-[1.15] font-semibold tracking-[-0.01em] @max-[640px]:text-[22px]">
           {ev
             ? ev.title
             : state === "disconnected"
@@ -87,7 +87,7 @@ export function NewsBand({
       </div>
 
       <div
-        className="num flex items-start gap-1 max-sm:justify-between"
+        className="num flex items-start gap-1 @max-[640px]:justify-between"
         role="timer"
         aria-live="off"
         data-testid="countdown"
@@ -100,11 +100,11 @@ export function NewsBand({
             [d.seconds, "sec"],
           ] as const
         ).map(([v, label], i) => (
-          <div key={label} className="flex items-start gap-1 max-sm:flex-1">
+          <div key={label} className="flex items-start gap-1 @max-[640px]:flex-1">
             {i > 0 && <i className="text-muted-foreground pt-1 text-[28px] not-italic">:</i>}
-            <div className="w-[82px] text-center max-sm:w-auto max-sm:flex-1">
+            <div className="w-[82px] text-center @max-[640px]:w-auto @max-[640px]:flex-1">
               <b
-                className={`block text-[40px] leading-[1.1] font-medium max-sm:text-[34px] ${ev ? "" : "text-muted-foreground"}`}
+                className={`block text-[40px] leading-[1.1] font-medium @max-[640px]:text-[34px] ${ev ? "" : "text-muted-foreground"}`}
               >
                 {ev ? pad2(v) : "--"}
               </b>
@@ -115,7 +115,7 @@ export function NewsBand({
       </div>
 
       {ev && next && (
-        <div className="col-span-full grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)] gap-3 max-[1380px]:grid-cols-2 max-sm:grid-cols-1">
+        <div className="col-span-full grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)] gap-3 @max-[1240px]:grid-cols-2 @max-[640px]:grid-cols-1">
           {next.group.slice(0, 2).map((e) => (
             <div key={e.id} className="bg-muted rounded-[10px] px-3.5 py-2.5">
               <b className="mb-1 block text-[13px] font-medium">{e.title}</b>

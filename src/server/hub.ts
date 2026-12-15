@@ -9,6 +9,7 @@ import type {
   InstrumentSnapshot,
   StreamEvent,
   Timeframe,
+  HistoryTf,
 } from "@/lib/types";
 import { cfdMarketOpen } from "@/lib/market-hours";
 import { joinUrl } from "@/lib/url";
@@ -62,7 +63,8 @@ interface CandleEntry {
   inflight?: Promise<void>;
 }
 
-const CANDLE_TTL_MS: Record<Timeframe, number> = {
+const CANDLE_TTL_MS: Record<HistoryTf, number> = {
+  "1d": 60 * 60_000,
   "1m": 5 * 60_000,
   "5m": 10 * 60_000,
   "15m": 20 * 60_000,
@@ -353,6 +355,8 @@ export class MarketHub {
     const ref = dayReference(t.data);
     if (ref !== null) s.reference = ref;
     if (t.data.marketState) s.marketOpen = t.data.marketState === "open";
+    if (t.data.bid !== undefined && t.data.ask !== undefined && t.data.ask >= t.data.bid && t.data.bid > 0)
+      s.spread = +(t.data.ask - t.data.bid).toFixed(6);
     if (via === "quote" && t.data.marketState === "open" && t.data.stale === false) {
       const ahead = tickTime(t.data) - Date.now();
       const offset = Math.abs(ahead) > 30 * 60_000 ? Math.round(ahead / 3_600_000) * 3_600_000 : 0;
@@ -777,7 +781,7 @@ export class MarketHub {
 
   // ---------- candles ----------
 
-  async getCandles(id: InstrumentId, tf: Timeframe): Promise<CandlesResponse> {
+  async getCandles(id: InstrumentId, tf: HistoryTf): Promise<CandlesResponse> {
     const key = `${id}:${tf}`;
     let entry = this.candles.get(key);
     const ttl = this.sources.get(id) === "alltick" ? ALLTICK_CANDLE_TTL_MS : CANDLE_TTL_MS[tf];
@@ -805,7 +809,7 @@ export class MarketHub {
     };
   }
 
-  private async fetchCandles(id: InstrumentId, tf: Timeframe, entry: CandleEntry) {
+  private async fetchCandles(id: InstrumentId, tf: HistoryTf, entry: CandleEntry) {
     try {
       if (this.sources.get(id) === "coinbase") {
         entry.candles = await coinbaseCandles(this.cfg.COINBASE_REST_URL, this.cfg.COINBASE_PRODUCT, tf);
@@ -814,7 +818,7 @@ export class MarketHub {
         const sym = await this.biquoteSymbol(id);
         if (!sym) throw new Error(`biquote quotes none of ${this.bqCandidates.get(id)!.join(", ")}`);
         const shift = Math.round(this.bqOffsetMs / 1000);
-        entry.candles = (await biquoteCandles(this.cfg.BIQUOTE_URL, sym, tf, 300)).map((c) =>
+        entry.candles = (await biquoteCandles(this.cfg.BIQUOTE_URL, sym, tf, tf === "1h" ? 720 : tf === "1d" ? 400 : 300)).map((c) =>
           shift ? { ...c, time: c.time - shift } : c,
         );
         entry.source = "biquote";

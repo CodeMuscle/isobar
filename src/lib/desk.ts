@@ -10,6 +10,11 @@ export const positionSchema = z.object({
   stop: z.number().positive().nullable(),
   target: z.number().positive().nullable(),
   openedAt: z.number(),
+  /** Optional context for the journal and analytics. */
+  strategy: z.string().optional(),
+  tf: z.string().optional(),
+  note: z.string().optional(),
+  origin: z.enum(["desk", "bot", "manual", "import", "sizing", "signal"]).optional(),
 });
 export type Position = z.infer<typeof positionSchema>;
 
@@ -17,6 +22,7 @@ export const closedSchema = positionSchema.extend({
   exit: z.number(),
   pnl: z.number(),
   closedAt: z.number(),
+  reason: z.enum(["manual", "stop", "target", "kill", "import"]).optional(),
 });
 export type ClosedTrade = z.infer<typeof closedSchema>;
 

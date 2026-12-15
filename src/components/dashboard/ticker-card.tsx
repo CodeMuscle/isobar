@@ -43,13 +43,13 @@ export function TickerCard({ meta }: { meta: InstrumentMeta }) {
       <div className="flex items-center justify-between gap-2.5">
         <span className="truncate">
           <b className="text-[13px] font-semibold">{meta.id}</b>
-          <em className="text-muted-foreground ml-1.5 text-[11px] not-italic max-sm:hidden">{meta.name}</em>
+          <em className="text-muted-foreground ml-1.5 text-[11px] not-italic @max-[640px]:hidden">{meta.name}</em>
         </span>
         <StatusChip state={state} label={chipLabel} className="px-1.5 py-px text-[10px]" />
       </div>
       <div
         className={cn(
-          "num text-[19px] font-medium whitespace-nowrap max-sm:text-[17px]",
+          "num text-[19px] font-medium whitespace-nowrap @max-[640px]:text-[17px]",
           !usable && "text-muted-foreground",
         )}
       >

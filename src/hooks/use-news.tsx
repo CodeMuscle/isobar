@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import type { NewsResponse } from "@/lib/types";
 
 export interface NewsState {
@@ -10,7 +10,7 @@ export interface NewsState {
 
 const POLL_MS = 30_000;
 
-export function useNews(): NewsState {
+function useNewsPoll(): NewsState {
   const [state, setState] = useState<NewsState>({ data: null, unreachable: false });
   useEffect(() => {
     let alive = true;
@@ -33,3 +33,12 @@ export function useNews(): NewsState {
   }, []);
   return state;
 }
+
+const Ctx = createContext<NewsState>({ data: null, unreachable: false });
+
+/** One news poll for the whole app. */
+export function NewsProvider({ children }: { children: React.ReactNode }) {
+  return <Ctx.Provider value={useNewsPoll()}>{children}</Ctx.Provider>;
+}
+
+export const useNews = () => useContext(Ctx);

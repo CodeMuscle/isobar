@@ -25,4 +25,5 @@ export const logger = (scope: string) => ({
   error: (m: string, f?: Record<string, unknown>) => emit("error", scope, m, f),
 });
 
-export const redact = (s: string) => s.replace(/((?:apikey|token)=)[^&\s]+/gi, "$1***");
+export const redact = (s: string) =>
+  s.replace(/((?:apikey|token)=)[^&\s]+/gi, "$1***").replace(/\/bot\d+:[\w-]+/g, "/bot***");

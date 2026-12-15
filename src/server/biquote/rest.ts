@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import type { Candle, Timeframe } from "@/lib/types";
+import type { Candle, HistoryTf } from "@/lib/types";
 import { joinUrl } from "@/lib/url";
 
 const num = z.coerce.number().finite();
@@ -70,7 +70,7 @@ const bars = z.object({
     .default([]),
 });
 
-const INTERVAL: Record<Timeframe | "1d", string> = { "1m": "1m", "5m": "5m", "15m": "15m", "1h": "1h", "1d": "1d" };
+const INTERVAL: Record<HistoryTf, string> = { "1m": "1m", "5m": "5m", "15m": "15m", "1h": "1h", "1d": "1d" };
 
 async function get(base: string, path: string, params: Record<string, string> = {}) {
   const url = joinUrl(base, path);
@@ -128,7 +128,7 @@ export async function fetchTick(base: string, symbol: string): Promise<BiquoteTi
 }
 
 /** Candles, oldest first. biquote sends newest first and includes the forming bar. */
-export async function fetchCandles(base: string, symbol: string, tf: Timeframe | "1d", limit = 300): Promise<Candle[]> {
+export async function fetchCandles(base: string, symbol: string, tf: HistoryTf, limit = 300): Promise<Candle[]> {
   const body = await get(base, `/api/${encodeURIComponent(symbol)}/ohlc`, {
     interval: INTERVAL[tf],
     limit: String(limit),

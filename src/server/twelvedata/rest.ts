@@ -1,5 +1,5 @@
 import "server-only";
-import type { Candle, Timeframe } from "@/lib/types";
+import type { Candle, HistoryTf } from "@/lib/types";
 import { joinUrl } from "@/lib/url";
 import type { CreditLimiter } from "../credit-limiter";
 import { logger, redact } from "../log";
@@ -15,7 +15,8 @@ import {
 
 const log = logger("twelvedata.rest");
 
-const INTERVAL: Record<Timeframe, string> = {
+const INTERVAL: Record<HistoryTf, string> = {
+  "1d": "1day",
   "1m": "1min",
   "5m": "5min",
   "15m": "15min",
@@ -74,7 +75,7 @@ export class TwelveDataRest {
   }
 
   /** Candles in ascending time order, 1 credit. */
-  async candles(symbol: string, tf: Timeframe, outputsize = 200): Promise<Candle[]> {
+  async candles(symbol: string, tf: HistoryTf, outputsize = 200): Promise<Candle[]> {
     const body = await this.get(
       "/time_series",
       {
