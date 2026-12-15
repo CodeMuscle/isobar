@@ -2,6 +2,7 @@ import { hm, inWindow, KILL_ZONES, nyClock, nyTime, SILVER_BULLETS } from "./clo
 import { aggregate, CRT_TF, crtSignals } from "./crt";
 import { atr, bollinger, ema, quantile, rsi } from "./indicators";
 import { equalLevels, fvgs, orderBlocks, structure, sweeps, swings, type Fvg } from "./structure";
+import { PLAYBOOK_NAMES, SCANNER_NAMES } from "./catalog";
 import { GOLD_SETUPS, goldSetups } from "./gold-setups";
 import type { Context, Direction, Level, Setup, StrategyInput, StrategyResult } from "./types";
 
@@ -11,27 +12,8 @@ export { CRT_TF } from "./crt";
 /** The user's default plan: risk 1 to make 3 when there is no structural target. */
 export const DEFAULT_RR = 3;
 
-/** Every strategy the scanner can report, for pickers and analytics. */
-export const STRATEGY_NAMES = [
-  "Candle Range Theory",
-  "Liquidity sweep + BOS",
-  "Fair value gap retest",
-  "Inverse FVG (IFVG)",
-  "Order block retest",
-  "ICT Silver Bullet",
-  "Judas swing",
-  "Fibonacci OTE",
-  "London breakout",
-  "Opening range breakout",
-  "VWAP + EMA trend",
-  "Bollinger squeeze",
-  "Bollinger squeeze breakout",
-  "RSI bullish divergence",
-  "RSI bearish divergence",
-  GOLD_SETUPS.mss.name,
-  GOLD_SETUPS.pdhl.name,
-  GOLD_SETUPS.snd.name,
-] as const;
+/** Every strategy the scanner can report, for pickers and analytics: its own fifteen, then the gold playbook. */
+export const STRATEGY_NAMES: readonly string[] = [...SCANNER_NAMES, ...PLAYBOOK_NAMES];
 
 const rr = (dir: Direction, entry: number, stop: number, target: number) => {
   const risk = dir === "long" ? entry - stop : stop - entry;

@@ -294,7 +294,7 @@ Context shown above the list: market structure on the chart timeframe and the CR
 
 These are mechanical readings of price patterns, not signals to trade. Backtest and forward-test any strategy before risking money on it.
 
-**Strategy analytics** lists every strategy as a card (the three playbook setups always, others once they have trades). Clicking one filters the page and shows its gold chart at the bottom, with timeframe tabs (5M to 1D) on the chart, its live setup's entry, stop and target, and its closed paper trades as entry arrows and exit dots.
+**Strategy analytics** lists all 18 strategies as cards, trades or not: the three playbook setups first, then the scanner's fifteen, then Manual and any imported strategy names once they have trades. The strategy filter on the performance pages offers the same list. Clicking one filters the page and shows its gold chart at the bottom, with timeframe tabs (5M to 1D) on the chart, its live setup's entry, stop and target, and its closed paper trades as entry arrows and exit dots.
 
 ### Paper trading rules
 

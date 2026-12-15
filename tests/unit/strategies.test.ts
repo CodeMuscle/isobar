@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { nyClock, nyTime } from "@/lib/strategies/clock";
 import { aggregate, crtSignals } from "@/lib/strategies/crt";
 import { atr, ema, rsi } from "@/lib/strategies/indicators";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { runStrategies, STRATEGY_NAMES } from "@/lib/strategies";
+import { SCANNER_NAMES, SCANNER_PLANS } from "@/lib/strategies/catalog";
 import { liquiditySweepMss, prevDayReversal, supplyDemand, zones4h } from "@/lib/strategies/gold-setups";
 import { equalLevels, fvgs, structure, sweeps, swings } from "@/lib/strategies/structure";
 import type { Candle } from "@/lib/types";
@@ -278,5 +281,14 @@ describe("gold playbook setups", () => {
   it("lists the three setups for pickers and analytics", () => {
     for (const n of ["Liquidity Sweep + MSS", "Previous Day High/Low Reversal", "Supply and Demand"])
       expect(STRATEGY_NAMES).toContain(n);
+  });
+
+  it("names and describes every strategy the scanner can report, all 18", () => {
+    const src = readFileSync(fileURLToPath(new URL("../../src/lib/strategies/index.ts", import.meta.url)), "utf8");
+    const emitted = [...new Set([...src.matchAll(/strategy: "([^"]+)"/g)].map((m) => m[1]))].sort();
+    expect([...SCANNER_NAMES].sort()).toEqual(emitted);
+    expect(STRATEGY_NAMES).toHaveLength(18);
+    expect(new Set(STRATEGY_NAMES).size).toBe(18);
+    for (const n of SCANNER_NAMES) expect(SCANNER_PLANS[n]).toMatch(/· 5M/);
   });
 });

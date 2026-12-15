@@ -21,7 +21,8 @@ import { formatNumber, signed } from "@/lib/format";
 import { formatIstDay } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { PAPER_LOTS } from "@/lib/sequence";
-import { GOLD_SETUPS, PLAN_BY_NAME } from "@/lib/strategies/gold-setups";
+import { PLAYBOOK_NAMES, SCANNER_NAMES, SCANNER_PLANS } from "@/lib/strategies/catalog";
+import { PLAN_BY_NAME } from "@/lib/strategies/gold-setups";
 import { usePerfFilter } from "./perf-filter";
 import { StrategyChart } from "./strategy-chart";
 
@@ -30,31 +31,38 @@ export const pf = (v: number | null) => (v === null ? "—" : v === Infinity ? "
 export const rr = (v: number | null) => (v === null ? "—" : `1:${v.toFixed(1)}`);
 const MIN_RANKED = 5;
 
-/** What each strategy trades on, shown under its name. The playbook setups always appear, even before a trade. */
-const PLAYBOOK = Object.values(GOLD_SETUPS).map((g) => g.name);
+/** What each strategy trades on, shown under its name. */
 function planOf(name: string, ts: ClosedTrade[]): string {
   if (PLAN_BY_NAME[name]) return PLAN_BY_NAME[name];
+  if (SCANNER_PLANS[name]) return SCANNER_PLANS[name];
   if (name === "Manual") return "Your own entries";
   const tfs = [...new Set(ts.map((t) => t.tf).filter(Boolean))].map((t) => t!.toUpperCase());
   const avg = stats(ts, 0).avgRR;
-  return [tfs.length ? `${tfs.join(", ")} setup` : "Scanner setup", avg !== null ? `Avg target ${rr(avg)}` : null]
+  return [tfs.length ? `${tfs.join(", ")} entries` : "From your journal", avg !== null ? `Avg target ${rr(avg)}` : null]
     .filter(Boolean)
     .join(" · ");
 }
 
 export function StrategyAnalytics() {
-  const { trades, all, gold, controls, settings, ready, strategy, setStrategy } = usePerfFilter(PLAYBOOK);
+  const { trades, all, gold, other, controls, settings, ready, strategy, setStrategy } = usePerfFilter();
   const picked = strategy === "all" ? null : strategy;
   const s = stats(trades, settings.startBalance);
   // A single strategy's curve is its running P/L from $0; all strategies show account equity.
   const base = picked ? 0 : settings.startBalance;
   const curve = equityCurve(trades, base);
 
-  const names = [...new Set([...PLAYBOOK, ...all.map(strategyOf)])];
-  const by = names.map((name) => {
+  // Every strategy shows, with or without trades: the playbook first, then the scanner's, then your own.
+  const ever = new Set(gold.map(strategyOf));
+  const row = (name: string) => {
     const ts = all.filter((t) => strategyOf(t) === name);
-    return { name, ts, s: stats(ts, settings.startBalance), plan: planOf(name, ts) };
-  });
+    return { name, ts, s: stats(ts, settings.startBalance), plan: planOf(name, ts), ever: ever.has(name) };
+  };
+  const groups = [
+    { id: "playbook", label: "Your playbook", rows: PLAYBOOK_NAMES.map(row) },
+    { id: "scanner", label: "Scanner strategies", rows: SCANNER_NAMES.map(row) },
+    { id: "own", label: "Your own and imported", rows: other.map(row) },
+  ].filter((g) => g.rows.length);
+  const by = groups.flatMap((g) => g.rows);
   const ranked = by
     .filter((x) => x.s.trades >= MIN_RANKED)
     .sort((a, b) => (b.s.expectancy ?? 0) - (a.s.expectancy ?? 0));
@@ -81,32 +89,65 @@ export function StrategyAnalytics() {
           )
         }
       >
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3" data-testid="strategy-cards">
-          {by.map((x) => (
-            <button
-              key={x.name}
-              type="button"
-              aria-pressed={picked === x.name}
-              onClick={() => toggle(x.name)}
-              className={cn(
-                "bg-muted hover:border-primary/60 flex min-h-11 flex-col items-start gap-0.5 rounded-xl border px-4 py-3 text-left",
-                picked === x.name && "border-primary",
-              )}
-            >
-              <b className="text-[15px] font-semibold">{x.name}</b>
-              <span className="text-muted-foreground text-[12.5px]">{x.plan}</span>
-              <span className="text-muted-foreground mt-1 text-[12.5px]">
-                {x.s.trades ? (
-                  <>
-                    {x.s.trades} trade{x.s.trades === 1 ? "" : "s"} · {Math.round(x.s.winRate ?? 0)}% won ·{" "}
-                    <b className={cn("num font-semibold", x.s.net >= 0 ? "text-up" : "text-down")}>{money(x.s.net)}</b>
-                  </>
-                ) : (
-                  "No closed trades in this range"
-                )}
-              </span>
-            </button>
-          ))}
+        <div className="grid gap-5" data-testid="strategy-cards">
+          {groups.map((g) => {
+            const compact = g.id === "scanner";
+            const withTrades = g.rows.filter((x) => x.s.trades).length;
+            return (
+              <section key={g.id} aria-label={g.label} data-testid={`strategy-group-${g.id}`}>
+                <h3 className="text-muted-foreground m-0 mb-2 text-xs font-semibold tracking-wide uppercase">
+                  {g.label} · {g.rows.length}
+                  {compact && (
+                    <span className="font-normal tracking-normal normal-case">
+                      {" "}
+                      · {withTrades ? `${withTrades} with trades in this range` : "run on Signals and the bot"}
+                    </span>
+                  )}
+                </h3>
+                <div
+                  className={cn(
+                    "grid gap-3",
+                    compact
+                      ? "grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2 @max-[560px]:grid-cols-2"
+                      : "grid-cols-[repeat(auto-fill,minmax(230px,1fr))]",
+                  )}
+                >
+                  {g.rows.map((x) => (
+                    <button
+                      key={x.name}
+                      type="button"
+                      aria-pressed={picked === x.name}
+                      onClick={() => toggle(x.name)}
+                      className={cn(
+                        "bg-muted hover:border-primary/60 flex min-h-11 min-w-0 flex-col items-start gap-0.5 rounded-xl border text-left",
+                        compact ? "px-3 py-2.5" : "px-4 py-3",
+                        picked === x.name && "border-primary",
+                      )}
+                    >
+                      <b className={cn("font-semibold", compact ? "text-[13.5px]" : "text-[15px]")}>{x.name}</b>
+                      <span className={cn("text-muted-foreground", compact ? "text-[11.5px]" : "text-[12.5px]")}>
+                        {x.plan}
+                      </span>
+                      <span className={cn("text-muted-foreground mt-1", compact ? "text-[11.5px]" : "text-[12.5px]")}>
+                        {x.s.trades ? (
+                          <>
+                            {x.s.trades} trade{x.s.trades === 1 ? "" : "s"} · {Math.round(x.s.winRate ?? 0)}% won ·{" "}
+                            <b className={cn("num font-semibold", x.s.net >= 0 ? "text-up" : "text-down")}>
+                              {money(x.s.net)}
+                            </b>
+                          </>
+                        ) : x.ever ? (
+                          "No closed trades in this range"
+                        ) : (
+                          "No trades yet"
+                        )}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
         </div>
       </Panel>
 
