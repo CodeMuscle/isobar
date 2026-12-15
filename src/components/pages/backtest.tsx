@@ -6,11 +6,12 @@ import {
   Empty,
   Field,
   inputCls,
+  Loading,
   Note,
   Page,
   PageHeader,
-  PaperNotice,
   Panel,
+  PaperNotice,
   Seg,
   Stat,
   TableWrap,
@@ -197,7 +198,7 @@ export function Backtest() {
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4 @max-[1000px]:grid-cols-1">
         <Panel title="Test settings">
           {!ready ? (
-            <Empty>Loading the rulebook…</Empty>
+            <Loading label="Loading the rulebook…" rows={5} />
           ) : (
             <div className="grid gap-3">
               <Field label="Strategy">
@@ -326,7 +327,7 @@ export function Backtest() {
                 type="button"
                 disabled={!canRun}
                 onClick={() => void start()}
-                className="bg-primary text-primary-foreground min-h-10 rounded-[10px] px-4 text-sm font-medium disabled:opacity-40"
+                className="bg-primary text-primary-foreground min-h-10 rounded-lg px-4 text-sm font-medium disabled:opacity-40"
               >
                 {busy !== null ? `Running… ${Math.round(busy * 100)}%` : "Run backtest"}
               </button>
@@ -342,7 +343,7 @@ export function Backtest() {
         <Panel title="Entry and exit rules">
           {opt ? <RuleTable p={opt.params} /> : <Empty>Pick a strategy.</Empty>}
           {opt?.params.entry === "scanner" && ENTRY_TF[opt.params.scanner] === "5m" && (
-            <p className="border-amber/40 bg-amber/8 m-0 mt-3 rounded-[10px] border px-3 py-2 text-[13px]">
+            <p className="border-amber/40 bg-amber/8 m-0 mt-3 rounded-lg border px-3 py-2 text-[13px]">
               {opt.params.scanner} enters on 5M bars, and backtests here run on 1H and higher, so it can&apos;t be
               tested yet. Its live setups and paper trades are on Signals and Strategy analytics.
             </p>
@@ -388,7 +389,7 @@ export function Backtest() {
             type="button"
             disabled={!canRun}
             onClick={() => void compare()}
-            className="min-h-10 rounded-[10px] border px-4 text-sm disabled:opacity-40"
+            className="min-h-10 rounded-lg border px-4 text-sm disabled:opacity-40"
           >
             Compare versions
           </button>
@@ -534,7 +535,7 @@ function Results({ run, step, setStep }: { run: Run; step: number | null; setSte
             <button
               type="button"
               onClick={() => setStep(Math.max(60, at - 1))}
-              className="min-h-9 rounded-[9px] border px-3 text-[13px] pointer-coarse:min-h-10"
+              className="min-h-9 rounded-lg border px-3 text-[13px] pointer-coarse:min-h-10"
               aria-label="Back one candle"
             >
               ‹
@@ -542,7 +543,7 @@ function Results({ run, step, setStep }: { run: Run; step: number | null; setSte
             <button
               type="button"
               onClick={() => setStep(Math.min(run.candles.length - 1, at + 1))}
-              className="min-h-9 rounded-[9px] border px-3 text-[13px] pointer-coarse:min-h-10"
+              className="min-h-9 rounded-lg border px-3 text-[13px] pointer-coarse:min-h-10"
               aria-label="Forward one candle"
             >
               ›

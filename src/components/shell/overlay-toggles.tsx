@@ -29,7 +29,7 @@ export function OverlayToggles({
   const allOn = items.every((i) => i.on);
   const allOff = items.every((i) => !i.on);
   const chip =
-    "text-muted-foreground inline-flex min-h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs pointer-coarse:min-h-9";
+    "text-muted-foreground inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs pointer-coarse:min-h-9";
   return (
     <div className={cn("flex flex-wrap items-center gap-1.5", className)} role="group" aria-label={label}>
       {items.map((d) => (

@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 /** The "chip" from the Isobar design. */
 const badgeVariants = cva(
-  "inline-flex items-center gap-1 whitespace-nowrap rounded-[6px] px-2 py-0.5 text-[11px] font-normal",
+  "inline-flex max-w-full items-center gap-1 overflow-hidden text-ellipsis whitespace-nowrap rounded-lg px-2 py-0.5 text-[11px] font-normal",
   {
     variants: {
       variant: {

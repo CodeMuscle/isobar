@@ -178,7 +178,7 @@ export function Execution() {
             <button
               type="button"
               onClick={find}
-              className="bg-primary text-primary-foreground min-h-10 rounded-[10px] px-4 text-sm font-medium"
+              className="bg-primary text-primary-foreground min-h-10 rounded-lg px-4 text-sm font-medium"
             >
               Find problems
             </button>

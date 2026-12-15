@@ -27,13 +27,13 @@ export default function PageError({ error, retry }: { error: unknown; retry: () 
         <button
           type="button"
           onClick={() => retry()}
-          className="bg-primary text-primary-foreground min-h-11 rounded-[10px] px-4 text-[14px] font-medium"
+          className="bg-primary text-primary-foreground min-h-11 rounded-lg px-4 text-[14px] font-medium"
         >
           Try again
         </button>
         <Link
           href="/"
-          className="text-foreground inline-flex min-h-11 items-center rounded-[10px] border px-4 text-[14px] no-underline"
+          className="text-foreground inline-flex min-h-11 items-center rounded-lg border px-4 text-[14px] no-underline"
         >
           Gold overview
         </Link>

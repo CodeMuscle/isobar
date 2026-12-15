@@ -143,9 +143,7 @@ export function SessionClock() {
               key={k.tz}
               className={cn("bg-card rounded-xl border px-4 py-3", k.tz === "Asia/Kolkata" && "border-primary/40")}
             >
-              <div className="text-muted-foreground text-[11px] font-semibold tracking-[0.08em] uppercase">
-                {k.label}
-              </div>
+              <div className="text-muted-foreground text-xs font-medium">{k.label}</div>
               <div className="num mt-1 text-[22px] font-medium" suppressHydrationWarning>
                 {w ? (
                   <>
@@ -180,7 +178,7 @@ export function SessionClock() {
               type="button"
               onClick={() => setAsked(true)}
               disabled={!best}
-              className="bg-primary text-primary-foreground min-h-10 rounded-[10px] px-4 text-sm font-medium disabled:opacity-50"
+              className="bg-primary text-primary-foreground min-h-10 rounded-lg px-4 text-sm font-medium disabled:opacity-50"
             >
               Identify preferred trading window
             </button>
@@ -267,10 +265,18 @@ export function SessionClock() {
                 <Chip tone={isOpen ? "up" : "muted"}>{isOpen ? "Open" : "Closed"}</Chip>
               </div>
               {ref && (
-                <p className="text-muted-foreground num m-0 mt-1.5 text-[11px]">
-                  IST {hm(ref.start, "Asia/Kolkata")}–{hm(ref.end, "Asia/Kolkata")} · UTC {hm(ref.start, "UTC")}–
-                  {hm(ref.end, "UTC")}
-                  {loc ? ` · ${loc.name} ${hm(ref.start, loc.tz)}–${hm(ref.end, loc.tz)}` : ""}
+                <p className="text-muted-foreground num m-0 mt-1.5 flex flex-wrap gap-x-3 text-[11px]">
+                  <span className="whitespace-nowrap">
+                    IST {hm(ref.start, "Asia/Kolkata")}–{hm(ref.end, "Asia/Kolkata")}
+                  </span>
+                  <span className="whitespace-nowrap">
+                    UTC {hm(ref.start, "UTC")}–{hm(ref.end, "UTC")}
+                  </span>
+                  {loc && (
+                    <span className="whitespace-nowrap">
+                      {loc.name} {hm(ref.start, loc.tz)}–{hm(ref.end, loc.tz)}
+                    </span>
+                  )}
                 </p>
               )}
               <div className="mt-2.5 text-xs">
@@ -414,11 +420,11 @@ function Timeline({
             <span className="text-muted-foreground truncate text-xs">
               {SESSION_NAMES[r.id].replace(" session", "").replace("London–New York ", "")}
             </span>
-            <div className="bg-muted relative h-5 rounded-[6px]">
+            <div className="bg-muted relative h-5 rounded-lg">
               {r.wins.map((w) => (
                 <div
                   key={w.s}
-                  className="absolute inset-y-0 rounded-[6px]"
+                  className="absolute inset-y-0 rounded-lg"
                   style={{
                     left: `${pct(w.s)}%`,
                     width: `${pct(w.e) - pct(w.s)}%`,

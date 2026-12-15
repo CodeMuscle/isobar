@@ -2,7 +2,19 @@
 
 import { useMemo, useState } from "react";
 import { z } from "zod";
-import { Chip, Empty, Note, Page, PageHeader, Panel, Seg, Stat, StatGrid } from "@/components/shell/page";
+import {
+  Chip,
+  Empty,
+  ErrorNote,
+  Loading,
+  Note,
+  Page,
+  PageHeader,
+  Panel,
+  Seg,
+  Stat,
+  StatGrid,
+} from "@/components/shell/page";
 import { StatusChip } from "@/components/dashboard/status-chip";
 import { useAccount } from "@/hooks/use-account";
 import { useHistory, useLive } from "@/hooks/use-history";
@@ -186,16 +198,18 @@ export function Signals() {
           live price, sized from your risk settings. Nothing is sent to a broker.
         </p>
         {msg && (
-          <p role="status" className="bg-muted m-0 mb-3 rounded-[10px] px-3 py-2 text-[13px]">
+          <p role="status" className="bg-muted m-0 mb-3 rounded-lg px-3 py-2 text-[13px]">
             {msg}
           </p>
         )}
         {list.length === 0 ? (
-          <Empty>
-            {c1.length
-              ? "No setups match. New ones appear as bars close on 5m, 15m and 1H."
-              : (h1.error ?? "Loading candles…")}
-          </Empty>
+          c1.length ? (
+            <Empty>No setups match. New ones appear as bars close on 5m, 15m and 1H.</Empty>
+          ) : h1.error ? (
+            <ErrorNote>{h1.error}</ErrorNote>
+          ) : (
+            <Loading label="Loading candles…" rows={4} />
+          )
         ) : (
           <div className="grid grid-cols-2 gap-3 @max-[900px]:grid-cols-1">
             {list.map((r) => {
@@ -271,7 +285,7 @@ export function Signals() {
                           <button
                             type="button"
                             onClick={() => trade(r)}
-                            className="bg-primary text-primary-foreground min-h-9 rounded-[9px] px-3 text-[13px] font-medium pointer-coarse:min-h-10"
+                            className="bg-primary text-primary-foreground min-h-9 rounded-lg px-3 text-[13px] font-medium pointer-coarse:min-h-10"
                           >
                             Open paper trade
                           </button>
@@ -285,7 +299,7 @@ export function Signals() {
                               return n;
                             })
                           }
-                          className="text-muted-foreground min-h-9 rounded-[9px] px-2 text-[13px] underline-offset-2 hover:underline"
+                          className="text-muted-foreground min-h-9 rounded-lg px-2 text-[13px] underline-offset-2 hover:underline"
                         >
                           Undo
                         </button>
@@ -295,14 +309,14 @@ export function Signals() {
                         <button
                           type="button"
                           onClick={() => decide(r, "reject")}
-                          className="min-h-9 rounded-[9px] border px-3 text-[13px] pointer-coarse:min-h-10"
+                          className="min-h-9 rounded-lg border px-3 text-[13px] pointer-coarse:min-h-10"
                         >
                           Reject
                         </button>
                         <button
                           type="button"
                           onClick={() => decide(r, "accept")}
-                          className="bg-primary text-primary-foreground min-h-9 rounded-[9px] px-3 text-[13px] font-medium pointer-coarse:min-h-10"
+                          className="bg-primary text-primary-foreground min-h-9 rounded-lg px-3 text-[13px] font-medium pointer-coarse:min-h-10"
                         >
                           Accept
                         </button>

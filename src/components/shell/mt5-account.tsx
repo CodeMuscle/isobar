@@ -50,7 +50,7 @@ export function Mt5Account() {
           {s.positions.length > 0 && (
             <ul className="m-0 mt-3 hidden list-none gap-2 p-0 @max-[640px]:grid">
               {s.positions.map((p) => (
-                <li key={p.ticket} className="rounded-[10px] border p-3 text-[13px]">
+                <li key={p.ticket} className="rounded-lg border p-3 text-[13px]">
                   <div className="flex items-center gap-2">
                     <b className="font-medium">{p.symbol}</b>
                     <span className={p.type === "buy" ? "text-up" : "text-down"}>

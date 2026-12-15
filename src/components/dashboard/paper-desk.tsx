@@ -68,7 +68,7 @@ export function OpenPositionsCard() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <CardTitle>Open positions</CardTitle>
-          <span className="bg-muted text-muted-foreground num rounded-full px-2 py-px text-[11px]">
+          <span className="bg-muted text-muted-foreground num rounded-lg px-2 py-px text-[11px]">
             {desk.open.length}
           </span>
         </div>

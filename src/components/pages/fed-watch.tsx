@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Chip, Empty, Page, PageHeader, Panel, Seg } from "@/components/shell/page";
+import { Chip, Empty, Loading, Page, PageHeader, Panel, Seg } from "@/components/shell/page";
 import { LivePrice } from "@/components/shell/live-price";
 import { StatusChip } from "@/components/dashboard/status-chip";
 import { useCalendar } from "@/hooks/use-calendar";
@@ -90,7 +90,7 @@ export function FedWatch() {
             type="button"
             onClick={() => setExplainedAt(Date.now())}
             disabled={!tagged.length}
-            className="bg-primary text-primary-foreground min-h-10 rounded-[10px] px-4 text-sm font-medium disabled:opacity-50"
+            className="bg-primary text-primary-foreground min-h-10 rounded-lg px-4 text-sm font-medium disabled:opacity-50"
           >
             Explain gold&apos;s move
           </button>
@@ -207,13 +207,15 @@ export function FedWatch() {
             />
           </div>
           {shown.length === 0 ? (
-            <Empty>
-              {state === "unconfigured"
-                ? "News needs FINNHUB_API_KEY on the server."
-                : state === "connecting"
-                  ? "Loading headlines…"
+            state === "connecting" ? (
+              <Loading label="Loading headlines…" rows={4} />
+            ) : (
+              <Empty>
+                {state === "unconfigured"
+                  ? "News needs FINNHUB_API_KEY on the server."
                   : "No headlines match. Only news that touches gold's drivers is listed."}
-            </Empty>
+              </Empty>
+            )
           ) : (
             <ul className="m-0 grid list-none gap-0 p-0">
               {shown.slice(0, 40).map((n) => (

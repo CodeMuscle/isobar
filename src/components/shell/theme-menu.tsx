@@ -104,7 +104,7 @@ export function ThemeMenu({ className }: { className?: string }) {
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((v) => !v)}
-        className="bg-sidebar border-sidebar-border hover:bg-sidebar-hover text-nav-foreground hover:text-foreground grid size-10 place-items-center rounded-[10px] border pointer-coarse:size-11"
+        className="bg-sidebar border-sidebar-border hover:bg-sidebar-hover text-nav-foreground hover:text-foreground grid size-10 place-items-center rounded-lg border pointer-coarse:size-11"
       >
         <Icon pref={pref} className="size-[18px]" />
       </button>
@@ -128,7 +128,7 @@ export function ThemeMenu({ className }: { className?: string }) {
               tabIndex={-1}
               onClick={() => pick(o.id)}
               className={cn(
-                "text-nav-foreground hover:bg-muted focus-visible:bg-muted flex min-h-9 items-center gap-2.5 rounded-[8px] px-2.5 text-left text-[13px] outline-none pointer-coarse:min-h-11",
+                "text-nav-foreground hover:bg-muted focus-visible:bg-muted flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] outline-none pointer-coarse:min-h-11",
                 o.id === pref && "text-foreground font-medium",
               )}
             >

@@ -7,11 +7,12 @@ import {
   Empty,
   Field,
   inputCls,
+  Loading,
   Note,
   Page,
   PageHeader,
-  PaperNotice,
   Panel,
+  PaperNotice,
   Stat,
   StatGrid,
   TableWrap,
@@ -87,14 +88,14 @@ export function Positions() {
         right={
           <Link
             href="/risk-sizing"
-            className="bg-primary text-primary-foreground inline-flex min-h-9 items-center rounded-[9px] px-3 text-[13px] font-medium pointer-coarse:min-h-10"
+            className="bg-primary text-primary-foreground inline-flex min-h-9 items-center rounded-lg px-3 text-[13px] font-medium pointer-coarse:min-h-10"
           >
             New trade
           </Link>
         }
       >
         {!ready ? (
-          <Empty>Loading…</Empty>
+          <Loading label="Loading open positions…" />
         ) : desk.open.length === 0 ? (
           <Empty>
             No open positions. Open one from Risk &amp; sizing, the overview&apos;s paper desk, or a signal.
@@ -164,7 +165,7 @@ export function Positions() {
                             type="button"
                             aria-expanded={open === p.id}
                             onClick={() => setOpen(open === p.id ? null : p.id)}
-                            className="min-h-9 rounded-[9px] border px-3 font-sans text-[13px] pointer-coarse:min-h-10"
+                            className="min-h-9 rounded-lg border px-3 font-sans text-[13px] pointer-coarse:min-h-10"
                           >
                             Manage
                           </button>
@@ -288,7 +289,7 @@ function Manage({
         <button
           type="button"
           onClick={() => setStop(p.entry.toFixed(d))}
-          className="min-h-10 rounded-[10px] border px-3 text-[13px]"
+          className="min-h-10 rounded-lg border px-3 text-[13px]"
         >
           Stop to break-even
         </button>
@@ -296,7 +297,7 @@ function Manage({
       <button
         type="button"
         onClick={save}
-        className="bg-primary text-primary-foreground min-h-10 rounded-[10px] px-4 text-[13px] font-medium"
+        className="bg-primary text-primary-foreground min-h-10 rounded-lg px-4 text-[13px] font-medium"
       >
         Save
       </button>
@@ -308,7 +309,7 @@ function Manage({
           if (!r) setErr("No live price to close at.");
           else onDone();
         }}
-        className="text-down border-down/40 min-h-10 rounded-[10px] border px-4 text-[13px] disabled:opacity-40"
+        className="text-down border-down/40 min-h-10 rounded-lg border px-4 text-[13px] disabled:opacity-40"
       >
         Close at {price !== null ? formatNumber(price, d) : "—"}
       </button>

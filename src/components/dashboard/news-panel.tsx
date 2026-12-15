@@ -10,6 +10,7 @@ import type { NewsState } from "@/hooks/use-news";
 import { formatAge, formatIstTime } from "@/lib/time";
 import type { FeedState, NewsTag } from "@/lib/types";
 import { StatusChip } from "./status-chip";
+import { Loading } from "@/components/shell/page";
 
 /** Gold only: headlines tagged gold, or macro (rates, the dollar, inflation), which moves gold. */
 const GOLD_TAGS: NewsTag[] = ["XAUUSD", "macro"];
@@ -97,13 +98,15 @@ export function NewsPanel({ data, unreachable }: NewsState) {
         ))}
         {items.length === 0 && (
           <li className="text-muted-foreground py-6 text-center text-sm">
-            {state === "unconfigured"
-              ? "Add FINNHUB_API_KEY on the server to show headlines."
-              : state === "connecting"
-                ? "Loading headlines…"
-                : data?.error
-                  ? data.error
-                  : "No headlines for this filter yet."}
+            {state === "unconfigured" ? (
+              "Add FINNHUB_API_KEY on the server to show headlines."
+            ) : state === "connecting" ? (
+              <Loading label="Loading headlines…" rows={4} className="text-left" />
+            ) : data?.error ? (
+              data.error
+            ) : (
+              "No headlines for this filter yet."
+            )}
           </li>
         )}
       </ul>

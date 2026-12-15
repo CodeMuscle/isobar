@@ -64,7 +64,7 @@ export function AiBrief() {
           type="button"
           disabled={!ready}
           onClick={() => setBuiltAt(Date.now())}
-          className="bg-primary text-primary-foreground min-h-10 rounded-[10px] px-4 text-sm font-medium disabled:opacity-50"
+          className="bg-primary text-primary-foreground min-h-10 rounded-lg px-4 text-sm font-medium disabled:opacity-50"
         >
           Generate updated XAUUSD report
         </button>
@@ -175,7 +175,7 @@ export function AiBrief() {
           <Panel title="Potential trading opportunities">
             <div className="grid gap-3">
               {brief.ideas.map((i) => (
-                <div key={i.side} className="bg-background/40 rounded-[10px] border p-3">
+                <div key={i.side} className="bg-background/40 rounded-lg border p-3">
                   <div className="flex items-center gap-2">
                     <Chip tone={i.side === "Buy" ? "up" : "down"}>{i.side}</Chip>
                     <b className="text-sm font-medium">{i.title}</b>
@@ -315,11 +315,11 @@ function WrittenBrief() {
             <p className="text-muted-foreground m-0 mt-1.5 leading-relaxed">{n.summary}</p>
           </div>
           <div className="grid grid-cols-2 gap-3 @max-[700px]:grid-cols-1">
-            <div className="border-up/30 rounded-[10px] border p-3">
+            <div className="border-up/30 rounded-lg border p-3">
               <b className="text-up text-xs font-medium">If gold rises</b>
               <p className="m-0 mt-1">{n.bullCase}</p>
             </div>
-            <div className="border-down/30 rounded-[10px] border p-3">
+            <div className="border-down/30 rounded-lg border p-3">
               <b className="text-down text-xs font-medium">If gold falls</b>
               <p className="m-0 mt-1">{n.bearCase}</p>
             </div>

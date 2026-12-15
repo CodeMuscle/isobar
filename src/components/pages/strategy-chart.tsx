@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { CandleChart, type ChartMarker } from "@/components/dashboard/candle-chart";
 import { StatusChip } from "@/components/dashboard/status-chip";
-import { Chip, Empty, Note, Panel, Seg } from "@/components/shell/page";
+import { Chip, ErrorNote, Loading, Note, Panel, Seg } from "@/components/shell/page";
 import { useHistory } from "@/hooks/use-history";
 import { usePrevDay } from "@/hooks/use-prev-day";
 import type { ClosedTrade } from "@/lib/desk";
@@ -100,12 +100,16 @@ export function StrategyChart({ strategy, trades }: { strategy: string; trades: 
     >
       <div className="relative" data-testid="strategy-chart">
         {/* Timeframe tabs sit on the chart itself, over its top-left corner. */}
-        <div className="bg-card/85 absolute top-2 left-2 z-10 rounded-[12px] backdrop-blur-sm">
+        <div className="bg-card/85 absolute top-2 left-2 z-10 rounded-lg backdrop-blur-sm">
           <Seg label="Chart timeframe" value={tf} onChange={(v) => setPicked({ strategy, tf: v })} options={TFS} />
         </div>
         {!c.length ? (
           <div className="grid h-[420px] place-items-center @max-[640px]:h-[300px]">
-            <Empty>{h.error ? `Gold candles aren't available: ${h.error}` : "Loading gold candles…"}</Empty>
+            {h.error ? (
+              <ErrorNote>Gold candles aren&apos;t available: {h.error}</ErrorNote>
+            ) : (
+              <Loading label="Loading gold candles…" rows={4} className="w-full max-w-md px-4" />
+            )}
           </div>
         ) : (
           <CandleChart

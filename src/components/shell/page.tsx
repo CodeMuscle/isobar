@@ -7,7 +7,9 @@ import { cn } from "@/lib/utils";
 /** The padded column every sidebar page sits in. */
 export function Page({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <main className={cn("mx-auto grid max-w-[1760px] gap-4 px-6 py-5 @max-[640px]:gap-3 @max-[640px]:p-3", className)}>
+    <main
+      className={cn("enter mx-auto grid max-w-[1760px] gap-4 px-6 py-5 @max-[640px]:gap-3 @max-[640px]:p-3", className)}
+    >
       {children}
     </main>
   );
@@ -37,7 +39,7 @@ export function Chip({
     <span
       title={title}
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap",
+        "inline-flex max-w-full items-center gap-1 truncate rounded-lg px-2 py-0.5 text-[11px] font-medium whitespace-nowrap",
         TONE[tone],
         className,
       )}
@@ -70,7 +72,7 @@ export function PageHeader({
         {aside}
         <Link
           href="/"
-          className="text-muted-foreground hover:text-foreground inline-flex min-h-9 items-center rounded-[9px] border px-3 text-[13px] whitespace-nowrap @max-[640px]:ml-auto"
+          className="text-muted-foreground hover:text-foreground inline-flex min-h-9 items-center rounded-lg border px-3 text-[13px] whitespace-nowrap @max-[640px]:ml-auto"
         >
           ‹ Gold overview
         </Link>
@@ -169,7 +171,7 @@ export function Seg<T extends string>({
     <div
       role="group"
       aria-label={label}
-      className={cn("bg-muted inline-flex max-w-full flex-wrap gap-0.5 rounded-[10px] p-[3px]", className)}
+      className={cn("bg-muted inline-flex max-w-full flex-wrap gap-0.5 rounded-lg p-[3px]", className)}
     >
       {options.map((o) => (
         <button
@@ -178,7 +180,7 @@ export function Seg<T extends string>({
           aria-pressed={o.id === value}
           onClick={() => onChange(o.id)}
           className={cn(
-            "text-muted-foreground hover:text-foreground min-h-8 rounded-[8px] px-3 text-[13px] whitespace-nowrap pointer-coarse:min-h-10",
+            "text-muted-foreground hover:text-foreground min-h-8 rounded-lg px-3 text-[13px] whitespace-nowrap pointer-coarse:min-h-10",
             o.id === value && "bg-accent text-foreground font-medium",
           )}
         >
@@ -205,7 +207,7 @@ export const td = "border-b px-2.5 py-2.5 align-middle";
 export function PaperNotice({ children }: { children?: ReactNode }) {
   return (
     <div className="border-amber/30 bg-amber/8 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border px-4 py-3 text-[13px]">
-      <b className="text-amber text-xs font-semibold tracking-[0.08em]">PAPER ACCOUNT</b>
+      <b className="text-amber text-xs font-semibold">Paper account</b>
       <span className="text-muted-foreground">
         {children ??
           "Simulated trades on live prices. Isobar never sends orders to MT5 or a broker; the MT5 bridge only reads your account."}
@@ -215,7 +217,49 @@ export function PaperNotice({ children }: { children?: ReactNode }) {
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="text-muted-foreground m-0 py-6 text-center text-sm">{children}</p>;
+  return <p className="text-muted-foreground m-0 py-6 text-center text-sm text-balance">{children}</p>;
+}
+
+/** A shimmering placeholder block. */
+export function Skeleton({ className }: { className?: string }) {
+  return <span aria-hidden className={cn("skeleton block h-3", className)} />;
+}
+
+const WIDTHS = ["w-full", "w-4/5", "w-11/12", "w-3/5", "w-5/6", "w-2/3"];
+
+/** Loading: shimmering lines in the shape of what is coming, with the reason in words for screen readers and below. */
+export function Loading({ label, rows = 3, className }: { label: string; rows?: number; className?: string }) {
+  return (
+    <div role="status" aria-live="polite" className={cn("grid gap-2.5 py-3", className)}>
+      {Array.from({ length: rows }, (_, i) => (
+        <Skeleton key={i} className={WIDTHS[i % WIDTHS.length]} />
+      ))}
+      <span className="text-muted-foreground text-xs">{label}</span>
+    </div>
+  );
+}
+
+/** A failed load: what went wrong, in plain words, and that it will retry or how to. */
+export function ErrorNote({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div
+      role="alert"
+      className="border-down/30 bg-down/8 my-2 flex flex-wrap items-start gap-x-3 gap-y-2 rounded-lg border px-3.5 py-3 text-[13px]"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        className="text-down mt-0.5 size-4 flex-none fill-none stroke-current"
+        strokeWidth="2"
+        strokeLinecap="round"
+      >
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7.5v5.5M12 16.5v.01" />
+      </svg>
+      <span className="min-w-0 flex-1 basis-48 text-pretty">{children}</span>
+      {action}
+    </div>
+  );
 }
 
 export function Note({ children }: { children: ReactNode }) {
@@ -233,7 +277,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 }
 
 export const inputCls =
-  "num bg-background h-10 w-full rounded-[9px] border px-3 text-sm outline-none focus-visible:border-ring";
+  "num bg-background h-10 w-full rounded-lg border px-3 text-sm outline-none focus-visible:border-ring";
 
 export function Toggle({
   checked,

@@ -251,11 +251,11 @@ export function RiskSizing() {
                   stop: s !== null ? s.toFixed(meta.decimals) : f.stop,
                 });
               }}
-              className="min-h-10 rounded-[10px] border px-4 text-sm disabled:opacity-40"
+              className="min-h-10 rounded-lg border px-4 text-sm disabled:opacity-40"
             >
               Use price now
             </button>
-            <button type="button" onClick={() => setForm(null)} className="min-h-10 rounded-[10px] border px-4 text-sm">
+            <button type="button" onClick={() => setForm(null)} className="min-h-10 rounded-lg border px-4 text-sm">
               Reset to my settings
             </button>
           </div>
@@ -283,7 +283,7 @@ export function RiskSizing() {
               </div>
             ))}
           </dl>
-          <div className={cn("mt-4 rounded-[10px] border p-3", valid ? "border-up/40" : "border-down/40")}>
+          <div className={cn("mt-4 rounded-lg border p-3", valid ? "border-up/40" : "border-down/40")}>
             <b className={cn("text-[13px] font-semibold", valid ? "text-up" : "text-down")}>
               {!okNums ? "Fill in every field" : valid ? `Valid: ${lots.toFixed(2)} lot` : "Check the items marked ✕"}
             </b>
@@ -308,7 +308,7 @@ export function RiskSizing() {
             type="button"
             disabled={!okNums || px === null}
             onClick={open}
-            className="bg-primary text-primary-foreground mt-3 min-h-10 rounded-[10px] px-4 text-sm font-medium disabled:opacity-40"
+            className="bg-primary text-primary-foreground mt-3 min-h-10 rounded-lg px-4 text-sm font-medium disabled:opacity-40"
           >
             Open {PAPER_LOTS.toFixed(2)} lot paper trade at price now
           </button>
@@ -392,12 +392,12 @@ function SettingsPanel({ settings, onSave }: { settings: Settings; onSave: (s: S
             onSave(parsed);
             setD(null);
           }}
-          className="bg-primary text-primary-foreground min-h-10 rounded-[10px] px-4 text-sm font-medium disabled:opacity-40"
+          className="bg-primary text-primary-foreground min-h-10 rounded-lg px-4 text-sm font-medium disabled:opacity-40"
         >
           Save settings
         </button>
         {d && (
-          <button type="button" onClick={() => setD(null)} className="min-h-10 rounded-[10px] border px-4 text-sm">
+          <button type="button" onClick={() => setD(null)} className="min-h-10 rounded-lg border px-4 text-sm">
             Cancel
           </button>
         )}

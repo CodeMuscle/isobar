@@ -14,7 +14,7 @@ import { GOOD_PROFIT_R, PAPER_LOTS } from "@/lib/sequence";
 import { cn } from "@/lib/utils";
 
 const usd = (v: number) => `$${formatNumber(v, 2)}`;
-const btn = "min-h-10 rounded-[10px] border px-4 text-sm disabled:opacity-40";
+const btn = "min-h-10 rounded-lg border px-4 text-sm disabled:opacity-40";
 
 export function RiskGuard() {
   const { summary, now } = useAccount();
@@ -74,11 +74,7 @@ export function RiskGuard() {
             {checks.map((c) => (
               <li
                 key={c.id}
-                className={cn(
-                  "rounded-[10px] border p-3",
-                  !c.ok && "border-down/50",
-                  c.ok && c.warn && "border-amber/50",
-                )}
+                className={cn("rounded-lg border p-3", !c.ok && "border-down/50", c.ok && c.warn && "border-amber/50")}
               >
                 <div className="flex items-center gap-2 text-[13px]">
                   <b className="font-medium">{c.label}</b>
@@ -126,7 +122,7 @@ export function RiskGuard() {
               <div
                 role="alertdialog"
                 aria-label="Confirm emergency close"
-                className="border-down/50 rounded-[10px] border p-3"
+                className="border-down/50 rounded-lg border p-3"
               >
                 <p className="m-0 text-[13px]">
                   Close all {summary.openCount} open position{summary.openCount === 1 ? "" : "s"} at the live price?
@@ -135,7 +131,7 @@ export function RiskGuard() {
                   <button
                     type="button"
                     onClick={closeAll}
-                    className="bg-down min-h-10 rounded-[10px] px-4 text-sm font-medium text-white"
+                    className="bg-down min-h-10 rounded-lg px-4 text-sm font-medium text-white"
                   >
                     Close all
                   </button>
@@ -249,7 +245,7 @@ function GuardSettings({ guard, onSave }: { guard: Guard; onSave: (g: Guard) => 
             onSave({ ...guard, ...Object.fromEntries(FIELDS.map((f) => [f.k, Number(v[f.k])])) });
             setD(null);
           }}
-          className="bg-primary text-primary-foreground min-h-10 rounded-[10px] px-4 text-sm font-medium disabled:opacity-40"
+          className="bg-primary text-primary-foreground min-h-10 rounded-lg px-4 text-sm font-medium disabled:opacity-40"
         >
           Save limits
         </button>

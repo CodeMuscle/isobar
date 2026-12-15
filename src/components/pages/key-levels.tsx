@@ -5,8 +5,10 @@ import { z } from "zod";
 import {
   Chip,
   Empty,
+  ErrorNote,
   Field,
   inputCls,
+  Loading,
   Note,
   Page,
   PageHeader,
@@ -147,7 +149,11 @@ export function KeyLevels() {
           chip={<StatusChip state={state} />}
         />
         <Panel>
-          <Empty>{h1.error ?? d1.error ?? "Loading hourly and daily candles…"}</Empty>
+          {h1.error || d1.error ? (
+            <ErrorNote>{h1.error ?? d1.error}</ErrorNote>
+          ) : (
+            <Loading label="Loading hourly and daily candles…" rows={5} />
+          )}
         </Panel>
       </Page>
     );
@@ -275,7 +281,7 @@ export function KeyLevels() {
         <Panel title="Session highs and lows">
           <div className="grid gap-3">
             {sessions.map((x) => (
-              <div key={x.id} className="rounded-[10px] border p-3">
+              <div key={x.id} className="rounded-lg border p-3">
                 <div className="flex flex-wrap items-center gap-2 text-[13px]">
                   <b className="font-medium">
                     {x.id === "asian" ? "Asian" : x.id === "london" ? "London" : "New York"} session
@@ -325,7 +331,7 @@ export function KeyLevels() {
                   ] as const)
                 : []),
             ].map(([k, v, sub]) => (
-              <div key={k as string} className="rounded-[10px] border p-3">
+              <div key={k as string} className="rounded-lg border p-3">
                 <div className="text-muted-foreground">{k}</div>
                 <div className="mt-0.5 text-base">{f2(v as number)}</div>
                 <div className="text-muted-foreground">{sub}</div>
@@ -415,18 +421,18 @@ export function KeyLevels() {
             type="button"
             disabled={!valid}
             onClick={save}
-            className="bg-primary text-primary-foreground min-h-10 rounded-[10px] px-4 text-sm font-medium disabled:opacity-50"
+            className="bg-primary text-primary-foreground min-h-10 rounded-lg px-4 text-sm font-medium disabled:opacity-50"
           >
             Save marks
           </button>
-          <button type="button" onClick={() => setDraft(null)} className="min-h-10 rounded-[10px] border px-4 text-sm">
+          <button type="button" onClick={() => setDraft(null)} className="min-h-10 rounded-lg border px-4 text-sm">
             Use suggested
           </button>
           <button
             type="button"
             disabled={!marks}
             onClick={() => setMarks(null)}
-            className="min-h-10 rounded-[10px] border px-4 text-sm disabled:opacity-50"
+            className="min-h-10 rounded-lg border px-4 text-sm disabled:opacity-50"
           >
             Clear marks
           </button>

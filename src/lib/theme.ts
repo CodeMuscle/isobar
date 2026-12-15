@@ -8,7 +8,7 @@ export const resolveTheme = (pref: ThemePref, systemDark: boolean): Theme =>
   pref === "system" ? (systemDark ? "dark" : "light") : pref;
 
 /** Browser toolbar colour for each theme (the page background). */
-export const THEME_COLOR: Record<Theme, string> = { dark: "#0e1013", light: "#f4f5f7" };
+export const THEME_COLOR: Record<Theme, string> = { dark: "#141518", light: "#ecebe7" };
 
 /**
  * Runs before the first paint, so the page never flashes the wrong theme: reads the saved choice
@@ -38,39 +38,47 @@ export interface ChartColors {
 }
 export const CHART_COLORS: Record<Theme, ChartColors> = {
   dark: {
-    text: "#8d939c",
-    grid: "#1a1d22",
-    gridAlt: "#1d2127",
-    crosshair: "#8d939c",
-    crosshairLabel: "#2a3039",
-    separator: "#23272e",
+    text: "#8f8d88",
+    grid: "#1f2125",
+    gridAlt: "#222428",
+    crosshair: "#8f8d88",
+    crosshairLabel: "#2f3237",
+    separator: "#2c2f35",
     up: "#3ecf8e",
     down: "#f0626e",
-    primary: "#6ea8fe",
+    primary: "#3ea6ff",
     amber: "#e6b450",
     violet: "#c58af9",
-    muted: "#8a9099",
-    faint: "#5c636d",
-    strong: "#3a4250",
-    foreground: "#e7e9ec",
-    onColor: "#0e1013",
+    muted: "#918f8a",
+    faint: "#5f5e5b",
+    strong: "#3d4047",
+    foreground: "#e4e2dc",
+    onColor: "#08121c",
   },
   light: {
-    text: "#5c636d",
-    grid: "#eef0f3",
-    gridAlt: "#eceef2",
-    crosshair: "#7b828c",
-    crosshairLabel: "#3a414b",
-    separator: "#e0e3e8",
+    text: "#5e605f",
+    grid: "#ebeae5",
+    gridAlt: "#e8e7e2",
+    crosshair: "#7a7b78",
+    crosshairLabel: "#34373c",
+    separator: "#d6d5cf",
     up: "#0f9a60",
     down: "#d63a48",
-    primary: "#2f6fdc",
+    primary: "#0b72d1",
     amber: "#a86e06",
     violet: "#8b4fd6",
-    muted: "#6b727c",
-    faint: "#a0a7b1",
-    strong: "#c3c9d1",
-    foreground: "#15181d",
+    muted: "#6a6c6a",
+    faint: "#a3a29c",
+    strong: "#b8b7b1",
+    foreground: "#1d2024",
     onColor: "#ffffff",
   },
 };
+
+/** The figures font for chart canvases, which cannot read CSS variables: the resolved DM Mono family. */
+export function chartFont(): string {
+  const fallback = "ui-monospace, SFMono-Regular, Menlo, monospace";
+  if (typeof document === "undefined") return fallback;
+  const family = getComputedStyle(document.documentElement).getPropertyValue("--font-dm-mono").trim();
+  return family ? `${family}, ${fallback}` : fallback;
+}

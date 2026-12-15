@@ -70,14 +70,14 @@ export function Alerts() {
               type="button"
               disabled={!unread}
               onClick={() => setA((x) => ({ ...x, items: x.items.map((i) => ({ ...i, read: true })) }))}
-              className="min-h-9 rounded-[9px] border px-3 text-[13px] disabled:opacity-40 pointer-coarse:min-h-10"
+              className="min-h-9 rounded-lg border px-3 text-[13px] disabled:opacity-40 pointer-coarse:min-h-10"
             >
               Mark all read
             </button>
             <button
               type="button"
               onClick={() => pushAlert("feed", "Test alert from the Alert center. Everything is working.")}
-              className="min-h-9 rounded-[9px] border px-3 text-[13px] pointer-coarse:min-h-10"
+              className="min-h-9 rounded-lg border px-3 text-[13px] pointer-coarse:min-h-10"
             >
               Send a test alert
             </button>
@@ -85,7 +85,7 @@ export function Alerts() {
               type="button"
               disabled={!a.items.length}
               onClick={() => setA((x) => ({ ...x, items: [] }))}
-              className="text-down min-h-9 rounded-[9px] border px-3 text-[13px] disabled:opacity-40 pointer-coarse:min-h-10"
+              className="text-down min-h-9 rounded-lg border px-3 text-[13px] disabled:opacity-40 pointer-coarse:min-h-10"
             >
               Clear history
             </button>
@@ -315,7 +315,7 @@ function TelegramPanel({ on, setOn }: { on: boolean; setOn: (v: boolean) => void
               <button
                 type="submit"
                 disabled={!draft || busy}
-                className="bg-primary text-primary-foreground min-h-10 rounded-[10px] px-4 text-sm font-medium disabled:opacity-40"
+                className="bg-primary text-primary-foreground min-h-10 rounded-lg px-4 text-sm font-medium disabled:opacity-40"
               >
                 {busy ? "Checking…" : "Save and send a test"}
               </button>
@@ -327,7 +327,7 @@ function TelegramPanel({ on, setOn }: { on: boolean; setOn: (v: boolean) => void
               type="button"
               disabled={busy}
               onClick={() => void test(saved)}
-              className="min-h-10 rounded-[10px] border px-4 text-sm disabled:opacity-40"
+              className="min-h-10 rounded-lg border px-4 text-sm disabled:opacity-40"
             >
               {busy ? "Sending…" : "Send a test message"}
             </button>

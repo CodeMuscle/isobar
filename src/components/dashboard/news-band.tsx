@@ -52,10 +52,10 @@ export function NewsBand({
     >
       <div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-primary text-xs font-semibold tracking-[.14em] uppercase">
-            {ev ? `Next news · ${istWeekday(ev.time)}` : "Next news"}
+          <span className="text-primary text-[13px] font-medium">
+            {ev ? `Next news, ${istWeekday(ev.time)}` : "Next news"}
           </span>
-          <span className="border-down/45 bg-down/10 text-down-soft rounded-md border px-[9px] py-[3px] text-[11px] font-semibold tracking-[.1em] uppercase">
+          <span className="border-down/45 bg-down/10 text-down-soft rounded-md border px-2 py-0.5 text-[11px] font-medium">
             High impact
           </span>
           {state !== "live" && <StatusChip state={state} label={freshness ?? undefined} />}
@@ -126,7 +126,7 @@ export function NewsBand({
               >
                 {ev ? pad2(v) : "--"}
               </b>
-              <span className="text-muted-foreground mt-3 block font-sans text-[11px] font-medium tracking-[.2em] uppercase @max-[640px]:mt-2 @max-[640px]:tracking-[.1em]">
+              <span className="text-muted-foreground mt-2.5 block font-sans text-xs @max-[640px]:mt-1.5 @max-[640px]:text-[11px]">
                 {label}
               </span>
             </div>
@@ -143,17 +143,13 @@ export function NewsBand({
                 {e.forecast || e.previous ? (
                   <div className="flex gap-9">
                     <span>
-                      <small className="text-muted-foreground mt-0.5 block text-[10px] font-semibold tracking-[.14em] uppercase">
-                        Forecast
-                      </small>
+                      <small className="text-muted-foreground mt-0.5 block text-[11px]">Forecast</small>
                       <i className="num block text-[19px] leading-tight font-semibold not-italic">
                         {e.forecast ?? "–"}
                       </i>
                     </span>
                     <span>
-                      <small className="text-muted-foreground mt-0.5 block text-[10px] font-semibold tracking-[.14em] uppercase">
-                        Previous
-                      </small>
+                      <small className="text-muted-foreground mt-0.5 block text-[11px]">Previous</small>
                       <i className="num text-muted-foreground block text-[19px] leading-tight font-semibold not-italic">
                         {e.previous ?? "–"}
                       </i>

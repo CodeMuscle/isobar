@@ -19,6 +19,7 @@ import { runStrategies } from "@/lib/strategies";
 import { CandleChart } from "./candle-chart";
 import { StrategyPanel } from "./strategy-panel";
 import { StatusChip } from "./status-chip";
+import { Loading } from "@/components/shell/page";
 
 const EMPTY: Candle[] = [];
 
@@ -204,9 +205,11 @@ export function ChartPanel() {
           {candles.length === 0 && (
             <div className="text-muted-foreground absolute inset-0 grid place-items-center text-center text-sm">
               <div>
-                <p className="text-foreground m-0 font-medium">
-                  {chartState === "connecting" ? "Loading candles…" : "No candle data"}
-                </p>
+                {chartState === "connecting" ? (
+                  <Loading label="Loading candles…" rows={4} className="w-64 max-w-[80vw]" />
+                ) : (
+                  <p className="text-foreground m-0 font-medium">No candle data</p>
+                )}
                 {resp?.error && <p className="m-0 mt-1 max-w-sm">{resp.error}</p>}
                 {loadError && <p className="m-0 mt-1">{loadError}</p>}
               </div>

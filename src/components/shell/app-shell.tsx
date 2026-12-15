@@ -94,7 +94,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {!drawer && <ThemeMenu className="ml-auto" />}
                 <button
                   type="button"
-                  className="hover:bg-accent nav:hidden ml-auto grid size-11 place-items-center rounded-[10px]"
+                  className="hover:bg-accent nav:hidden ml-auto grid size-11 place-items-center rounded-lg"
                   aria-label="Close pages menu"
                   onClick={() => {
                     setOpen(false);
@@ -109,9 +109,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <nav className="min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:var(--accent)_transparent] overflow-y-auto overscroll-contain px-2.5 pt-1 pb-[max(1.75rem,env(safe-area-inset-bottom))]">
                 {NAV.map((g) => (
                   <div key={g.label} className="mt-4 first:mt-1">
-                    <div className="text-muted-foreground mx-2.5 mb-1.5 text-[11px] font-semibold tracking-[0.06em] uppercase">
-                      {g.label}
-                    </div>
+                    <div className="text-muted-foreground mx-2.5 mb-1.5 text-xs font-medium">{g.label}</div>
                     <ul className="m-0 list-none p-0">
                       {g.items.map((it) => {
                         const active = it.href === "/" ? pathname === "/" : pathname.startsWith(it.href);
@@ -122,13 +120,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               href={it.href}
                               aria-current={active ? "page" : undefined}
                               className={cn(
-                                "text-nav-foreground hover:bg-sidebar-hover hover:text-foreground flex min-h-11 items-center gap-3 rounded-[10px] px-2 py-[5px] text-sm transition-colors",
+                                "text-nav-foreground hover:bg-sidebar-hover hover:text-foreground flex min-h-11 items-center gap-3 rounded-lg px-2 py-[5px] text-sm transition-colors",
                                 active && "bg-sidebar-active hover:bg-sidebar-active text-foreground font-medium",
                               )}
                             >
                               <span
                                 className={cn(
-                                  "grid size-8 flex-none place-items-center rounded-[9px] transition-colors",
+                                  "grid size-8 flex-none place-items-center rounded-lg transition-colors",
                                   active
                                     ? "bg-primary text-primary-foreground"
                                     : "bg-sidebar-icon text-muted-foreground",
@@ -164,7 +162,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <button
                   ref={menuBtn}
                   type="button"
-                  className="bg-sidebar border-sidebar-border hover:bg-sidebar-hover grid size-11 flex-none place-items-center rounded-[10px] border"
+                  className="bg-sidebar border-sidebar-border hover:bg-sidebar-hover grid size-11 flex-none place-items-center rounded-lg border"
                   aria-label="Open pages menu"
                   aria-controls="sidebar"
                   aria-expanded={open}
