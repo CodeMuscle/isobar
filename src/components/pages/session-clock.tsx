@@ -23,10 +23,10 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const IDS: SessionId[] = ["asian", "london", "newyork", "overlap"];
 const COLOR: Record<SessionId, string> = {
-  asian: "#6ea8fe",
-  london: "#e6b450",
-  newyork: "#3ecf8e",
-  overlap: "#c58af9",
+  asian: "var(--primary)",
+  london: "var(--amber)",
+  newyork: "var(--up)",
+  overlap: "var(--violet)",
 };
 const LOCAL: Record<SessionId, { tz: string; name: string } | null> = {
   asian: { tz: "Asia/Tokyo", name: "Tokyo" },
@@ -251,7 +251,7 @@ export function SessionClock() {
             Gold is closed for the weekend, so the bars show the next trading day.
           </p>
         )}
-        <p className="text-muted-foreground m-0 mt-2 text-xs">Shaded band: preferred window. White line: now.</p>
+        <p className="text-muted-foreground m-0 mt-2 text-xs">Shaded band: preferred window. Vertical line: now.</p>
       </Panel>
 
       <div className="grid grid-cols-4 gap-3 @max-[1100px]:grid-cols-2 @max-[560px]:grid-cols-1">
@@ -419,7 +419,11 @@ function Timeline({
                 <div
                   key={w.s}
                   className="absolute inset-y-0 rounded-[6px]"
-                  style={{ left: `${pct(w.s)}%`, width: `${pct(w.e) - pct(w.s)}%`, background: COLOR[r.id] + "cc" }}
+                  style={{
+                    left: `${pct(w.s)}%`,
+                    width: `${pct(w.e) - pct(w.s)}%`,
+                    background: `color-mix(in srgb, ${COLOR[r.id]} 80%, transparent)`,
+                  }}
                 />
               ))}
             </div>
@@ -431,12 +435,12 @@ function Timeline({
           [0, -24].map((o) => (
             <div
               key={o}
-              className="absolute inset-y-0 bg-white/8"
+              className="bg-foreground/8 absolute inset-y-0"
               style={{ left: `${((bandStart + o) / 24) * 100}%`, width: `${(band.len / 24) * 100}%` }}
             />
           ))}
         {nowPct >= 0 && nowPct <= 100 && (
-          <div className="absolute inset-y-0 w-0.5 bg-white" style={{ left: `${nowPct}%` }} />
+          <div className="bg-foreground absolute inset-y-0 w-0.5" style={{ left: `${nowPct}%` }} />
         )}
       </div>
       <div className="num text-muted-foreground mt-1.5 ml-[108px] flex justify-between text-[10px] @max-[560px]:ml-[76px]">
@@ -457,7 +461,7 @@ function HourBars({ values, band }: { values: (number | null)[]; band: { start: 
         {values.map((v, h) => (
           <div key={h} className="flex-1" title={`${pad2(h)}:00 IST · ${v === null ? "no data" : formatNumber(v)}`}>
             <div
-              className={cn("rounded-t-[3px]", inBand(h) ? "bg-primary" : "bg-[#3a4250]")}
+              className={cn("rounded-t-[3px]", inBand(h) ? "bg-primary" : "bg-strong-border")}
               style={{ height: `${v === null ? 0 : (v / max) * 136}px` }}
             />
           </div>

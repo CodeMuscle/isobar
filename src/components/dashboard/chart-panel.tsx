@@ -212,7 +212,7 @@ export function ChartPanel() {
               </div>
             </div>
           )}
-          <span className="pointer-events-none absolute top-2 left-3 text-[13px] font-semibold text-[#2e343c]">
+          <span className="text-watermark pointer-events-none absolute top-2 left-3 text-[13px] font-semibold">
             {sym} · {TIMEFRAMES.find((t) => t.id === tf)!.label}
             {resp?.source ? ` · ${resp.source}` : ""}
           </span>

@@ -36,6 +36,7 @@ import {
   type Coverage,
   type HistTf,
 } from "@/lib/history-db";
+import { ThemeSwitch } from "@/components/shell/theme-switch";
 import { AI_PROVIDER_LABEL, type AiProvider } from "@/lib/ai-brief";
 import type { HistoryJob } from "@/lib/mt5";
 import type { Candle } from "@/lib/types";
@@ -92,6 +93,14 @@ export function Settings() {
           <OwnerPanel health={health} saved={key} />
           <SyncPanel health={health} saved={key} />
           <AiPanel health={health} />
+          <Panel title="Appearance">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-muted-foreground m-0 text-[13px]">
+                System follows your device&apos;s light or dark setting. Kept on this device only.
+              </p>
+              <ThemeSwitch />
+            </div>
+          </Panel>
         </div>
         <div className="grid gap-4">
           <Mt5Panel health={health} saved={key} />

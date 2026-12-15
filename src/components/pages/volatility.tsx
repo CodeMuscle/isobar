@@ -266,7 +266,7 @@ export function Volatility() {
                 height={120}
                 times={daily.hvT}
                 fmt={(v) => `${v.toFixed(1)}%`}
-                series={[{ label: "HV 20", values: daily.hvs, color: "#6ea8fe" }]}
+                series={[{ label: "HV 20", values: daily.hvs, color: "var(--color-primary)" }]}
               />
             )}
             <Note>Annualised from daily moves. The line is HV 20 over the last {daily?.hvs.length ?? 0} days.</Note>

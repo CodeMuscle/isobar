@@ -63,6 +63,8 @@
 
 **Works on any screen.** Every page is laid out for phones (from 360 px), tablets and desktops. Below 1200 px the sidebar becomes a drawer, wide tables scroll inside their card or turn into cards, and touch targets are at least 40 px. The end-to-end suite checks every page at phone, tablet and desktop widths for sideways scrolling.
 
+**System, dark or light.** The theme button at the top right of the navbar (and the Appearance panel in Settings) picks System, Dark or Light. System follows the device and changes with it. The choice is kept on the device and applied before the first paint, so there is no flash, and the charts redraw in the theme's colours.
+
 **Every widget states its data status.** Each one shows `Live`, `Delayed`, `Closed`, `Stale`, `Disconnected` or `No feed`. When data is missing or old, the widget says so; it never fills the gap with sample or simulated numbers.
 
 ## Pages

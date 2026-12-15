@@ -112,16 +112,16 @@ export function OpenPositionsCard() {
                   {p.strategy ? <span className="text-muted-foreground"> · {p.strategy}</span> : null}
                 </span>
               </span>
-              <span role="cell" className="num text-[13px] text-[#c5c9cf] @max-[700px]:hidden">
+              <span role="cell" className="num text-soft-foreground text-[13px] @max-[700px]:hidden">
                 {p.lots.toFixed(2)} lot
               </span>
-              <span role="cell" className="num text-[13px] text-[#c5c9cf] @max-[700px]:hidden">
+              <span role="cell" className="num text-soft-foreground text-[13px] @max-[700px]:hidden">
                 {formatNumber(p.entry, meta.decimals)}
               </span>
-              <span role="cell" className="num text-[13px] text-[#c5c9cf] @max-[700px]:hidden">
+              <span role="cell" className="num text-soft-foreground text-[13px] @max-[700px]:hidden">
                 {price === null ? "—" : formatNumber(price, meta.decimals)}
               </span>
-              <span role="cell" className="num text-[13px] text-[#c5c9cf] @max-[700px]:hidden">
+              <span role="cell" className="num text-soft-foreground text-[13px] @max-[700px]:hidden">
                 {p.stop === null ? "None" : formatNumber(p.stop, meta.decimals)}
               </span>
               <b

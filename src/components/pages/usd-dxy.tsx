@@ -201,8 +201,8 @@ export function UsdDxy() {
               fmt={f2}
               series={[
                 { label: "DXY", values: chart.close, color: "var(--color-foreground)" },
-                { label: "EMA 20", values: chart.e20, color: "#6ea8fe", width: 1.2 },
-                { label: "EMA 50", values: chart.e50, color: "#e6b450", width: 1.2 },
+                { label: "EMA 20", values: chart.e20, color: "var(--color-primary)", width: 1.2 },
+                { label: "EMA 50", values: chart.e50, color: "var(--color-amber)", width: 1.2 },
               ]}
               hlines={calc.sr.map((l) => ({
                 value: l.price,
@@ -215,8 +215,8 @@ export function UsdDxy() {
           <Legend
             items={[
               { label: "DXY", color: "var(--color-foreground)" },
-              { label: "EMA 20", color: "#6ea8fe" },
-              { label: "EMA 50", color: "#e6b450" },
+              { label: "EMA 20", color: "var(--color-primary)" },
+              { label: "EMA 50", color: "var(--color-amber)" },
             ]}
           />
         </Panel>
@@ -385,13 +385,13 @@ export function UsdDxy() {
                 fmt={pct}
                 series={[
                   { label: "XAUUSD % change", values: vs.g, color: "var(--color-amber)" },
-                  { label: "DXY % change", values: vs.d, color: "#6ea8fe" },
+                  { label: "DXY % change", values: vs.d, color: "var(--color-primary)" },
                 ]}
               />
               <Legend
                 items={[
                   { label: "XAUUSD % change", color: "var(--color-amber)" },
-                  { label: "DXY % change", color: "#6ea8fe" },
+                  { label: "DXY % change", color: "var(--color-primary)" },
                 ]}
               />
               <Note>

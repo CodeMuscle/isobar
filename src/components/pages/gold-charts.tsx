@@ -20,6 +20,8 @@ import { z } from "zod";
 import { Chip, Page, PageHeader, Panel, Seg } from "@/components/shell/page";
 import { LivePrice } from "@/components/shell/live-price";
 import { OverlayToggles } from "@/components/shell/overlay-toggles";
+import { useChartColors } from "@/hooks/use-theme";
+import type { ChartColors } from "@/lib/theme";
 import { StatusChip } from "@/components/dashboard/status-chip";
 import { type AnyTf, useHistory } from "@/hooks/use-history";
 import { localStore } from "@/hooks/use-local";
@@ -40,17 +42,27 @@ const TFS: { id: AnyTf; label: string }[] = [
   { id: "4h", label: "4H" },
   { id: "1d", label: "1D" },
 ];
+/** Each indicator's colour, by theme key: CSS variables for chips and text, resolved colours on the canvas. */
+type Hue = "primary" | "amber" | "violet" | "up" | "muted" | "foreground";
+const CSS_VAR: Record<Hue, string> = {
+  primary: "var(--primary)",
+  amber: "var(--amber)",
+  violet: "var(--violet)",
+  up: "var(--up)",
+  muted: "var(--muted-foreground)",
+  foreground: "var(--foreground)",
+};
 const IND = [
-  { id: "ema20", label: "EMA 20", color: "#6ea8fe" },
-  { id: "ema50", label: "EMA 50", color: "#e6b450" },
-  { id: "ema200", label: "EMA 200", color: "#c58af9" },
-  { id: "vwap", label: "VWAP", color: "#3ecf8e" },
-  { id: "sr", label: "Support & resistance", color: "#8a9099" },
-  { id: "signals", label: "Buy/sell signals", color: "#e7e9ec" },
-  { id: "rsi", label: "RSI 14", color: "#6ea8fe" },
-  { id: "macd", label: "MACD 12 26 9", color: "#e6b450" },
-  { id: "atr", label: "ATR 14", color: "#8a9099" },
-] as const;
+  { id: "ema20", label: "EMA 20", hue: "primary" },
+  { id: "ema50", label: "EMA 50", hue: "amber" },
+  { id: "ema200", label: "EMA 200", hue: "violet" },
+  { id: "vwap", label: "VWAP", hue: "up" },
+  { id: "sr", label: "Support & resistance", hue: "muted" },
+  { id: "signals", label: "Buy/sell signals", hue: "foreground" },
+  { id: "rsi", label: "RSI 14", hue: "primary" },
+  { id: "macd", label: "MACD 12 26 9", hue: "amber" },
+  { id: "atr", label: "ATR 14", hue: "muted" },
+] as const satisfies readonly { id: string; label: string; hue: Hue }[];
 type IndId = (typeof IND)[number]["id"];
 
 const drawing = z.union([
@@ -107,6 +119,7 @@ function calc(c: Candle[]): Calc {
 }
 
 export function GoldCharts() {
+  const colors = useChartColors();
   const [p, setP] = prefs.use();
   const tf = (TFS.some((t) => t.id === p.tf) ? p.tf : "15m") as AnyTf;
   const on = new Set(p.ind as IndId[]);
@@ -158,13 +171,13 @@ export function GoldCharts() {
             className="mt-2.5"
             label="Indicators, lines and drawings"
             items={[
-              ...IND.map((d) => ({ id: d.id as string, label: d.label, on: on.has(d.id), color: d.color })),
+              ...IND.map((d) => ({ id: d.id as string, label: d.label, on: on.has(d.id), color: CSS_VAR[d.hue] })),
               {
                 id: "drawings",
                 label: "Your drawings",
                 on: p.showDrawings,
                 count: p.drawings.length,
-                color: "#e6b450",
+                color: "var(--amber)",
               },
             ]}
             onToggle={(id) =>
@@ -196,13 +209,13 @@ export function GoldCharts() {
                   </span>
                 )}
                 {on.has("ema20") && Number.isFinite(k.e20[i]) && (
-                  <span style={{ color: "#6ea8fe" }}>EMA 20 {formatNumber(k.e20[i])}</span>
+                  <span className="text-primary">EMA 20 {formatNumber(k.e20[i])}</span>
                 )}
                 {on.has("ema50") && Number.isFinite(k.e50[i]) && (
-                  <span style={{ color: "#e6b450" }}>EMA 50 {formatNumber(k.e50[i])}</span>
+                  <span className="text-amber">EMA 50 {formatNumber(k.e50[i])}</span>
                 )}
                 {on.has("ema200") && Number.isFinite(k.e200[i]) && (
-                  <span style={{ color: "#c58af9" }}>EMA 200 {formatNumber(k.e200[i])}</span>
+                  <span className="text-violet">EMA 200 {formatNumber(k.e200[i])}</span>
                 )}
               </>
             ) : (
@@ -210,6 +223,7 @@ export function GoldCharts() {
             )}
           </div>
           <Chart
+            colors={colors}
             candles={c}
             calc={k}
             on={on}
@@ -312,6 +326,7 @@ export function GoldCharts() {
 }
 
 function Chart({
+  colors: col,
   candles,
   calc: k,
   on,
@@ -323,6 +338,7 @@ function Chart({
   onHover,
 }: {
   candles: Candle[];
+  colors: ChartColors;
   calc: Calc;
   on: Set<IndId>;
   sr: number[];
@@ -342,7 +358,8 @@ function Chart({
     live.current = { candles, tool, onDraw, onHover };
   });
   const panes = [on.has("rsi"), on.has("macd"), on.has("atr")];
-  const layoutKey = `${seriesKey}|${[...on].sort().join(",")}`;
+  // The theme is part of the layout: switching it rebuilds the chart in the new colours.
+  const layoutKey = `${seriesKey}|${[...on].sort().join(",")}|${col.text}`;
 
   // Build the chart and its panes; rebuilt when the indicator set or timeframe changes.
   useEffect(() => {
@@ -351,24 +368,24 @@ function Chart({
       autoSize: true,
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
-        textColor: "#8d939c",
+        textColor: col.text,
         fontFamily: "var(--font-inter), system-ui, sans-serif",
         fontSize: 11,
         attributionLogo: true,
-        panes: { separatorColor: "#23272e" },
+        panes: { separatorColor: col.separator },
       },
-      grid: { vertLines: { color: "#1a1d22" }, horzLines: { color: "#1d2127" } },
+      grid: { vertLines: { color: col.grid }, horzLines: { color: col.gridAlt } },
       rightPriceScale: { borderVisible: false },
       timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 4 },
       crosshair: { mode: CrosshairMode.Normal },
     });
     const m = ch.addSeries(CandlestickSeries, {
-      upColor: "#3ecf8e",
-      downColor: "#f0626e",
+      upColor: col.up,
+      downColor: col.down,
       borderVisible: false,
-      wickUpColor: "#3ecf8e",
-      wickDownColor: "#f0626e",
-      priceLineColor: "#6ea8fe",
+      wickUpColor: col.up,
+      wickDownColor: col.down,
+      priceLineColor: col.primary,
       priceLineStyle: LineStyle.Dashed,
     });
     const ex = new Map<string, ISeriesApi<SeriesType>>();
@@ -381,16 +398,16 @@ function Chart({
           pane,
         ),
       );
-    if (on.has("ema20")) line("ema20", "#6ea8fe");
-    if (on.has("ema50")) line("ema50", "#e6b450");
-    if (on.has("ema200")) line("ema200", "#c58af9");
-    if (on.has("vwap")) line("vwap", "#3ecf8e");
+    if (on.has("ema20")) line("ema20", col.primary);
+    if (on.has("ema50")) line("ema50", col.amber);
+    if (on.has("ema200")) line("ema200", col.violet);
+    if (on.has("vwap")) line("vwap", col.up);
     let pane = 1;
     if (on.has("rsi")) {
-      line("rsi", "#6ea8fe", pane);
+      line("rsi", col.primary, pane);
       ex.get("rsi")!.createPriceLine({
         price: 70,
-        color: "#3a4250",
+        color: col.strong,
         lineStyle: LineStyle.Dashed,
         lineWidth: 1,
         axisLabelVisible: false,
@@ -398,7 +415,7 @@ function Chart({
       });
       ex.get("rsi")!.createPriceLine({
         price: 30,
-        color: "#3a4250",
+        color: col.strong,
         lineStyle: LineStyle.Dashed,
         lineWidth: 1,
         axisLabelVisible: false,
@@ -408,11 +425,11 @@ function Chart({
     }
     if (on.has("macd")) {
       ex.set("macdh", ch.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false }, pane));
-      line("macd", "#e6b450", pane);
-      line("macds", "#6ea8fe", pane);
+      line("macd", col.amber, pane);
+      line("macds", col.primary, pane);
       pane++;
     }
-    if (on.has("atr")) line("atr", "#8a9099", pane);
+    if (on.has("atr")) line("atr", col.muted, pane);
     const ps = ch.panes();
     for (let n = 1; n < ps.length; n++) ps[n].setHeight(90);
 
@@ -486,7 +503,7 @@ function Chart({
           .map((c, i) => ({
             time: toChart(c.time),
             value: k.macd.hist[i],
-            color: k.macd.hist[i] >= 0 ? "#3ecf8e88" : "#f0626e88",
+            color: k.macd.hist[i] >= 0 ? `${col.up}88` : `${col.down}88`,
           }))
           .filter((x) => Number.isFinite(x.value)),
       );
@@ -506,7 +523,7 @@ function Chart({
     }
     // Keep the layout unmarked until bars arrive, so the first load still sets the visible range.
     drawn.current = candles.length ? drawnOf(layoutKey, candles) : { ...NOTHING_DRAWN, key: "" };
-  }, [candles, k, layoutKey]);
+  }, [candles, k, layoutKey, col.up, col.down]);
 
   // Signals as markers, S/R and drawings as lines.
   const markerKey = on.has("signals") ? k.crosses.map((x) => x.i).join(",") : "";
@@ -525,7 +542,7 @@ function Chart({
               time: toChart(candles[x.i].time),
               position: x.dir === "buy" ? ("belowBar" as const) : ("aboveBar" as const),
               shape: x.dir === "buy" ? ("arrowUp" as const) : ("arrowDown" as const),
-              color: x.dir === "buy" ? "#3ecf8e" : "#f0626e",
+              color: x.dir === "buy" ? col.up : col.down,
               text: x.dir === "buy" ? "Buy" : "Sell",
             }))
         : [],
@@ -534,7 +551,7 @@ function Chart({
       ...(on.has("sr") ? sr : []).map((price) =>
         m.createPriceLine({
           price,
-          color: "#5c636d",
+          color: col.faint,
           lineStyle: LineStyle.Dotted,
           lineWidth: 1,
           axisLabelVisible: false,
@@ -544,14 +561,14 @@ function Chart({
       ...drawings
         .filter((d): d is Extract<Drawing, { kind: "h" }> => d.kind === "h")
         .map((d) =>
-          m.createPriceLine({ price: d.price, color: "#e6b450", lineWidth: 1, axisLabelVisible: true, title: "" }),
+          m.createPriceLine({ price: d.price, color: col.amber, lineWidth: 1, axisLabelVisible: true, title: "" }),
         ),
     ];
     const trend = drawings
       .filter((d): d is Extract<Drawing, { kind: "t" }> => d.kind === "t")
       .map((d) => {
         const s = ch.addSeries(LineSeries, {
-          color: "#e6b450",
+          color: col.amber,
           lineWidth: 2,
           priceLineVisible: false,
           lastValueVisible: false,
