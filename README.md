@@ -9,6 +9,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind-v4-38bdf8?logo=tailwindcss&logoColor=white)
 ![Node](https://img.shields.io/badge/node-%E2%89%A522-339933?logo=nodedotjs&logoColor=white)
+![License: MIT](https://img.shields.io/badge/license-MIT-3ea6ff)
 
 <img src="docs/screenshot.png" alt="Isobar design: sidebar, IST clock, four price cards, next-release countdown, market sessions, open positions and paper desk" width="100%">
 
@@ -44,6 +45,7 @@
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
 - [Disclaimer](#disclaimer)
+- [License](#license)
 
 ## Features
 
@@ -476,3 +478,7 @@ To report a security issue, please open a private advisory on GitHub rather than
 ## Disclaimer
 
 For information and paper trading only. Market data may be delayed, incomplete or wrong. Nothing here is investment advice. biquote prices are CFD quotes from a broker feed, not exchange data. Twelve Data's free plan is licensed for non-commercial use; review your data providers' terms before any commercial use.
+
+## License
+
+[MIT](LICENSE) © 2026 CodeMuscle. The license covers this code only: market data, news and calendars stay under their providers' own terms.
