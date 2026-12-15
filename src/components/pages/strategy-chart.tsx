@@ -10,6 +10,9 @@ import type { ClosedTrade } from "@/lib/desk";
 import { formatNumber } from "@/lib/format";
 import { runStrategies, type Level } from "@/lib/strategies";
 import { ENTRY_TF } from "@/lib/strategies/gold-setups";
+import { OverlayToggles } from "@/components/shell/overlay-toggles";
+import { useOverlays } from "@/hooks/use-overlays";
+import { GROUP_COLOR, groupsIn, levelGroup, type OverlayGroup } from "@/lib/chart-overlays";
 import { formatIstDay, formatIstTime } from "@/lib/time";
 
 type ChartTf = "5m" | "15m" | "1h" | "4h" | "1d";
@@ -82,6 +85,13 @@ export function StrategyChart({ strategy, trades }: { strategy: string; trades: 
       ]
     : [];
 
+  const overlays = useOverlays();
+  const groups = groupsIn(
+    levels.map((l) => l.label),
+    ["setup", "trades"],
+  );
+  const shownLevels = levels.filter((l) => overlays.isOn(levelGroup(l.label)));
+
   return (
     <Panel
       id="strategy-chart"
@@ -104,8 +114,8 @@ export function StrategyChart({ strategy, trades }: { strategy: string; trades: 
             seriesKey={`XAUUSD:${tf}`}
             onHover={() => {}}
             dimmed={false}
-            levels={levels}
-            markers={markers}
+            levels={shownLevels}
+            markers={overlays.isOn("trades") ? markers : []}
             heightClass="h-[420px] @max-[640px]:h-[300px]"
             label={`Gold ${tf} chart with ${strategy} trades`}
           />
@@ -113,6 +123,23 @@ export function StrategyChart({ strategy, trades }: { strategy: string; trades: 
       </div>
       {c.length > 0 && (
         <>
+          <OverlayToggles
+            className="mt-3"
+            items={groups.map((g) => ({
+              id: g.id,
+              label: g.id === "trades" ? "Paper trades" : g.label,
+              on: overlays.isOn(g.id),
+              count: g.id === "trades" ? markers.length : g.count,
+              color: GROUP_COLOR[g.id],
+            }))}
+            onToggle={(id) => overlays.toggle(id as OverlayGroup)}
+            onAll={(on) =>
+              overlays.setAll(
+                groups.map((g) => g.id),
+                on,
+              )
+            }
+          />
           <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px]">
             {setup ? (
               <>
