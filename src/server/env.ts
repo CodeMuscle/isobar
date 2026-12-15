@@ -68,8 +68,29 @@ const schema = z.object({
   TELEGRAM_BOT_TOKEN: optionalSecret,
   TELEGRAM_CHAT_ID: z.string().trim().default(""),
   TELEGRAM_API_URL: z.string().url().default("https://api.telegram.org"),
-  /** Browsers must send this before the server relays an alert, so strangers can't post to your chat. */
+  /**
+   * The owner passphrase. Browsers send it to relay Telegram alerts, sync between devices and
+   * read the MT5 bridge. ALERT_PASSPHRASE is the older name and still works.
+   */
+  ISOBAR_PASSPHRASE: optionalSecret,
   ALERT_PASSPHRASE: optionalSecret,
+  // Key-value store for sync and the MT5 bridge: Upstash Redis REST. The Vercel Marketplace
+  // integration sets KV_REST_API_*; a database made on upstash.com gives UPSTASH_REDIS_REST_*.
+  KV_REST_API_URL: optionalSecret,
+  KV_REST_API_TOKEN: optionalSecret,
+  UPSTASH_REDIS_REST_URL: optionalSecret,
+  UPSTASH_REDIS_REST_TOKEN: optionalSecret,
+  /** "memory" keeps the store in this process (tests and local trials; lost on restart). */
+  KV_DRIVER: z.enum(["auto", "memory"]).default("auto"),
+  // AI market brief. With ANTHROPIC_API_KEY set, Claude writes it; else Gemini with GEMINI_API_KEY.
+  ANTHROPIC_API_KEY: optionalSecret,
+  ANTHROPIC_MODEL: z.string().trim().default("claude-opus-5-5"),
+  GEMINI_API_KEY: optionalSecret,
+  /** Empty: pick the newest Flash model the key can use. */
+  GEMINI_MODEL: z.string().trim().default(""),
+  GEMINI_API_URL: z.string().url().default("https://generativelanguage.googleapis.com"),
+  /** Minutes between AI briefs; every visitor shares the same one. */
+  BRIEF_REFRESH_MINUTES: int(30),
   FINNHUB_REST_URL: z.string().url().default("https://finnhub.io/api/v1"),
   NEWS_CATEGORIES: z.string().default("general,forex,crypto"),
   NEWS_REFRESH_SECONDS: int(60),

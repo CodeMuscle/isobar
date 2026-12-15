@@ -73,8 +73,9 @@ export async function getNews(): Promise<NewsResponse> {
     state.inflight ??= refresh(key).finally(() => {
       state.inflight = undefined;
     });
-    await state.inflight;
   }
+  // Wait for a fetch already running instead of answering with nothing.
+  if (state.inflight) await state.inflight;
   const age = state.fetchedAt === null ? Infinity : Date.now() - state.fetchedAt;
   return {
     items: state.items,

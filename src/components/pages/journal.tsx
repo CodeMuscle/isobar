@@ -18,6 +18,8 @@ import {
 } from "@/components/shell/page";
 import { useAccount } from "@/hooks/use-account";
 import { addClosed, deskStore, removeClosed, updateClosed } from "@/hooks/use-desk";
+import { importMt5Trades, mt5Prefs, refreshMt5, useMt5 } from "@/hooks/use-mt5";
+import { useOwnerKey } from "@/hooks/use-owner";
 import { primarySession, SESSION_LABEL, strategyOf } from "@/lib/account";
 import { exportTrades, importTrades, istStamp, TIMEZONES } from "@/lib/csv";
 import { validateLevels, type ClosedTrade } from "@/lib/desk";
@@ -46,6 +48,12 @@ const ZONES: { id: Zone; label: string }[] = [
 const fromIstInput = (v: string) => (v ? Date.parse(`${v}:00Z`) - IST_OFFSET_MS : NaN);
 const toIstInput = (ms: number) => istStamp(ms).slice(0, 16).replace(" ", "T");
 
+/** Deletes a trade; an MT5 one is remembered so the bridge doesn't add it back. */
+function forget(id: string) {
+  if (id.startsWith("mt5-")) mt5Prefs.set((p) => ({ ...p, ignored: [...p.ignored, id].slice(-2000) }));
+  removeClosed(id);
+}
+
 export function Journal() {
   const { desk, ready, now } = useAccount();
   const [show, setShow] = useState<Show>("all");
@@ -54,6 +62,8 @@ export function Journal() {
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "up" | "down" | "muted"; text: string } | null>(null);
+  const [prefs] = mt5Prefs.use();
+  const mt5 = useMt5({ enabled: Boolean(useOwnerKey()), deals: prefs.autoImport });
 
   const all = [...desk.closed].sort((a, b) => b.openedAt - a.openedAt);
   const strategies = [...new Set(all.map(strategyOf))].sort();
@@ -93,10 +103,26 @@ export function Journal() {
         ))}
       </datalist>
 
-      <Panel title="Journal" right={<Chip tone="amber">MT5 not connected</Chip>}>
+      <Panel
+        title="Journal"
+        right={
+          mt5.data?.connected ? (
+            <Chip tone="up">MT5 connected</Chip>
+          ) : mt5.data?.linked ? (
+            <Chip tone="amber">MT5 not reporting</Chip>
+          ) : (
+            <Chip>MT5 not set up</Chip>
+          )
+        }
+      >
         <p className="text-muted-foreground m-0 text-[13px]">
-          Isobar has no connection to MT5, so trades are not imported automatically. Add a trade by hand, or import a
-          CSV file exported from MT5 or your broker. Only XAUUSD rows are imported. Trades stay in this browser.
+          {mt5.data?.linked
+            ? prefs.autoImport
+              ? "Closed XAUUSD trades from your MT5 account are added automatically. "
+              : "Your MT5 bridge is set up: import its closed XAUUSD trades with the button below. "
+            : "Set up the read-only MT5 bridge in Sync & connections to import trades automatically. "}
+          You can also add a trade by hand or import a CSV file exported from MT5 or your broker. Only XAUUSD rows are
+          imported.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button
@@ -108,9 +134,23 @@ export function Journal() {
             Add manual trade
           </button>
           <ImportButton onDone={setMessage} />
-          <button type="button" className={btn} disabled title="MT5 is not connected">
-            Automatically import MT5 trades · not connected
-          </button>
+          {mt5.data?.linked && (
+            <button
+              type="button"
+              className={btn}
+              onClick={async () => {
+                await refreshMt5(true);
+                const n = importMt5Trades();
+                setMessage(
+                  n
+                    ? { tone: "up", text: `Added ${n} closed MT5 trade${n === 1 ? "" : "s"}.` }
+                    : { tone: "muted", text: "No new closed XAUUSD trades on MT5." },
+                );
+              }}
+            >
+              Import MT5 trades
+            </button>
+          )}
           <button type="button" className={btn} disabled={!rows.length} onClick={download}>
             Export CSV report
           </button>
@@ -298,6 +338,7 @@ function TradeEditor({ t, onClose }: { t: ClosedTrade; onClose: () => void }) {
       </div>
       <p className="text-muted-foreground m-0 mt-2 text-xs">
         Closed {when(t.closedAt)}
+        {t.origin === "mt5" ? " · from MT5" : ""}
         {t.reason ? ` · ${t.reason === "import" ? "imported" : `exit: ${t.reason}`}` : ""}
         {t.tf ? ` · ${t.tf}` : ""}
       </p>
@@ -314,7 +355,7 @@ function TradeEditor({ t, onClose }: { t: ClosedTrade; onClose: () => void }) {
         </button>
         {confirm ? (
           <>
-            <button type="button" className={cn(btn, "border-down/50 text-down")} onClick={() => removeClosed(t.id)}>
+            <button type="button" className={cn(btn, "border-down/50 text-down")} onClick={() => forget(t.id)}>
               Yes, delete this trade
             </button>
             <button type="button" className={btn} onClick={() => setConfirm(false)}>

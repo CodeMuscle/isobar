@@ -17,6 +17,12 @@ export function formatIstDay(ms: number): string {
   return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
 
+/** "6 Jan 2020": for history that spans years. */
+export function formatIstDate(ms: number): string {
+  const d = istFields(ms);
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
 export const istWeekday = (ms: number) => DAYS[istFields(ms).getUTCDay()];
 
 /** Epoch ms of IST midnight for the IST day containing ms. */

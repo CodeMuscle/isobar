@@ -208,7 +208,7 @@ export function PaperNotice({ children }: { children?: ReactNode }) {
       <b className="text-amber text-xs font-semibold tracking-[0.08em]">PAPER ACCOUNT</b>
       <span className="text-muted-foreground">
         {children ??
-          "Not connected to MT5, a broker or Telegram. Everything here runs on live prices in this browser, and no real order is placed."}
+          "Simulated trades on live prices. Isobar never sends orders to MT5 or a broker; the MT5 bridge only reads your account."}
       </span>
     </div>
   );

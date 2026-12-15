@@ -27,6 +27,7 @@ const ROUTES = [
   "/rulebook",
   "/backtest",
   "/journal",
+  "/settings",
 ];
 
 const VIEWPORTS = {

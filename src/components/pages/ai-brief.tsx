@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Chip, Page, PageHeader, Panel, TableWrap, td } from "@/components/shell/page";
 import { LivePrice } from "@/components/shell/live-price";
 import { useCalendar } from "@/hooks/use-calendar";
@@ -9,6 +10,7 @@ import { useNow } from "@/hooks/use-now";
 import { buildBrief, TF_LABEL } from "@/lib/brief";
 import { formatNumber } from "@/lib/format";
 import { formatIstDay, formatIstTime } from "@/lib/time";
+import type { AiBriefResponse } from "@/lib/ai-brief";
 import { cn } from "@/lib/utils";
 
 const f = (v: number) => formatNumber(v, 2);
@@ -55,7 +57,7 @@ export function AiBrief() {
         <Chip>Rule-based draft</Chip>
         <p className="text-muted-foreground m-0 min-w-0 flex-1 text-[13px]" role="status" aria-live="polite">
           {brief
-            ? `Built at ${formatIstTime(built!.at)} IST from live 15m, 1H, 4H and 1D candles. Claude-written reports need an Anthropic API key, which is a paid service, so they are off.`
+            ? `Built at ${formatIstTime(built!.at)} IST from live 15m, 1H, 4H and 1D candles.`
             : (h1.error ?? "Loading candles…")}
         </p>
         <button
@@ -67,6 +69,8 @@ export function AiBrief() {
           Generate updated XAUUSD report
         </button>
       </section>
+
+      <WrittenBrief />
 
       {brief && (
         <div className="grid grid-cols-2 gap-4 @max-[900px]:grid-cols-1">
@@ -241,5 +245,134 @@ export function AiBrief() {
         before you trade.
       </p>
     </Page>
+  );
+}
+
+const REFRESH_MS = 5 * 60_000;
+
+/** The shared written brief from the server (Gemini or Claude), when the owner has added a key. */
+function WrittenBrief() {
+  const [data, setData] = useState<AiBriefResponse | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const load = async () => {
+      try {
+        const res = await fetch("/api/brief", { cache: "no-store" });
+        if (!res.ok) throw new Error();
+        const d = (await res.json()) as AiBriefResponse;
+        if (!stop) {
+          setData(d);
+          setFailed(false);
+        }
+      } catch {
+        if (!stop) setFailed(true);
+      }
+      if (!stop) timer = setTimeout(load, REFRESH_MS);
+    };
+    void load();
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, []);
+
+  const who = data?.provider === "claude" ? "Claude" : "Gemini";
+  if (!data) {
+    return failed ? (
+      <p className="text-muted-foreground m-0 text-[13px]" role="status">
+        Couldn&apos;t reach the app server for the written brief.
+      </p>
+    ) : null;
+  }
+  if (!data.provider) {
+    return (
+      <section className="bg-card rounded-xl border px-5 py-4 text-[13px] @max-[640px]:p-3.5">
+        <b className="font-medium">Written brief is off.</b>{" "}
+        <span className="text-muted-foreground">
+          Add a free Gemini API key (GEMINI_API_KEY) on the server for a written read of these numbers; an Anthropic key
+          switches it to Claude. See{" "}
+          <Link className="text-primary hover:underline" href="/settings">
+            Sync &amp; connections
+          </Link>
+          .
+        </span>
+      </section>
+    );
+  }
+  const n = data.narrative;
+  const tone = n?.bias === "Bullish" ? "up" : n?.bias === "Bearish" ? "down" : "amber";
+  return (
+    <Panel
+      title={`Written brief · ${who}`}
+      right={n ? <Chip tone={tone}>{n.bias}</Chip> : <Chip tone="amber">Not ready</Chip>}
+    >
+      {n ? (
+        <div className="grid gap-3 text-[13px]">
+          <div>
+            <div className="text-base font-medium">{n.headline}</div>
+            <p className="text-muted-foreground m-0 mt-1.5 leading-relaxed">{n.summary}</p>
+          </div>
+          <div className="grid grid-cols-2 gap-3 @max-[700px]:grid-cols-1">
+            <div className="border-up/30 rounded-[10px] border p-3">
+              <b className="text-up text-xs font-medium">If gold rises</b>
+              <p className="m-0 mt-1">{n.bullCase}</p>
+            </div>
+            <div className="border-down/30 rounded-[10px] border p-3">
+              <b className="text-down text-xs font-medium">If gold falls</b>
+              <p className="m-0 mt-1">{n.bearCase}</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-3 @max-[900px]:grid-cols-1">
+            {n.levels.length > 0 && (
+              <div>
+                <h4 className="text-muted-foreground m-0 mb-1 text-xs font-medium">Levels it mentions</h4>
+                <ul className="m-0 grid gap-1 pl-4">
+                  {n.levels.map((l) => (
+                    <li key={`${l.price}${l.note}`}>
+                      <span className="num">{f(l.price)}</span> <span className="text-muted-foreground">{l.note}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {n.watch.length > 0 && (
+              <div>
+                <h4 className="text-muted-foreground m-0 mb-1 text-xs font-medium">Watch today</h4>
+                <ul className="m-0 grid gap-1 pl-4">
+                  {n.watch.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {n.risks.length > 0 && (
+              <div>
+                <h4 className="text-muted-foreground m-0 mb-1 text-xs font-medium">Risks</h4>
+                <ul className="m-0 grid gap-1 pl-4">
+                  {n.risks.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+          <p className="text-muted-foreground m-0 text-xs">
+            Written by {who}
+            {data.model ? ` (${data.model})` : ""} at {formatIstTime(data.writtenAt!)} IST
+            {data.price ? ` with gold at ${f(data.price)}` : ""}, from the rule-based numbers below and recent
+            headlines. It is shared by everyone and refreshed every half hour. AI can be wrong; it is not financial
+            advice.
+          </p>
+          {data.error && <p className="text-amber m-0 text-xs">Latest refresh failed: {data.error}</p>}
+        </div>
+      ) : (
+        <p className="text-muted-foreground m-0 text-[13px]" role="status">
+          {data.error ?? "Writing the first brief…"}
+          {data.nextAt ? ` Next try around ${formatIstTime(data.nextAt)} IST.` : ""}
+        </p>
+      )}
+    </Panel>
   );
 }

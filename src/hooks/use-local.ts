@@ -9,7 +9,22 @@ export interface LocalStore<T> {
   use: () => [T, (fn: T | ((prev: T) => T)) => void, boolean];
   /** Listen for changes from this tab and others. */
   subscribe: (cb: () => void) => () => void;
+  /** Writes a value that came from another device: validated, and not reported as a local change. */
+  setFromSync: (value: unknown) => boolean;
 }
+
+type LocalChange = (key: string, prev: unknown, next: unknown) => void;
+const localChangeListeners = new Set<LocalChange>();
+const registry = new Map<string, LocalStore<unknown>>();
+
+/** Hears every change made in this tab through a store's set(), with the values before and after. */
+export function onLocalChange(fn: LocalChange): () => void {
+  localChangeListeners.add(fn);
+  return () => void localChangeListeners.delete(fn);
+}
+
+/** The store for a key, if its module has loaded in this tab. */
+export const registeredStore = (key: string) => registry.get(key);
 
 /**
  * A typed value kept in localStorage and shared live between components and tabs.
@@ -35,8 +50,7 @@ export function localStore<S extends z.ZodType>(key: string, schema: S, fallback
     }
     return cache;
   };
-  const set = (fn: T | ((prev: T) => T)) => {
-    const next = typeof fn === "function" ? (fn as (p: T) => T)(get()) : fn;
+  const write = (next: T) => {
     try {
       localStorage.setItem(key, JSON.stringify(next));
     } catch {
@@ -45,6 +59,18 @@ export function localStore<S extends z.ZodType>(key: string, schema: S, fallback
       cache = next;
     }
     listeners.forEach((l) => l());
+  };
+  const set = (fn: T | ((prev: T) => T)) => {
+    const prev = get();
+    const next = typeof fn === "function" ? (fn as (p: T) => T)(prev) : fn;
+    write(next);
+    if (next !== prev) localChangeListeners.forEach((l) => l(key, prev, next));
+  };
+  const setFromSync = (value: unknown) => {
+    const p = schema.safeParse(value);
+    if (!p.success) return false;
+    write(p.data as T);
+    return true;
   };
   const subscribe = (cb: () => void) => {
     listeners.add(cb);
@@ -59,10 +85,11 @@ export function localStore<S extends z.ZodType>(key: string, schema: S, fallback
   const readySnap = () => true;
   const notReady = () => false;
   const noop = () => () => {};
-  return {
+  const store: LocalStore<T> = {
     get,
     set,
     subscribe,
+    setFromSync,
     use: function useStore() {
       const v = useSyncExternalStore(subscribe, get, serverSnap);
       const ready = useSyncExternalStore(noop, readySnap, notReady);
@@ -70,4 +97,6 @@ export function localStore<S extends z.ZodType>(key: string, schema: S, fallback
       return [v, setter, ready];
     },
   };
+  registry.set(key, store as LocalStore<unknown>);
+  return store;
 }

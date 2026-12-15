@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import {
   Chip,
   Empty,
@@ -19,26 +19,14 @@ import {
   Toggle,
 } from "@/components/shell/page";
 import { ALERT_GROUP, ALERT_TYPES, alertsStore, pushAlert, useAccount, type AlertType } from "@/hooks/use-account";
-import { ALERT_KEY_STORAGE, sendAlertToTelegram } from "@/components/shell/paper-engine";
+import { sendAlertToTelegram } from "@/components/shell/paper-engine";
+import { useOwnerKey, writeOwnerKey as writeKey } from "@/hooks/use-owner";
 import { rolloverStart } from "@/lib/analysis";
 import { formatIstDay, formatIstTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 type Filter = "all" | "unread" | "signals" | "trades" | "risk" | "system";
 const when = (ms: number) => `${formatIstDay(ms)}, ${formatIstTime(ms)}`;
-
-// The passphrase lives in this browser only; read it through a tiny external store.
-const keyListeners = new Set<() => void>();
-const readKey = () => (typeof window === "undefined" ? "" : (localStorage.getItem(ALERT_KEY_STORAGE) ?? ""));
-const writeKey = (v: string) => {
-  if (v) localStorage.setItem(ALERT_KEY_STORAGE, v);
-  else localStorage.removeItem(ALERT_KEY_STORAGE);
-  keyListeners.forEach((l) => l());
-};
-const subscribeKey = (cb: () => void) => {
-  keyListeners.add(cb);
-  return () => void keyListeners.delete(cb);
-};
 
 export function Alerts() {
   const { now } = useAccount();
@@ -242,7 +230,7 @@ export function Alerts() {
 function TelegramPanel({ on, setOn }: { on: boolean; setOn: (v: boolean) => void }) {
   const [status, setStatus] = useState<{ configured: boolean; passphraseSet: boolean } | null>(null);
   const [statusErr, setStatusErr] = useState(false);
-  const saved = useSyncExternalStore(subscribeKey, readKey, () => "");
+  const saved = useOwnerKey();
   const [draft, setDraft] = useState("");
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -278,12 +266,12 @@ function TelegramPanel({ on, setOn }: { on: boolean; setOn: (v: boolean) => void
         ) : status.configured && status.passphraseSet ? (
           <span className="text-up">bot connected</span>
         ) : (
-          <span className="text-amber">{!status.configured ? "no bot set up" : "no ALERT_PASSPHRASE set"}</span>
+          <span className="text-amber">{!status.configured ? "no bot set up" : "no ISOBAR_PASSPHRASE set"}</span>
         )}
       </p>
       {status && !ready && (
         <p className="text-muted-foreground m-0 mt-2 text-xs">
-          The owner sets TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID and ALERT_PASSPHRASE in the server&apos;s environment
+          The owner sets TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID and ISOBAR_PASSPHRASE in the server&apos;s environment
           (Vercel → Settings → Environment Variables), then redeploys. The README has the steps.
         </p>
       )}
@@ -313,8 +301,8 @@ function TelegramPanel({ on, setOn }: { on: boolean; setOn: (v: boolean) => void
               }}
             >
               <Field
-                label="Alert passphrase"
-                hint="The ALERT_PASSPHRASE you set on the server. Kept in this browser only."
+                label="Owner passphrase"
+                hint="The ISOBAR_PASSPHRASE you set on the server. Kept in this browser only; sync and MT5 use it too."
               >
                 <input
                   type="password"

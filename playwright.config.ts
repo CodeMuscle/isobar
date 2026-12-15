@@ -39,6 +39,10 @@ export default defineConfig({
         FINNHUB_REST_URL: `${MOCK}/fh`,
         // Short, so the suite sees the planned reconnect a serverless host needs.
         STREAM_ROTATE_SECONDS: "5",
+        ISOBAR_PASSPHRASE: "e2e passphrase",
+        KV_DRIVER: "memory",
+        GEMINI_API_KEY: "test-gemini",
+        GEMINI_API_URL: `${MOCK}/gm`,
       },
     },
     {

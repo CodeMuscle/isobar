@@ -14,7 +14,7 @@ export const positionSchema = z.object({
   strategy: z.string().optional(),
   tf: z.string().optional(),
   note: z.string().optional(),
-  origin: z.enum(["desk", "bot", "manual", "import", "sizing", "signal"]).optional(),
+  origin: z.enum(["desk", "bot", "manual", "import", "sizing", "signal", "mt5"]).optional(),
 });
 export type Position = z.infer<typeof positionSchema>;
 

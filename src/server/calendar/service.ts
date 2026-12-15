@@ -67,8 +67,9 @@ export async function getCalendar(): Promise<CalendarResponse> {
     state.inflight ??= fetchAll().finally(() => {
       state.inflight = undefined;
     });
-    await state.inflight;
   }
+  // A request that arrives while a fetch is running waits for it, rather than answering "never fetched".
+  if (state.inflight) await state.inflight;
   const age = state.fetchedAt === null ? Infinity : Date.now() - state.fetchedAt;
   return {
     events: state.events,

@@ -28,3 +28,18 @@ export function applyTick(
   const next = [...candles, { time: bucket, open: price, high: price, low: price, close: price }];
   return next.length > maxBars ? next.slice(next.length - maxBars) : next;
 }
+
+/** Groups bars into larger buckets aligned to UTC (4h buckets start at 00, 04, 08 … UTC). */
+export function fold(c: Candle[], seconds: number): Candle[] {
+  const out: Candle[] = [];
+  for (const b of c) {
+    const t = Math.floor(b.time / seconds) * seconds;
+    const last = out[out.length - 1];
+    if (last && last.time === t) {
+      last.high = Math.max(last.high, b.high);
+      last.low = Math.min(last.low, b.low);
+      last.close = b.close;
+    } else out.push({ time: t, open: b.open, high: b.high, low: b.low, close: b.close });
+  }
+  return out;
+}

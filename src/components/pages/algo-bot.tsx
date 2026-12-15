@@ -34,6 +34,8 @@ import { useCalendar } from "@/hooks/use-calendar";
 import { useLive } from "@/hooks/use-history";
 import { entryBlock, guardChecks } from "@/lib/account";
 import { formatNumber, signed } from "@/lib/format";
+import { useMt5 } from "@/hooks/use-mt5";
+import { useOwnerKey } from "@/hooks/use-owner";
 import { STRATEGY_NAMES } from "@/lib/strategies";
 import { formatIstDay, formatIstTime, splitDuration } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -51,6 +53,7 @@ export function AlgoBot() {
   const [gs] = guardStateStore.use();
   const [alerts] = alertsStore.use();
   const [exec] = execStore.use();
+  const mt5 = useMt5({ enabled: Boolean(useOwnerKey()) });
   const cal = useCalendar();
   const live = useLive("XAUUSD");
   const [lvl, setLvl] = useState<"all" | "info" | "warn" | "error">("all");
@@ -90,8 +93,8 @@ export function AlgoBot() {
         chip={<StatusChip state={live.state} label={live.state === "live" ? live.snap?.source : undefined} />}
       />
       <PaperNotice>
-        The bot runs in this browser while Isobar is open, on live prices, and trades the paper account only. It is not
-        connected to MT5 or a broker. If you have several tabs open, one of them runs it.
+        The bot runs in this browser while Isobar is open, on live prices, and trades the paper account only. It never
+        sends orders to MT5 or a broker. If you have several tabs open, one of them runs it.
       </PaperNotice>
       <StatGrid>
         <Stat
@@ -107,10 +110,14 @@ export function AlgoBot() {
           }
         />
         <Stat
-          label="MT5 connection"
-          value="Not connected"
-          tone="amber"
-          sub="Isobar has no MT5 bridge; trades are simulated"
+          label="MT5 bridge"
+          value={mt5.data?.connected ? "Connected" : mt5.data?.linked ? "Not reporting" : "Not set up"}
+          tone={mt5.data?.connected ? "up" : "amber"}
+          sub={
+            mt5.data?.connected
+              ? `Read-only · ${mt5.data.state?.account.login} · the bot trades paper only`
+              : "Read-only when set up; the bot trades paper only"
+          }
         />
         <Stat
           label="Price feed"

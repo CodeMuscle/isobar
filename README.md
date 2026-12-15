@@ -25,6 +25,10 @@
 - [Features](#features)
 - [Pages](#pages)
 - [Telegram alerts](#telegram-alerts)
+- [Sync between devices](#sync-between-devices)
+- [MT5 bridge (read-only)](#mt5-bridge-read-only)
+- [Deep price history](#deep-price-history)
+- [AI-written market brief](#ai-written-market-brief)
 - [How it works](#how-it-works)
 - [Data sources](#data-sources)
 - [Quick start](#quick-start)
@@ -60,16 +64,17 @@
 
 ## Pages
 
-The sidebar has 23 pages in four groups. Pages that trade use the **paper account**: it runs in your browser on live prices, and nothing is sent to MT5 or a broker.
+The sidebar has 24 pages in five groups. Pages that trade use the **paper account**: it runs in your browser on live prices, and no order is ever sent to MT5 or a broker. The optional [MT5 bridge](#mt5-bridge-read-only) only reads your real account.
 
 | Group                     | Pages                                                                                                                                                                                                                                                                                                                   |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Market**                | Gold overview (the dashboard above) · Gold charts (multi-timeframe with indicators) · AI market brief (rule-based read of trend, levels and drivers) · Gold session clock · Economic calendar · News & Fed watch (why gold is moving, DXY, yields, silver, headline sentiment, next Fed decision)                       |
 | **Analysis**              | Gold key levels (pivots, session highs and lows, PDH/PDL, a level ladder and a trade plan) · Liquidity & market structure (swings, BOS/CHoCH, sweeps, FVGs, order blocks) · Signals & setups (scanner on 5m, 15m and 1H with confirmations) · USD strength & DXY · Correlations · Volatility monitor (ATR, ADR, spread) |
 | **Trading & automation**  | Algo bot monitor (start, pause and stop a bot that trades the paper account) · Open positions · Risk & position sizing · Risk guard / kill switch (daily loss, drawdown, streak and news limits) · Alert center (history, filters and [Telegram](#telegram-alerts)) · Execution monitor (slippage and quote age)        |
-| **Performance & journal** | Strategy analytics · Performance by session (and by IST hour) · Strategy rulebook (versioned strategies) · Backtest and replay (on the app's gold candles, with costs and version compare) · Trade journal (manual entry, MT5/broker CSV import, CSV export)                                                            |
+| **Performance & journal** | Strategy analytics · Performance by session (and by IST hour) · Strategy rulebook (versioned strategies) · Backtest and replay (on live-feed candles or imported years of history, with costs and version compare) · Trade journal (manual entry, MT5 bridge or CSV import, CSV export)                                 |
+| **Setup**                 | Sync & connections: owner passphrase, sync between devices, the MT5 bridge, price history imports and the AI brief's status                                                                                                                                                                                             |
 
-Where a page needs data the free feeds don't have (CME FedWatch odds, an MT5 connection), it says so instead of showing numbers. Paper trades, the journal, the rulebook and settings are kept in the browser's `localStorage` and shared live between tabs; one tab at a time runs the paper engine (stops, targets, the bot and alerts).
+Where a page needs data the free feeds don't have (CME FedWatch odds, bond yields), it says so instead of showing numbers. Paper trades, the journal, the rulebook and settings are kept in the browser's `localStorage` and shared live between tabs; one tab at a time runs the paper engine (stops, targets, the bot and alerts). Turn on [sync](#sync-between-devices) to carry them to your other devices.
 
 ## Telegram alerts
 
@@ -78,10 +83,67 @@ Alerts can also go to a Telegram chat. The bot token and chat id stay on the ser
 1. In Telegram, message **@BotFather**, send `/newbot` and follow the steps. Use a bot made for this app only. BotFather gives you the **bot token**.
 2. Open a chat with your new bot and send it any message (bots can't message you first).
 3. In your browser, open `https://api.telegram.org/bot<token>/getUpdates` and copy `"chat":{"id":…}`. That number is the **chat id**. For a group, add the bot to the group and send a message there; group ids start with `-`.
-4. Set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` and a long random `ALERT_PASSPHRASE` in the server's environment (on Vercel: Project → Settings → Environment Variables), then redeploy.
+4. Set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` and a long random `ISOBAR_PASSPHRASE` in the server's environment (on Vercel: Project → Settings → Environment Variables), then redeploy.
 5. In the app, open **Alert center → Telegram**, enter the passphrase and press **Send test**. The passphrase is saved in that browser only after a test message gets through.
 
 The server relays at most 20 messages a minute and 500 a day per instance, and locks sending for 10 minutes after 10 wrong passphrases. Never paste the token into an issue, a chat or the repository; if it leaks, send `/revoke` to @BotFather.
+
+## Sync between devices
+
+Your paper account, journal, rulebook, risk guard, alerts and page preferences can follow you between phone, tablet and computer. It needs two things on the server, both free:
+
+1. **A store.** In Vercel, open **Storage → Create → Upstash for Redis**, pick the free plan and connect it to the project. Vercel adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`. (Elsewhere, create a free database at upstash.com and set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.) The free plan's 256 MB and 500,000 commands a month are far more than one person uses.
+2. **`ISOBAR_PASSPHRASE`**, a long phrase only you know. Redeploy after adding both.
+
+Then on each device open **Sync & connections**, save the passphrase and press **Turn on sync**.
+
+- **End-to-end encrypted.** The browser derives an AES-GCM key from your passphrase (PBKDF2, 600,000 rounds), gzips and encrypts everything before it leaves the device. The store (Upstash) holds only ciphertext. The key comes from your passphrase, which lives in your browsers and in the server's environment variables, never in the store.
+- **Merging.** Each setting goes by whichever device changed it last. Trades merge one by one, so trades from two devices both survive; deleted trades stay deleted. Writes use compare-and-set, so two devices saving at once can't overwrite each other.
+- **When.** Changes go out a few seconds after you make them; other devices check every two minutes and whenever you come back to the tab.
+- **Not synced:** the bot's running state (each device decides whether it runs a bot), price history (too big; import it where you backtest) and the passphrase itself.
+- If you change the passphrase, older devices can't open the new copy. They say so and offer to replace the server copy with their own data.
+
+## MT5 bridge (read-only)
+
+A small Expert Advisor, [`public/downloads/IsobarBridge.mq5`](public/downloads/IsobarBridge.mq5), runs in your MetaTrader 5 terminal and reports to Isobar:
+
+- account balance, equity, margin and floating profit, every minute and within 2 seconds of a change;
+- open positions (all symbols), shown on **Open positions**;
+- closed deals, which Isobar pairs into journal trades (one per MT5 position, with volume-weighted exit and P/L including swap, commission and fees). Only gold (`XAUUSD`, `GOLD`, `XAUUSDm`…) goes into the journal, by hand or automatically;
+- gold price history on request (see [below](#deep-price-history)).
+
+**It is read-only.** The EA contains no trade functions at all, and Isobar has no endpoint that could place, change or close an order. Isobar's paper account and bot never touch MT5.
+
+Set-up (needs the [store](#sync-between-devices) and `ISOBAR_PASSPHRASE`):
+
+1. In **Sync & connections → MT5 bridge**, download `IsobarBridge.mq5` and press **Make a bridge token**. The token is shown once; the server keeps only its SHA-256 hash.
+2. In MT5: **File → Open Data Folder**, copy the file into `MQL5/Experts`, open it in MetaEditor and press **Compile**.
+3. **Tools → Options → Expert Advisors**: tick **Allow WebRequest for listed URL** and add your Isobar address (for example `https://your-app.vercel.app`). Without this MT5 refuses every request, and the EA says so in the Experts tab.
+4. Drag **IsobarBridge** onto any chart and fill in `ServerUrl` and `BridgeToken`. The Experts tab logs each step.
+
+MT5 has to be running for the bridge to report; when it stops, pages say **Not reporting** with the time of the last report. Times from the broker's server clock are converted to UTC using the terminal's own offset. Each heartbeat costs about two store commands, roughly 90,000 a month at the default 60 seconds. **Make a new token** or **Disconnect** cuts off the old one at once.
+
+## Deep price history
+
+The live feeds give a few months of candles. For backtests over years, add history in **Sync & connections → Price history**. It is stored in the browser (IndexedDB, in monthly blocks), and the Backtest page's **Imported history** switch runs on it. 1H, 4H and 1D are built from finer bars when you only have those.
+
+| Source                                                                                               | How                                                                                                                                               | Notes                                                                                                                                                                                                |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Your MT5 terminal via the bridge** (best)                                                          | **Download gold history from MT5**: pick a timeframe and up to 500,000 bars                                                                       | The EA uploads in chunks of 5,000 bars through the store; the browser saves them and clears the server copy. MT5 sends what it has: raise **Tools → Options → Charts → Max bars in chart** for more. |
+| MT5 **Export bars**                                                                                  | **View → Symbols → Bars**, choose XAUUSD and a timeframe, **Request**, **Export Bars**, then **Import bars CSV**                                  | Times are your broker's server time; with the bridge connected Isobar uses its offset, otherwise pick the zone.                                                                                      |
+| [HistData.com](https://www.histdata.com/download-free-forex-data/?/ascii/1-minute-bar-quotes/xauusd) | Free XAUUSD 1-minute files per year since 2009 (Generic ASCII)                                                                                    | Times are EST without daylight saving; Isobar reads them as such.                                                                                                                                    |
+| Dukascopy                                                                                            | Their historical data export (free account), or on your own computer: `npx dukascopy-node -i xauusd -from 2015-01-01 -to 2026-12-01 -t h1 -f csv` | GMT times. Dukascopy's free feed rate-limits automated downloads, so big ranges are slow; Isobar's server never calls it.                                                                            |
+
+Files are read as a stream, so a 100 MB minute file imports without freezing the page. Rows that aren't bars are counted and skipped, and the timeframe is detected from the gaps between bars.
+
+## AI-written market brief
+
+The AI market brief page always shows the rule-based read. With a key on the server it also shows a short **written brief**, made from the same computed numbers, the week's USD events and recent gold headlines.
+
+- **Free: Gemini.** Create an API key in [Google AI Studio](https://aistudio.google.com/) and set `GEMINI_API_KEY`. Isobar picks the newest Flash model the key can use (`GEMINI_MODEL` pins one). On the free tier Google may use prompts to improve its products; Isobar sends only market data.
+- **Paid, optional: Claude.** Set `ANTHROPIC_API_KEY` and Claude writes it instead. `ANTHROPIC_MODEL` defaults to `claude-opus-5-5` (about $4 per million input and $20 per million output tokens); `claude-haiku-5-5` costs a small fraction of that. Requests use server-side fallback (`fallbacks: "default"`), so a declined request is retried on Anthropic's default fallback model.
+
+The server writes at most one brief every `BRIEF_REFRESH_MINUTES` (30) and everyone shares it, so visitors can't run up usage. It is told to quote only prices from the facts it is given, and levels more than 8% from the price are dropped. AI can be wrong; the page says so.
 
 ## How it works
 
@@ -140,6 +202,8 @@ flowchart LR
 | BTCUSD prices and candles                    | [Coinbase Exchange](https://docs.cdp.coinbase.com/exchange/docs/welcome) public feed | Free, no key | `BTC_SOURCE` can also be `biquote`, `alltick` or `twelvedata`.                                                                    |
 | News headlines                               | [Finnhub](https://finnhub.io/docs/api/market-news) market news                       | Free key     | General, forex and crypto categories, refreshed every minute and cached server-side.                                              |
 | Economic calendar and next-release countdown | Forex Factory weekly export (`nfs.faireconomy.media`)                                | Free, no key | Unofficial, refreshed about hourly, **no actual figures**. Cached server-side for 15 minutes to stay polite.                      |
+| Sync and MT5 bridge store                    | [Upstash Redis](https://upstash.com/docs/redis/overall/pricing) (Vercel Marketplace) | Free plan    | 256 MB, 500,000 commands a month. Optional; without it sync and the bridge say they aren't set up.                                |
+| Written market brief                         | [Gemini API](https://ai.google.dev/gemini-api/docs/rate-limits) or Anthropic         | Free / paid  | Optional. One brief per 30 minutes, shared by everyone.                                                                           |
 
 **Why biquote by default:** it is the only source found that streams gold, WTI and the Nasdaq 100 tick by tick for free with no key, and it serves candles for every chart timeframe. It is a small independent service, so check its terms before commercial use; switching to AllTick or Twelve Data is one environment variable.
 
@@ -166,37 +230,41 @@ npm start                       # runs the standalone server on $PORT (default 3
 
 All variables are read **on the server only** and validated at startup with Zod (`src/server/env.ts`). None of them is sent to the browser.
 
-| Variable                                                                           | Default                      | Purpose                                                                                            |
-| ---------------------------------------------------------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------- |
-| `FEED_SOURCE`                                                                      | `biquote`                    | Price source for `FEED_INSTRUMENTS`: `biquote`, `alltick` or `twelvedata`.                         |
-| `FEED_INSTRUMENTS`                                                                 | `XAUUSD,WTOIL,USTEC`         | Instruments that use `FEED_SOURCE`.                                                                |
-| `BIQUOTE_SYMBOL_*`                                                                 | see `.env.example`           | biquote names to try per instrument, in order.                                                     |
-| `ALLTICK_TOKEN`                                                                    | —                            | AllTick token (only for `alltick`). One token allows one WebSocket.                                |
-| `ALLTICK_CODE_*`                                                                   | see `.env.example`           | AllTick codes to try per instrument; a refused code falls through to the next.                     |
-| `ALLTICK_REST_MIN_GAP_SECONDS`, `ALLTICK_REST_PER_DAY`                             | `10`, `900`                  | AllTick REST pace and daily cap (free plan limits).                                                |
-| `FINNHUB_API_KEY`                                                                  | —                            | Finnhub key for news. Without it the news panel shows `No feed`.                                   |
-| `NEWS_CATEGORIES`, `NEWS_REFRESH_SECONDS`                                          | `general,forex,crypto`, `60` | Finnhub categories and refresh interval.                                                           |
-| `STREAM_ROTATE_SECONDS`                                                            | `280` on Vercel, else `0`    | Ends each browser stream before a serverless time limit; the browser reconnects at once.           |
-| `TWELVEDATA_API_KEY`                                                               | —                            | Twelve Data API key (only for `twelvedata`).                                                       |
-| `TWELVEDATA_MODE`                                                                  | `auto`                       | `auto` tries the WebSocket and falls back to REST per symbol. `ws` and `rest` force one transport. |
-| `TWELVEDATA_CREDITS_PER_MINUTE`                                                    | `4`                          | This app's share of the account's per-minute credits.                                              |
-| `TWELVEDATA_CREDITS_PER_DAY`                                                       | `400`                        | This app's share of the daily credits. `0` means no daily cap (paid plans).                        |
-| `TWELVEDATA_MIN_POLL_SECONDS`                                                      | `15`                         | Fastest REST price poll, however large the budget.                                                 |
-| `TD_SYMBOL_XAUUSD`                                                                 | `XAU/USD`                    | Twelve Data symbol behind the XAUUSD card.                                                         |
-| `TD_SYMBOL_WTOIL`                                                                  | `WTI/USD`                    | Symbol behind the WTOIL card.                                                                      |
-| `TD_SYMBOL_USTEC`                                                                  | `NDX`                        | Symbol behind the USTEC card.                                                                      |
-| `TD_SYMBOL_BTCUSD`                                                                 | `BTC/USD`                    | Used only when `BTC_SOURCE=twelvedata`.                                                            |
-| `BTC_SOURCE`                                                                       | `coinbase`                   | `coinbase`, `biquote`, `alltick` or `twelvedata`.                                                  |
-| `COINBASE_PRODUCT`                                                                 | `BTC-USD`                    | Coinbase product ID.                                                                               |
-| `BIQUOTE_SYMBOL_DXY`, `_XAGUSD`, `_US500`, `_US10Y`, `_US2Y`                       | see `.env.example`           | biquote names for the context markets on the DXY, Correlations and Fed watch pages.                |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`                                           | —                            | Bot and chat for [Telegram alerts](#telegram-alerts). Both are needed to send.                     |
-| `ALERT_PASSPHRASE`                                                                 | —                            | Browsers must send it before the server relays an alert. Use a long random value.                  |
-| `CALENDAR_PROVIDER`                                                                | `forexfactory`               | Calendar source.                                                                                   |
-| `CALENDAR_FF_URLS`                                                                 | this week + next week        | Comma-separated feed URLs. The first is required; later ones may not be published yet.             |
-| `CALENDAR_REFRESH_SECONDS`                                                         | `900`                        | How often the server refetches the calendar.                                                       |
-| `IDLE_SHUTDOWN_SECONDS`                                                            | `300`                        | How long after the last viewer leaves before upstream feeds close.                                 |
-| `LOG_LEVEL`                                                                        | `info`                       | `debug`, `info`, `warn` or `error`. Logs are JSON lines.                                           |
-| `TWELVEDATA_REST_URL`, `TWELVEDATA_WS_URL`, `COINBASE_REST_URL`, `COINBASE_WS_URL` | provider URLs                | Overridable for tests and proxies.                                                                 |
+| Variable                                                                           | Default                      | Purpose                                                                                                                       |
+| ---------------------------------------------------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `FEED_SOURCE`                                                                      | `biquote`                    | Price source for `FEED_INSTRUMENTS`: `biquote`, `alltick` or `twelvedata`.                                                    |
+| `FEED_INSTRUMENTS`                                                                 | `XAUUSD,WTOIL,USTEC`         | Instruments that use `FEED_SOURCE`.                                                                                           |
+| `BIQUOTE_SYMBOL_*`                                                                 | see `.env.example`           | biquote names to try per instrument, in order.                                                                                |
+| `ALLTICK_TOKEN`                                                                    | —                            | AllTick token (only for `alltick`). One token allows one WebSocket.                                                           |
+| `ALLTICK_CODE_*`                                                                   | see `.env.example`           | AllTick codes to try per instrument; a refused code falls through to the next.                                                |
+| `ALLTICK_REST_MIN_GAP_SECONDS`, `ALLTICK_REST_PER_DAY`                             | `10`, `900`                  | AllTick REST pace and daily cap (free plan limits).                                                                           |
+| `FINNHUB_API_KEY`                                                                  | —                            | Finnhub key for news. Without it the news panel shows `No feed`.                                                              |
+| `NEWS_CATEGORIES`, `NEWS_REFRESH_SECONDS`                                          | `general,forex,crypto`, `60` | Finnhub categories and refresh interval.                                                                                      |
+| `STREAM_ROTATE_SECONDS`                                                            | `280` on Vercel, else `0`    | Ends each browser stream before a serverless time limit; the browser reconnects at once.                                      |
+| `TWELVEDATA_API_KEY`                                                               | —                            | Twelve Data API key (only for `twelvedata`).                                                                                  |
+| `TWELVEDATA_MODE`                                                                  | `auto`                       | `auto` tries the WebSocket and falls back to REST per symbol. `ws` and `rest` force one transport.                            |
+| `TWELVEDATA_CREDITS_PER_MINUTE`                                                    | `4`                          | This app's share of the account's per-minute credits.                                                                         |
+| `TWELVEDATA_CREDITS_PER_DAY`                                                       | `400`                        | This app's share of the daily credits. `0` means no daily cap (paid plans).                                                   |
+| `TWELVEDATA_MIN_POLL_SECONDS`                                                      | `15`                         | Fastest REST price poll, however large the budget.                                                                            |
+| `TD_SYMBOL_XAUUSD`                                                                 | `XAU/USD`                    | Twelve Data symbol behind the XAUUSD card.                                                                                    |
+| `TD_SYMBOL_WTOIL`                                                                  | `WTI/USD`                    | Symbol behind the WTOIL card.                                                                                                 |
+| `TD_SYMBOL_USTEC`                                                                  | `NDX`                        | Symbol behind the USTEC card.                                                                                                 |
+| `TD_SYMBOL_BTCUSD`                                                                 | `BTC/USD`                    | Used only when `BTC_SOURCE=twelvedata`.                                                                                       |
+| `BTC_SOURCE`                                                                       | `coinbase`                   | `coinbase`, `biquote`, `alltick` or `twelvedata`.                                                                             |
+| `COINBASE_PRODUCT`                                                                 | `BTC-USD`                    | Coinbase product ID.                                                                                                          |
+| `BIQUOTE_SYMBOL_DXY`, `_XAGUSD`, `_US500`, `_US10Y`, `_US2Y`                       | see `.env.example`           | biquote names for the context markets on the DXY, Correlations and Fed watch pages.                                           |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`                                           | —                            | Bot and chat for [Telegram alerts](#telegram-alerts). Both are needed to send.                                                |
+| `ISOBAR_PASSPHRASE`                                                                | —                            | Owner passphrase for Telegram, sync and the MT5 bridge; also locks synced data. `ALERT_PASSPHRASE` still works.               |
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN`                                             | —                            | Upstash Redis for sync and the MT5 bridge (set by Vercel's Upstash integration). `UPSTASH_REDIS_REST_URL`/`_TOKEN` also work. |
+| `GEMINI_API_KEY`, `GEMINI_MODEL`                                                   | —, newest Flash              | Free written brief.                                                                                                           |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`                                             | —, `claude-opus-5-5`         | Claude writes the brief instead of Gemini when set.                                                                           |
+| `BRIEF_REFRESH_MINUTES`                                                            | `30`                         | Minutes between written briefs.                                                                                               |
+| `CALENDAR_PROVIDER`                                                                | `forexfactory`               | Calendar source.                                                                                                              |
+| `CALENDAR_FF_URLS`                                                                 | this week + next week        | Comma-separated feed URLs. The first is required; later ones may not be published yet.                                        |
+| `CALENDAR_REFRESH_SECONDS`                                                         | `900`                        | How often the server refetches the calendar.                                                                                  |
+| `IDLE_SHUTDOWN_SECONDS`                                                            | `300`                        | How long after the last viewer leaves before upstream feeds close.                                                            |
+| `LOG_LEVEL`                                                                        | `info`                       | `debug`, `info`, `warn` or `error`. Logs are JSON lines.                                                                      |
+| `TWELVEDATA_REST_URL`, `TWELVEDATA_WS_URL`, `COINBASE_REST_URL`, `COINBASE_WS_URL` | provider URLs                | Overridable for tests and proxies.                                                                                            |
 
 ## Strategy scanner
 
@@ -276,10 +344,17 @@ The app deploys to Vercel as is (import the repository, add the environment vari
 | `GET /api/candles?symbol=XAUUSD&tf=5m` | `{ candles, source, fetchedAt, stale, error? }`. `tf` is one of `1m`, `5m`, `15m`, `1h`, `1d`.                                                                                                 |
 | `GET /api/markets`                     | Context markets (DXY, silver, S&P 500, US 10Y and 2Y): latest price and daily history, or why there is no feed.                                                                                |
 | `GET /api/alerts/telegram`             | `{ configured, passphraseSet }`. Never returns the token, chat id or passphrase.                                                                                                               |
-| `POST /api/alerts/telegram`            | Relays `{ title, message, time? }` to Telegram. Needs the `x-alert-passphrase` header. Rate-limited.                                                                                           |
+| `POST /api/alerts/telegram`            | Relays `{ title, message, time? }` to Telegram. Needs the `x-isobar-passphrase` header. Rate-limited.                                                                                          |
+| `GET /api/owner`                       | Checks the `x-isobar-passphrase` header. Wrong guesses count towards the lockout.                                                                                                              |
+| `GET, PUT, DELETE /api/sync`           | The encrypted sync copy. `GET ?since=<version>` returns data only if it changed; `PUT { base, data }` writes only if `base` is still current (else `409`). Owner only.                         |
+| `GET /api/mt5`                         | The bridge's last report (`?deals=1` adds closed deals). Owner only.                                                                                                                           |
+| `POST, DELETE /api/mt5/token`          | Makes a bridge token (shown once) or disconnects the bridge. Owner only.                                                                                                                       |
+| `POST /api/mt5/push`                   | Heartbeat from the EA (`X-Bridge-Token`): account, positions, new deals. May answer with a history request.                                                                                    |
+| `GET, POST, DELETE /api/mt5/history`   | History downloads: the owner asks (`{ tf, bars }`), the EA uploads chunks, the browser fetches and clears them.                                                                                |
+| `GET /api/brief`                       | The shared written brief: `{ provider, model, narrative, price, writtenAt, nextAt, error? }`.                                                                                                  |
 | `GET /api/calendar`                    | `{ events, source, fetchedAt, stale, hasActuals, error? }`. Times are epoch milliseconds (UTC).                                                                                                |
 | `GET /api/news`                        | `{ items, source, fetchedAt, stale, configured, error? }`. Each item has `headline`, `source`, `url`, `time` and market `tags`.                                                                |
-| `GET /api/health`                      | Liveness, transports per symbol, REST poll interval, credit usage, and whether Telegram is set up. Contains no secrets.                                                                        |
+| `GET /api/health`                      | Liveness, transports per symbol, REST poll interval, credit usage, and whether Telegram, the store, the passphrase and the AI brief are set up. Contains no secrets.                           |
 
 Types for these payloads live in [`src/lib/types.ts`](src/lib/types.ts).
 
@@ -288,7 +363,7 @@ Types for these payloads live in [`src/lib/types.ts`](src/lib/types.ts).
 ```
 src/
 ├── app/
-│   ├── api/                 # stream (SSE), candles, markets, calendar, news, alerts/telegram, health
+│   ├── api/                 # stream (SSE), candles, markets, calendar, news, alerts/telegram, sync, mt5, brief, owner, health
 │   ├── <page>/page.tsx      # one route per sidebar page
 │   ├── layout.tsx           # fonts, metadata, app shell
 │   └── page.tsx             # Gold overview
@@ -297,11 +372,12 @@ src/
 │   ├── pages/               # the sidebar pages
 │   ├── shell/               # sidebar and drawer, page primitives, charts, the paper engine
 │   └── ui/                  # shadcn/ui primitives (new-york style)
-├── hooks/                   # SSE stream context, shared clock, calendar polling, paper desk store
-├── lib/                     # shared, framework-free logic: types, candles, IST time, sessions, desk and risk maths, analysis, backtest, CSV
+├── hooks/                   # SSE stream context, shared clock, calendar polling, local stores, sync engine, MT5 bridge
+├── lib/                     # shared, framework-free logic: types, candles, IST time, sessions, desk and risk maths, analysis, backtest, CSV, sync merge and encryption, MT5 deal pairing, bar import, history store
 │   └── strategies/          # CRT, ICT, SMC, trend and momentum detectors
-├── server/                  # server-only: env, hub, provider clients (biquote, AllTick, Twelve Data, Coinbase), news, calendar, Telegram
+├── server/                  # server-only: env, hub, provider clients (biquote, AllTick, Twelve Data, Coinbase), news, calendar, Telegram, store, owner passphrase, MT5, AI brief
 └── instrumentation.ts       # graceful SSE shutdown on SIGTERM
+public/downloads/            # IsobarBridge.mq5, the read-only MT5 Expert Advisor
 tests/
 ├── unit/                    # Vitest
 └── e2e/                     # Playwright, plus mock/upstream.mjs (every upstream)
@@ -316,7 +392,7 @@ npm run test:e2e         # Playwright end-to-end tests
 npm run lint && npm run typecheck && npm run format:check
 ```
 
-The end-to-end suite starts a local **mock of every upstream** (biquote REST and SignalR, Twelve Data, Coinbase, Finnhub, the calendar feed) and two app servers. One is wired to the mock to test the live path. The other has no key and a failing calendar, to prove each widget shows a degraded state instead of numbers. Tests never touch real providers or spend credits.
+The end-to-end suite starts a local **mock of every upstream** (biquote REST and SignalR, Twelve Data, Coinbase, Finnhub, the calendar feed, Gemini) and two app servers. The live one uses an in-memory store, so sync between two browsers, the MT5 bridge (with a simulated EA), history import and the written brief all run end to end. One is wired to the mock to test the live path. The other has no key and a failing calendar, to prove each widget shows a degraded state instead of numbers. Tests never touch real providers or spend credits.
 
 CI (`.github/workflows/ci.yml`) runs lint, typecheck, format check, unit tests, the build and the end-to-end tests on every push and pull request.
 
@@ -334,14 +410,22 @@ CI (`.github/workflows/ci.yml`) runs lint, typecheck, format check, unit tests, 
 | Prices stop and show `Stale`                            | The per-minute or daily credit share is used up, or the account limit was hit by the other app. Check `/api/health` → `hub.credits`. |
 | Every widget shows `Disconnected`                       | The browser lost the app server. It reconnects automatically.                                                                        |
 | Alert center says Telegram is not set up                | `TELEGRAM_BOT_TOKEN` or `TELEGRAM_CHAT_ID` isn't set on the server, or the app wasn't redeployed after setting them.                 |
-| Telegram test says `Wrong alert passphrase`             | The passphrase typed doesn't match `ALERT_PASSPHRASE`. After 10 wrong tries sending is locked for 10 minutes.                        |
+| Telegram test says `Wrong passphrase`                   | The passphrase typed doesn't match `ISOBAR_PASSPHRASE`. After 10 wrong tries it is locked for 10 minutes.                            |
+| Sync or MT5 says no store is set up                     | Add Upstash Redis from the Vercel Marketplace (or set `UPSTASH_REDIS_REST_*`) and redeploy.                                          |
+| Sync says the passphrase can't open the synced data     | The copy was saved with another passphrase. Save the current one on every device, or press **Replace server copy**.                  |
+| MT5 Experts tab shows error 4060 or 4014                | The Isobar address isn't in **Tools → Options → Expert Advisors → Allow WebRequest**.                                                |
+| MT5 bridge says `Not reporting`                         | MT5 is closed, the EA isn't on a chart, AutoTrading settings block EAs, or the token was replaced.                                   |
+| Written brief says the free-tier quota was reached      | Gemini's free limits are per project; the server tries again later. Raise `BRIEF_REFRESH_MINUTES` to use less.                       |
 | Calendar shows `Stale` or `unavailable`                 | The free calendar feed is down or rate-limiting. The last good copy is served while it retries.                                      |
 
 ## Security
 
 - API keys live in server environment variables only. They're read in `server-only` modules, sent as headers where the provider allows (Twelve Data, Finnhub, AllTick REST) and never logged. Where a provider requires the key in a WebSocket URL, that URL is never logged either.
 - `.env*` files are git-ignored except `.env.example`.
-- Paper trades, the journal and the rulebook stay in the browser's `localStorage`; the server stores no user data.
+- Paper trades, the journal and the rulebook stay in the browser's `localStorage`. With sync on, the server stores only an AES-GCM ciphertext made in the browser from your passphrase.
+- One owner passphrase guards Telegram, sync and the MT5 bridge: compared in constant time, with a lockout after 10 wrong tries in 10 minutes.
+- The MT5 bridge is read-only by construction (no trade calls in the EA, no order endpoint in Isobar). Its token is random, shown once and stored only as a SHA-256 hash; history uploads expire after six hours.
+- The AI brief is written server-side from computed market data only, cached and shared; no visitor input reaches the model.
 - Telegram: the bot token and chat id are server-only. The relay needs a passphrase (compared in constant time), is rate-limited and locks out repeated wrong guesses.
 - Default security headers: `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy` and `Permissions-Policy`.
 
@@ -353,10 +437,11 @@ To report a security issue, please open a private advisory on GitHub rather than
 - [x] Backtesting strategies over the app's candles, with costs, replay and version compare
 - [x] Send a setup to the paper account with risk sizing
 - [x] Alerts around high-impact releases, with Telegram delivery
-- [ ] Longer backtest history (the free feeds give months, not years)
-- [ ] MT5 bridge for real account import (today: CSV import)
-- [ ] Optional Claude-written market brief (needs a paid Anthropic API key)
-- [ ] Shared budget store (for example Redis) so several instances can split one credit budget
+- [x] Longer backtest history: MT5 bridge download and CSV import (MT5, HistData, Dukascopy)
+- [x] Read-only MT5 bridge: account, positions and closed trades
+- [x] Written market brief: Gemini free, Claude optional
+- [x] Sync between devices, end-to-end encrypted
+- [ ] Shared credit budget in the store so several instances can split one Twelve Data budget
 
 ## Contributing
 

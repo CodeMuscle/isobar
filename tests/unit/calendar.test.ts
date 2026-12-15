@@ -75,3 +75,46 @@ describe("outcomes", () => {
     expect(nextHighImpact(evs, 400)).toBeNull();
   });
 });
+
+describe("getCalendar", () => {
+  it("makes a request that arrives mid-fetch wait for that fetch", async () => {
+    const { vi } = await import("vitest");
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const fetchMock = vi.fn(async (url: unknown) => {
+      void url;
+      await gate;
+      return new Response(
+        JSON.stringify([
+          {
+            title: "CPI m/m",
+            country: "USD",
+            date: "2026-12-15T08:30:00-05:00",
+            impact: "High",
+            forecast: "",
+            previous: "",
+          },
+        ]),
+        { status: 200 },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      (globalThis as { __calendar?: unknown }).__calendar = undefined;
+      vi.resetModules();
+      const { getCalendar } = await import("@/server/calendar/service");
+      const first = getCalendar();
+      const second = getCalendar();
+      release();
+      const [a, b] = await Promise.all([first, second]);
+      expect(a.events).toHaveLength(1);
+      expect(b.events).toHaveLength(1);
+      expect(b.fetchedAt).not.toBeNull();
+      // One fetch per calendar URL, not one per request.
+      const urls = fetchMock.mock.calls.map((c) => String((c as unknown[])[0]));
+      expect(new Set(urls).size).toBe(urls.length);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

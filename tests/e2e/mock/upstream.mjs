@@ -174,6 +174,31 @@ const server = http.createServer((req, res) => {
       })),
     });
   }
+  // Gemini: a model list and a canned brief, so the AI path runs end to end without a key.
+  if (url.pathname === "/gm/v1beta/models")
+    return send({
+      models: [
+        { name: "models/gemini-9.9-flash-lite", supportedGenerationMethods: ["generateContent"] },
+        { name: "models/gemini-9.9-flash", supportedGenerationMethods: ["generateContent"] },
+        { name: "models/gemini-9.9-flash-image", supportedGenerationMethods: ["generateContent"] },
+      ],
+    });
+  if (url.pathname === "/gm/v1beta/models/gemini-9.9-flash:generateContent" && req.method === "POST") {
+    const brief = {
+      bias: "Neutral",
+      headline: "Gold holds its range ahead of US data",
+      summary: "Mock brief for the test suite.",
+      bullCase: "A close above resistance opens the way higher.",
+      bearCase: "A close below support opens the way lower.",
+      levels: [
+        { price: price("XAUUSD"), note: "Price now" },
+        { price: 1, note: "Made-up level the server should drop" },
+      ],
+      watch: ["US data"],
+      risks: ["Headline risk"],
+    };
+    return send({ candidates: [{ content: { parts: [{ text: JSON.stringify(brief) }] }, finishReason: "STOP" }] });
+  }
   if (url.pathname === "/ff/thisweek.json") return send(calendar());
   if (url.pathname === "/ff/down.json") return send({ error: "down" }, 503);
   send({ error: "not found" }, 404);

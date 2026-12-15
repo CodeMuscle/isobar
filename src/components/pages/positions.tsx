@@ -18,6 +18,7 @@ import {
   td,
   th,
 } from "@/components/shell/page";
+import { Mt5Account } from "@/components/shell/mt5-account";
 import { logMod, useAccount } from "@/hooks/use-account";
 import { useMarketStream } from "@/hooks/market-stream";
 import { updatePaper } from "@/hooks/use-desk";
@@ -78,6 +79,7 @@ export function Positions() {
           sub={`${summary.tradesToday} trade${summary.tradesToday === 1 ? "" : "s"} today`}
         />
       </StatGrid>
+      <Mt5Account />
 
       <Panel
         title="Positions"

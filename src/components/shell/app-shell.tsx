@@ -10,6 +10,7 @@ import { NewsProvider } from "@/hooks/use-news";
 import { cn } from "@/lib/utils";
 import { NAV } from "./nav";
 import { PaperEngine } from "./paper-engine";
+import { Mt5AutoImport, SyncEngine } from "./sync-engine";
 
 const FIRST_HREF = NAV[0].items[0].href;
 
@@ -70,6 +71,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <CalendarProvider>
         <NewsProvider>
           <PaperEngine />
+          <SyncEngine />
+          <Mt5AutoImport />
           <div className="flex min-h-dvh">
             <aside
               id="sidebar"

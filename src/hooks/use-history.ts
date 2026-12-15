@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMarketStream } from "@/hooks/market-stream";
 import { useNow } from "@/hooks/use-now";
-import { applyTick } from "@/lib/candles";
+import { applyTick, fold } from "@/lib/candles";
+
+export { fold };
 import { effectiveState } from "@/lib/freshness";
 import type { Candle, CandlesResponse, FeedState, HistoryTf, InstrumentId, MarketsResponse } from "@/lib/types";
 
@@ -35,21 +37,6 @@ const REFRESH_MS: Record<HistoryTf, number> = {
   "1h": 20 * 60_000,
   "1d": 30 * 60_000,
 };
-
-/** Groups bars into larger buckets aligned to UTC (4h buckets start at 00, 04, 08 … UTC). */
-export function fold(c: Candle[], seconds: number): Candle[] {
-  const out: Candle[] = [];
-  for (const b of c) {
-    const t = Math.floor(b.time / seconds) * seconds;
-    const last = out[out.length - 1];
-    if (last && last.time === t) {
-      last.high = Math.max(last.high, b.high);
-      last.low = Math.min(last.low, b.low);
-      last.close = b.close;
-    } else out.push({ time: t, open: b.open, high: b.high, low: b.low, close: b.close });
-  }
-  return out;
-}
 
 /** Daily bars open at the feed's own day boundary, so a tick extends the last bar for 24 hours after its open. */
 function applyDaily(c: Candle[], price: number, at: number): Candle[] {

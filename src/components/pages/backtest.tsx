@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Chip,
   Empty,
@@ -24,8 +24,9 @@ import { backtestPick, useRulebook } from "@/hooks/use-rulebook";
 import { asClosed, backtest, type BtResult, type BtTrade, type Condition } from "@/lib/backtest";
 import { stats, type Stats } from "@/lib/account";
 import { formatNumber } from "@/lib/format";
+import { barsFor, coverage, onHistoryChange, type HistTf } from "@/lib/history-db";
 import { latest, type Params } from "@/lib/rulebook";
-import { formatIstDay, formatIstTime } from "@/lib/time";
+import { formatIstDate, formatIstDay, formatIstTime } from "@/lib/time";
 import type { Candle } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { RuleTable } from "./rulebook";
@@ -43,6 +44,40 @@ const REASON = {
   time: "Time exit",
   end: "Still open at end",
 } as const;
+const TF_HIST: Record<Tf, HistTf> = { "1h": "H1", "4h": "H4", "1d": "D1" };
+
+/** Gold bars imported into this browser for a timeframe, built from a finer one if need be. */
+function useImported(tf: Tf | null) {
+  const [state, setState] = useState<{ key: string; bars: Candle[] | null; from: HistTf | null; error: string | null }>(
+    {
+      key: "",
+      bars: null,
+      from: null,
+      error: null,
+    },
+  );
+  const [version, setVersion] = useState(0);
+  useEffect(() => onHistoryChange(() => setVersion((v) => v + 1)), []);
+  useEffect(() => {
+    if (!tf) return;
+    let stop = false;
+    const key = `${tf}:${version}`;
+    coverage()
+      .then((cov) => barsFor(TF_HIST[tf], cov))
+      .then((r) => !stop && setState({ key, bars: r?.bars ?? null, from: r?.from ?? null, error: null }))
+      .catch(
+        (e: unknown) =>
+          !stop &&
+          setState({ key, bars: null, from: null, error: e instanceof Error ? e.message : "Couldn't read history" }),
+      );
+    return () => {
+      stop = true;
+    };
+  }, [tf, version]);
+  const current = tf !== null && state.key === `${tf}:${version}`;
+  return { ...state, bars: current ? state.bars : null, loading: tf !== null && !current };
+}
+
 const nextFrame = () => new Promise<void>((r) => setTimeout(r, 0));
 
 interface Run {
@@ -58,7 +93,9 @@ export function Backtest() {
   const [pick] = backtestPick.use();
   const cal = useCalendar();
   const [tf, setTf] = useState<Tf>("1h");
+  const [source, setSource] = useState<"live" | "imported">("live");
   const h = useHistory("XAUUSD", tf, false);
+  const imp = useImported(source === "imported" ? tf : null);
   const [choice, setChoice] = useState<string | null>(null);
   const [cfg, setCfg] = useState({
     balance: "50000",
@@ -90,7 +127,7 @@ export function Backtest() {
   const key = choice && options.some((o) => o.key === choice) ? choice : defaultKey;
   const opt = options.find((o) => o.key === key);
 
-  const c = h.candles;
+  const c = source === "imported" ? (imp.bars ?? []) : h.candles;
   const first = c[0]?.time ? c[0].time * 1000 : null;
   const lastT = c.length ? c[c.length - 1].time * 1000 : null;
   const from = cfg.from ? fromDate(cfg.from) : (first ?? 0);
@@ -148,7 +185,8 @@ export function Backtest() {
     <Page>
       <PageHeader title="Backtest and replay" subtitle="Gold history · runs in this browser" />
       <PaperNotice>
-        Runs on the app&apos;s gold candles in this browser. Past results do not predict future results.
+        Runs in this browser, on live-feed candles or on history you imported. Past results do not predict future
+        results.
       </PaperNotice>
 
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4 @max-[1000px]:grid-cols-1">
@@ -166,6 +204,22 @@ export function Backtest() {
                   ))}
                 </select>
               </Field>
+              <div className="grid gap-1.5 text-[13px]">
+                <span>Data</span>
+                <Seg
+                  label="Data"
+                  value={source}
+                  onChange={(v) => {
+                    setSource(v);
+                    setRun(null);
+                    setCfg((x) => ({ ...x, from: "", to: "" }));
+                  }}
+                  options={[
+                    { id: "live" as const, label: "Live feed" },
+                    { id: "imported" as const, label: "Imported history" },
+                  ]}
+                />
+              </div>
               <div className="grid gap-1.5 text-[13px]">
                 <span>Timeframe</span>
                 <Seg
@@ -243,8 +297,15 @@ export function Backtest() {
               </div>
               <p className="text-muted-foreground m-0 text-xs">
                 {first && lastT
-                  ? `Data available: ${formatIstDay(first)} to ${formatIstDay(lastT)} on ${TF_LABEL[tf]} (${c.length} candles; ${slice.length} in range).`
-                  : (h.error ?? "Loading candles…")}{" "}
+                  ? `Data available: ${formatIstDate(first)} to ${formatIstDate(lastT)} on ${TF_LABEL[tf]}${
+                      source === "imported" && imp.from && imp.from !== TF_HIST[tf] ? ` (built from ${imp.from})` : ""
+                    } (${c.length.toLocaleString("en-IN")} candles; ${slice.length.toLocaleString("en-IN")} in range).`
+                  : source === "imported"
+                    ? imp.loading
+                      ? "Loading imported history…"
+                      : (imp.error ??
+                        "No imported history for this timeframe yet. Add some in Sync & connections → Price history.")
+                    : (h.error ?? "Loading candles…")}{" "}
                 Trades fill at the next candle&apos;s open. If a candle touches both stop and target, the stop counts
                 first.
               </p>
