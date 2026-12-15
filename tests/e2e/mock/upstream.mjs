@@ -174,7 +174,8 @@ const server = http.createServer((req, res) => {
       })),
     });
   }
-  // Gemini: a model list and a canned brief, so the AI path runs end to end without a key.
+  // Gemini: a model list, then "out of free quota" on every model, so the brief falls back to Groq,
+  // which answers with a canned brief. The AI path runs end to end without a real key.
   if (url.pathname === "/gm/v1beta/models")
     return send({
       models: [
@@ -183,7 +184,18 @@ const server = http.createServer((req, res) => {
         { name: "models/gemini-9.9-flash-image", supportedGenerationMethods: ["generateContent"] },
       ],
     });
-  if (url.pathname === "/gm/v1beta/models/gemini-9.9-flash:generateContent" && req.method === "POST") {
+  if (url.pathname.startsWith("/gm/v1beta/models/") && req.method === "POST")
+    return send({ error: { code: 429, message: "Quota exceeded", status: "RESOURCE_EXHAUSTED" } }, 429);
+  if (url.pathname === "/groq/models")
+    return send({
+      object: "list",
+      data: [
+        { id: "whisper-large-v3", active: true },
+        { id: "llama-3.1-8b-instant", active: true },
+        { id: "openai/gpt-oss-120b", active: true },
+      ],
+    });
+  if (url.pathname === "/groq/chat/completions" && req.method === "POST") {
     const brief = {
       bias: "Neutral",
       headline: "Gold holds its range ahead of US data",
@@ -197,7 +209,10 @@ const server = http.createServer((req, res) => {
       watch: ["US data"],
       risks: ["Headline risk"],
     };
-    return send({ candidates: [{ content: { parts: [{ text: JSON.stringify(brief) }] }, finishReason: "STOP" }] });
+    return send({
+      model: "openai/gpt-oss-120b",
+      choices: [{ message: { role: "assistant", content: JSON.stringify(brief) }, finish_reason: "stop" }],
+    });
   }
   if (url.pathname === "/ff/thisweek.json") return send(calendar());
   if (url.pathname === "/ff/down.json") return send({ error: "down" }, 503);

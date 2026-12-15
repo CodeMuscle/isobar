@@ -41,11 +41,14 @@ export const AI_NARRATIVE_JSON_SCHEMA = {
   },
 } as const;
 
-export type AiProvider = "claude" | "gemini";
+export type AiProvider = "claude" | "gemini" | "groq";
+export const AI_PROVIDER_LABEL: Record<AiProvider, string> = { claude: "Claude", gemini: "Gemini", groq: "Groq" };
 
 export interface AiBriefResponse {
-  /** Which provider the server would use, or null when neither key is set. */
+  /** The provider that wrote the current brief, else the first one with a key; null when no key is set. */
   provider: AiProvider | null;
+  /** Every provider with a key, in the order the server tries them. */
+  providers?: AiProvider[];
   model: string | null;
   narrative: AiNarrative | null;
   /** Gold price the narrative was written at. */

@@ -143,8 +143,11 @@ Files are read as a stream, so a 100 MB minute file imports without freezing the
 
 The AI market brief page always shows the rule-based read. With a key on the server it also shows a short **written brief**, made from the same computed numbers, the week's USD events and recent gold headlines.
 
-- **Free: Gemini.** Create an API key in [Google AI Studio](https://aistudio.google.com/) and set `GEMINI_API_KEY`. Isobar picks the newest Flash model the key can use (`GEMINI_MODEL` pins one). On the free tier Google may use prompts to improve its products; Isobar sends only market data.
-- **Paid, optional: Claude.** Set `ANTHROPIC_API_KEY` and Claude writes it instead. `ANTHROPIC_MODEL` defaults to `claude-opus-5-5` (about $4 per million input and $20 per million output tokens); `claude-haiku-5-5` costs a small fraction of that. Requests use server-side fallback (`fallbacks: "default"`), so a declined request is retried on Anthropic's default fallback model.
+- **Free: Groq.** Create an API key at [console.groq.com](https://console.groq.com/keys) (no card, no Google Cloud project) and set `GROQ_API_KEY`. Isobar picks the best open model the key can use, such as `openai/gpt-oss-120b` or Llama 3.3 70B (`GROQ_MODEL` pins one). The [free limits](https://console.groq.com/docs/rate-limits) are far above one brief every 30 minutes.
+- **Free: Gemini.** Create an API key in [Google AI Studio](https://aistudio.google.com/) and set `GEMINI_API_KEY`. If you can't create more Google Cloud projects, import an existing one in AI Studio and make the key there. Isobar picks the newest Flash model the key can use (`GEMINI_MODEL` pins one). On the free tier Google may use prompts to improve its products; Isobar sends only market data.
+- **Paid, optional: Claude.** Set `ANTHROPIC_API_KEY` and Claude writes it. `ANTHROPIC_MODEL` defaults to `claude-opus-5-5` (about $4 per million input and $20 per million output tokens); `claude-haiku-5-5` costs a small fraction of that. Requests use server-side fallback (`fallbacks: "default"`), so a declined request is retried on Anthropic's default fallback model.
+
+With more than one key, the server tries Claude, then Gemini, then Groq: if one fails or is out of free quota, the next writes the brief, and the page names whichever wrote it.
 
 The server writes at most one brief every `BRIEF_REFRESH_MINUTES` (30) and everyone shares it, so visitors can't run up usage. It is told to quote only prices from the facts it is given, and levels more than 8% from the price are dropped. AI can be wrong; the page says so.
 
@@ -206,7 +209,7 @@ flowchart LR
 | News headlines                               | [Finnhub](https://finnhub.io/docs/api/market-news) market news                       | Free key     | General, forex and crypto categories, refreshed every minute and cached server-side.                                              |
 | Economic calendar and next-release countdown | Forex Factory weekly export (`nfs.faireconomy.media`)                                | Free, no key | Unofficial, refreshed about hourly, **no actual figures**. Cached server-side for 15 minutes to stay polite.                      |
 | Sync and MT5 bridge store                    | [Upstash Redis](https://upstash.com/docs/redis/overall/pricing) (Vercel Marketplace) | Free plan    | 256 MB, 500,000 commands a month. Optional; without it sync and the bridge say they aren't set up.                                |
-| Written market brief                         | [Gemini API](https://ai.google.dev/gemini-api/docs/rate-limits) or Anthropic         | Free / paid  | Optional. One brief per 30 minutes, shared by everyone.                                                                           |
+| Written market brief                         | [Groq](https://console.groq.com/docs/rate-limits), Gemini or Anthropic               | Free / paid  | Optional. One brief per 30 minutes, shared by everyone.                                                                           |
 
 **Why biquote by default:** it is the only source found that streams gold, WTI and the Nasdaq 100 tick by tick for free with no key, and it serves candles for every chart timeframe. It is a small independent service, so check its terms before commercial use; switching to AllTick or Twelve Data is one environment variable.
 
@@ -259,8 +262,9 @@ All variables are read **on the server only** and validated at startup with Zod 
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`                                           | —                            | Bot and chat for [Telegram alerts](#telegram-alerts). Both are needed to send.                                                |
 | `ISOBAR_PASSPHRASE`                                                                | —                            | Owner passphrase for Telegram, sync and the MT5 bridge; also locks synced data. `ALERT_PASSPHRASE` still works.               |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN`                                             | —                            | Upstash Redis for sync and the MT5 bridge (set by Vercel's Upstash integration). `UPSTASH_REDIS_REST_URL`/`_TOKEN` also work. |
-| `GEMINI_API_KEY`, `GEMINI_MODEL`                                                   | —, newest Flash              | Free written brief.                                                                                                           |
-| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`                                             | —, `claude-opus-5-5`         | Claude writes the brief instead of Gemini when set.                                                                           |
+| `GROQ_API_KEY`, `GROQ_MODEL`                                                       | —, best open model           | Free written brief; tried after Claude and Gemini.                                                                            |
+| `GEMINI_API_KEY`, `GEMINI_MODEL`                                                   | —, newest Flash              | Free written brief; tried after Claude.                                                                                       |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`                                             | —, `claude-opus-5-5`         | Claude writes the brief first when set.                                                                                       |
 | `BRIEF_REFRESH_MINUTES`                                                            | `30`                         | Minutes between written briefs.                                                                                               |
 | `CALENDAR_PROVIDER`                                                                | `forexfactory`               | Calendar source.                                                                                                              |
 | `CALENDAR_FF_URLS`                                                                 | this week + next week        | Comma-separated feed URLs. The first is required; later ones may not be published yet.                                        |
@@ -432,7 +436,7 @@ CI (`.github/workflows/ci.yml`) runs lint, typecheck, format check, unit tests, 
 | Sync says the passphrase can't open the synced data     | The copy was saved with another passphrase. Save the current one on every device, or press **Replace server copy**.                  |
 | MT5 Experts tab shows error 4060 or 4014                | The Isobar address isn't in **Tools → Options → Expert Advisors → Allow WebRequest**.                                                |
 | MT5 bridge says `Not reporting`                         | MT5 is closed, the EA isn't on a chart, AutoTrading settings block EAs, or the token was replaced.                                   |
-| Written brief says the free-tier quota was reached      | Gemini's free limits are per project; the server tries again later. Raise `BRIEF_REFRESH_MINUTES` to use less.                       |
+| Written brief says the free-tier quota was reached      | Add a second free key (`GROQ_API_KEY` or `GEMINI_API_KEY`) so the other writes it, or raise `BRIEF_REFRESH_MINUTES` to use less.     |
 | Calendar shows `Stale` or `unavailable`                 | The free calendar feed is down or rate-limiting. The last good copy is served while it retries.                                      |
 
 ## Security
@@ -456,7 +460,7 @@ To report a security issue, please open a private advisory on GitHub rather than
 - [x] Alerts around high-impact releases, with Telegram delivery
 - [x] Longer backtest history: MT5 bridge download and CSV import (MT5, HistData, Dukascopy)
 - [x] Read-only MT5 bridge: account, positions and closed trades
-- [x] Written market brief: Gemini free, Claude optional
+- [x] Written market brief: Groq or Gemini free, Claude optional, with fallback between them
 - [x] Sync between devices, end-to-end encrypted
 - [ ] Shared credit budget in the store so several instances can split one Twelve Data budget
 

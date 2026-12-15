@@ -10,7 +10,7 @@ import { useNow } from "@/hooks/use-now";
 import { buildBrief, TF_LABEL } from "@/lib/brief";
 import { formatNumber } from "@/lib/format";
 import { formatIstDay, formatIstTime } from "@/lib/time";
-import type { AiBriefResponse } from "@/lib/ai-brief";
+import { AI_PROVIDER_LABEL, type AiBriefResponse } from "@/lib/ai-brief";
 import { cn } from "@/lib/utils";
 
 const f = (v: number) => formatNumber(v, 2);
@@ -278,7 +278,7 @@ function WrittenBrief() {
     };
   }, []);
 
-  const who = data?.provider === "claude" ? "Claude" : "Gemini";
+  const who = data?.provider ? AI_PROVIDER_LABEL[data.provider] : "";
   if (!data) {
     return failed ? (
       <p className="text-muted-foreground m-0 text-[13px]" role="status">
@@ -291,8 +291,8 @@ function WrittenBrief() {
       <section className="bg-card rounded-xl border px-5 py-4 text-[13px] @max-[640px]:p-3.5">
         <b className="font-medium">Written brief is off.</b>{" "}
         <span className="text-muted-foreground">
-          Add a free Gemini API key (GEMINI_API_KEY) on the server for a written read of these numbers; an Anthropic key
-          switches it to Claude. See{" "}
+          Add a free Groq or Gemini API key (GROQ_API_KEY or GEMINI_API_KEY) on the server for a written read of these
+          numbers; an Anthropic key adds Claude. See{" "}
           <Link className="text-primary hover:underline" href="/settings">
             Sync &amp; connections
           </Link>

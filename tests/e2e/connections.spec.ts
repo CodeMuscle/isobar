@@ -203,10 +203,10 @@ test("imported price history feeds the backtest", async ({ page }) => {
   await expect(page.getByText(/Running|Net profit|trades/i).first()).toBeVisible();
 });
 
-test("the AI brief shows the shared written read", async ({ page }) => {
+test("the AI brief falls back to Groq when Gemini is out of quota", async ({ page }) => {
   await page.goto(`${LIVE}/ai-brief`);
-  const panel = page.locator("section", { has: page.getByRole("heading", { name: "Written brief · Gemini" }) });
+  const panel = page.locator("section", { has: page.getByRole("heading", { name: "Written brief · Groq" }) });
   await expect(panel.getByText("Gold holds its range ahead of US data")).toBeVisible({ timeout: 20_000 });
   await expect(panel.getByText("Made-up level")).toHaveCount(0);
-  await expect(panel.getByText(/gemini-9\.9-flash\b/)).toBeVisible();
+  await expect(panel.getByText(/openai\/gpt-oss-120b/)).toBeVisible();
 });
