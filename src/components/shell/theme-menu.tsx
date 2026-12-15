@@ -104,7 +104,7 @@ export function ThemeMenu({ className }: { className?: string }) {
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((v) => !v)}
-        className="bg-card hover:bg-accent text-nav-foreground hover:text-foreground grid size-10 place-items-center rounded-[10px] border pointer-coarse:size-11"
+        className="bg-sidebar border-sidebar-border hover:bg-sidebar-hover text-nav-foreground hover:text-foreground grid size-10 place-items-center rounded-[10px] border pointer-coarse:size-11"
       >
         <Icon pref={pref} className="size-[18px]" />
       </button>
