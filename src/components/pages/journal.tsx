@@ -6,11 +6,12 @@ import {
   Empty,
   Field,
   inputCls,
+  Loading,
   Note,
   Page,
   PageHeader,
-  PaperNotice,
   Panel,
+  PaperNotice,
   Seg,
   TableWrap,
   td,
@@ -33,7 +34,7 @@ const PAGE = 25;
 const when = (ms: number) => `${formatIstDay(ms)}, ${formatIstTime(ms)}`;
 const px = (v: number | null) => (v === null ? "—" : formatNumber(v, 2));
 const btn =
-  "min-h-10 rounded-[10px] border px-3.5 text-[13px] font-medium whitespace-nowrap hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50";
+  "min-h-10 rounded-lg border px-3.5 text-[13px] font-medium whitespace-nowrap hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50";
 
 type Show = "all" | "win" | "loss";
 type Zone = keyof typeof TIMEZONES;
@@ -223,7 +224,7 @@ export function Journal() {
         }
       >
         {!ready ? (
-          <Empty>Loading the journal…</Empty>
+          <Loading label="Loading the journal…" rows={4} />
         ) : !all.length ? (
           <Empty>No closed trades yet. Close a paper trade, add one by hand, or import a CSV file.</Empty>
         ) : (
@@ -346,7 +347,7 @@ function TradeEditor({ t, onClose }: { t: ClosedTrade; onClose: () => void }) {
         <button
           type="button"
           onClick={save}
-          className="bg-primary text-primary-foreground min-h-10 rounded-[10px] px-4 text-sm font-medium"
+          className="bg-primary text-primary-foreground min-h-10 rounded-lg px-4 text-sm font-medium"
         >
           Save
         </button>
@@ -675,7 +676,7 @@ function ManualForm({
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="submit"
-          className="bg-primary text-primary-foreground min-h-10 rounded-[10px] px-4 text-sm font-medium"
+          className="bg-primary text-primary-foreground min-h-10 rounded-lg px-4 text-sm font-medium"
         >
           Add to journal
         </button>

@@ -2,7 +2,21 @@
 
 import { useMemo, useState } from "react";
 import { z } from "zod";
-import { Empty, Note, Page, PageHeader, Panel, Seg, Stat, StatGrid, TableWrap, td, th } from "@/components/shell/page";
+import {
+  Empty,
+  ErrorNote,
+  Loading,
+  Note,
+  Page,
+  PageHeader,
+  Panel,
+  Seg,
+  Stat,
+  StatGrid,
+  TableWrap,
+  td,
+  th,
+} from "@/components/shell/page";
 import { StatusChip } from "@/components/dashboard/status-chip";
 import { Legend, LineChart } from "@/components/shell/line-chart";
 import { useHistory, useMarkets } from "@/hooks/use-history";
@@ -108,13 +122,16 @@ export function UsdDxy() {
       <Page>
         {header}
         <Panel>
-          <Empty>
-            {mk.error ??
-              (!mk.data
-                ? "Loading the dollar index…"
-                : (dxy?.error ??
-                  "The data provider does not list the US dollar index (DXY), so this page has nothing to show. Gold, silver and the other pages still work."))}
-          </Empty>
+          {mk.error ? (
+            <ErrorNote>{mk.error}</ErrorNote>
+          ) : !mk.data ? (
+            <Loading label="Loading the dollar index…" rows={5} />
+          ) : (
+            <Empty>
+              {dxy?.error ??
+                "The data provider does not list the US dollar index (DXY), so this page has nothing to show. Gold, silver and the other pages still work."}
+            </Empty>
+          )}
         </Panel>
       </Page>
     );
@@ -327,7 +344,7 @@ export function UsdDxy() {
           {alerts.length ? (
             <ul className="m-0 grid list-none gap-2.5 p-0">
               {alerts.map((a) => (
-                <li key={a.t} className="rounded-[10px] border p-3 text-[13px]">
+                <li key={a.t} className="rounded-lg border p-3 text-[13px]">
                   <b
                     className={cn(
                       "font-medium",

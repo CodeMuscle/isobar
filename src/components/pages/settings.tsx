@@ -43,9 +43,8 @@ import type { Candle } from "@/lib/types";
 import { formatIstDate, formatIstDay, formatIstTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
-const btn = "min-h-10 rounded-[10px] border px-4 text-sm disabled:opacity-40";
-const primary =
-  "bg-primary text-primary-foreground min-h-10 rounded-[10px] px-4 text-sm font-medium disabled:opacity-40";
+const btn = "min-h-10 rounded-lg border px-4 text-sm disabled:opacity-40";
+const primary = "bg-primary text-primary-foreground min-h-10 rounded-lg px-4 text-sm font-medium disabled:opacity-40";
 const when = (ms: number) => `${formatIstDay(ms)}, ${formatIstTime(ms)} IST`;
 
 interface Health {
@@ -428,7 +427,7 @@ function Mt5Panel({ health, saved }: { health: Health | null; saved: string }) {
         ) : (
           <>
             {acc && (
-              <div className="bg-muted/40 grid gap-1 rounded-[10px] p-3 text-[13px]">
+              <div className="bg-muted/40 grid gap-1 rounded-lg p-3 text-[13px]">
                 <div>
                   <b>
                     {acc.login} · {acc.server}

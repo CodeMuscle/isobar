@@ -95,7 +95,7 @@ export function StrategyAnalytics() {
             const withTrades = g.rows.filter((x) => x.s.trades).length;
             return (
               <section key={g.id} aria-label={g.label} data-testid={`strategy-group-${g.id}`}>
-                <h3 className="text-muted-foreground m-0 mb-2 text-xs font-semibold tracking-wide uppercase">
+                <h3 className="text-muted-foreground m-0 mb-2 text-[13px] font-medium">
                   {g.label} · {g.rows.length}
                   {compact && (
                     <span className="font-normal tracking-normal normal-case">

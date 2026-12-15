@@ -5,8 +5,10 @@ import { z } from "zod";
 import {
   Chip,
   Empty,
+  ErrorNote,
   Field,
   inputCls,
+  Loading,
   Note,
   Page,
   PageHeader,
@@ -211,8 +213,10 @@ export function Volatility() {
         <Panel title="Daily range against ADR · last 30 days">
           {daily ? (
             <RangeBars bars={daily.bars} adr={daily.adr} />
+          ) : d1.error ? (
+            <ErrorNote>{d1.error}</ErrorNote>
           ) : (
-            <Empty>{d1.error ?? "Loading daily candles…"}</Empty>
+            <Loading label="Loading daily candles…" rows={5} />
           )}
         </Panel>
         <div className="grid content-start gap-4 @min-[640px]:@max-[1000px]:grid-cols-2">
@@ -382,7 +386,7 @@ export function Volatility() {
             <Toggle checked={f.avoidHigh} onChange={(v) => setF({ ...f, avoidHigh: v })} label="High volatility" />
             <Toggle checked={f.avoidLow} onChange={(v) => setF({ ...f, avoidLow: v })} label="Low volatility" />
           </div>
-          <div className="mt-3 rounded-[10px] border p-3">
+          <div className="mt-3 rounded-lg border p-3">
             {verdict ? (
               <Chip tone={verdict === "Avoid" ? "down" : verdict === "Clear to trade" ? "up" : "amber"}>{verdict}</Chip>
             ) : (

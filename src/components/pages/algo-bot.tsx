@@ -45,7 +45,7 @@ const TF_LABEL: Record<Bot["tf"], string> = { "5m": "5m", "15m": "15m", "1h": "1
 const LEVEL = { info: ["Info", "muted"], warn: ["Warning", "amber"], error: ["Error", "down"] } as const;
 const money = (v: number) => signed(v, 2, "$");
 const when = (ms: number) => `${formatIstDay(ms)}, ${formatIstTime(ms)}`;
-const btn = "min-h-10 rounded-[10px] border px-4 text-sm disabled:opacity-40";
+const btn = "min-h-10 rounded-lg border px-4 text-sm disabled:opacity-40";
 
 export function AlgoBot() {
   const { summary, settings, now } = useAccount();
@@ -190,7 +190,7 @@ export function AlgoBot() {
                   aria-pressed={on}
                   onClick={() => toggleStrategy(s)}
                   className={cn(
-                    "min-h-8 rounded-full border px-3 text-xs pointer-coarse:min-h-10",
+                    "min-h-8 rounded-lg border px-3 text-xs pointer-coarse:min-h-10",
                     on ? "border-primary/50 bg-primary/10" : "text-muted-foreground",
                   )}
                 >
@@ -273,7 +273,7 @@ export function AlgoBot() {
           </dl>
           <p
             className={cn(
-              "m-0 mt-4 rounded-[10px] px-3 py-2 text-[13px]",
+              "m-0 mt-4 rounded-lg px-3 py-2 text-[13px]",
               block ? "bg-down/10 text-down" : "bg-up/10 text-up",
             )}
           >

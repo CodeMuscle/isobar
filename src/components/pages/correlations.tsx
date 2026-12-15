@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import {
   Chip,
   Empty,
+  ErrorNote,
+  Loading,
   Note,
   Page,
   PageHeader,
@@ -158,12 +160,13 @@ export function Correlations() {
       />
       {!rows.length ? (
         <Panel>
-          <Empty>
-            {mk.error ??
-              (state === "connecting"
-                ? "Loading daily candles…"
-                : "No comparison market has daily candles from the data provider yet.")}
-          </Empty>
+          {mk.error ? (
+            <ErrorNote>{mk.error}</ErrorNote>
+          ) : state === "connecting" ? (
+            <Loading label="Loading daily candles…" rows={5} />
+          ) : (
+            <Empty>No comparison market has daily candles from the data provider yet.</Empty>
+          )}
         </Panel>
       ) : (
         <>
@@ -349,7 +352,7 @@ export function Correlations() {
               <button
                 type="button"
                 onClick={find}
-                className="bg-primary text-primary-foreground min-h-10 rounded-[10px] px-4 text-sm font-medium"
+                className="bg-primary text-primary-foreground min-h-10 rounded-lg px-4 text-sm font-medium"
               >
                 Find changes
               </button>

@@ -314,7 +314,7 @@ function Toasts() {
         <div
           key={t.id}
           className={cn(
-            "bg-card pointer-events-auto rounded-[10px] border border-l-[3px] px-3.5 py-2.5 text-[13px] shadow-lg",
+            "bg-card pointer-events-auto rounded-lg border border-l-[3px] px-3.5 py-2.5 text-[13px] shadow-lg",
             t.type === "stop" || t.type === "dayloss"
               ? "border-l-down"
               : t.type === "target" || t.type === "buy"

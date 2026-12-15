@@ -21,7 +21,7 @@ import { Chip, Page, PageHeader, Panel, Seg } from "@/components/shell/page";
 import { LivePrice } from "@/components/shell/live-price";
 import { OverlayToggles } from "@/components/shell/overlay-toggles";
 import { useChartColors } from "@/hooks/use-theme";
-import type { ChartColors } from "@/lib/theme";
+import { chartFont, type ChartColors } from "@/lib/theme";
 import { StatusChip } from "@/components/dashboard/status-chip";
 import { type AnyTf, useHistory } from "@/hooks/use-history";
 import { localStore } from "@/hooks/use-local";
@@ -161,7 +161,7 @@ export function GoldCharts() {
             />
             <button
               type="button"
-              className="text-muted-foreground hover:text-foreground min-h-9 rounded-[9px] border px-3 text-[13px] pointer-coarse:min-h-10"
+              className="text-muted-foreground hover:text-foreground min-h-9 rounded-lg border px-3 text-[13px] pointer-coarse:min-h-10"
               onClick={() => setP((x) => ({ ...x, drawings: [] }))}
             >
               Clear
@@ -369,7 +369,7 @@ function Chart({
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
         textColor: col.text,
-        fontFamily: "var(--font-inter), system-ui, sans-serif",
+        fontFamily: chartFont(),
         fontSize: 11,
         attributionLogo: true,
         panes: { separatorColor: col.separator },

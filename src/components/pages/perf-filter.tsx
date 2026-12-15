@@ -53,7 +53,7 @@ export function usePerfFilter() {
         id="perf-strategy"
         value={strategies.includes(strategy) ? strategy : "all"}
         onChange={(e) => setStrategy(e.target.value)}
-        className={cn("bg-muted h-[38px] max-w-full rounded-[10px] border-0 px-3 text-[13px] pointer-coarse:h-11")}
+        className={cn("bg-muted h-[38px] max-w-full rounded-lg border-0 px-3 text-[13px] pointer-coarse:h-11")}
       >
         <option value="all">All strategies</option>
         {groups.map((g) => (

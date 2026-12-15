@@ -15,7 +15,7 @@ export function Dashboard() {
   const news = useNews();
   return (
     <>
-      <main className="mx-auto grid max-w-[1760px] gap-4 px-6 py-5 @max-[640px]:gap-3 @max-[640px]:p-3">
+      <main className="enter mx-auto grid max-w-[1760px] gap-4 px-6 py-5 @max-[640px]:gap-3 @max-[640px]:p-3">
         <Header />
         <NewsBand {...cal} />
         <SessionsCard />

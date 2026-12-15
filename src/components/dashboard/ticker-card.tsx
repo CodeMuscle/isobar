@@ -18,12 +18,14 @@ export function TickerCard({ meta }: { meta: InstrumentMeta }) {
   const usable = isUsable(state);
   const price = snap?.price ?? null;
 
-  // Brief flash when a new price arrives.
-  const [flash, setFlash] = useState(0);
+  // The price flashes green when it rises and red when it falls.
+  const [flash, setFlash] = useState<{ n: number; up: boolean }>({ n: 0, up: true });
   const prev = useRef<number | null>(null);
   useEffect(() => {
-    if (price !== null && prev.current !== null && price !== prev.current) setFlash((f) => f + 1);
+    const before = prev.current;
     prev.current = price;
+    if (price === null || before === null || price === before) return;
+    setFlash((f) => ({ n: f.n + 1, up: price > before }));
   }, [price]);
 
   const ref = snap?.reference ?? null;
@@ -35,27 +37,30 @@ export function TickerCard({ meta }: { meta: InstrumentMeta }) {
 
   return (
     <div
-      key={flash}
-      className={cn("bg-card grid gap-px rounded-xl border px-3 py-[9px]", flash > 0 && "animate-flash")}
+      className="bg-card grid gap-px rounded-xl border px-3 py-[9px]"
       data-testid={`ticker-${meta.id}`}
       title={snap?.message ?? `${snap?.source ?? ""}`}
     >
-      <div className="flex items-center justify-between gap-2.5">
-        <span className="truncate">
+      <div className="flex items-center justify-between gap-2">
+        <span className="min-w-0 truncate">
           <b className="text-[13px] font-semibold">{meta.id}</b>
           <em className="text-muted-foreground ml-1.5 text-[11px] not-italic @max-[640px]:hidden">{meta.name}</em>
         </span>
-        <StatusChip state={state} label={chipLabel} className="px-1.5 py-px text-[10px]" />
+        <StatusChip state={state} label={chipLabel} className="shrink-0 px-1.5 py-px text-[10px]" />
       </div>
-      <div
-        className={cn(
-          "num text-[19px] font-medium whitespace-nowrap @max-[640px]:text-[17px]",
-          !usable && "text-muted-foreground",
-        )}
-      >
-        {price !== null ? formatNumber(price, meta.decimals) : "—"}
+      <div className="min-w-0">
+        <span
+          key={flash.n}
+          className={cn(
+            "num -mx-1 inline-block max-w-full truncate rounded-sm px-1 align-top text-[19px] font-medium whitespace-nowrap @max-[640px]:text-[16px]",
+            !usable && "text-muted-foreground",
+            flash.n > 0 && (flash.up ? "tick-up" : "tick-down"),
+          )}
+        >
+          {price !== null ? formatNumber(price, meta.decimals) : "—"}
+        </span>
       </div>
-      <div className="num truncate text-[11px] whitespace-nowrap">
+      <div className="num truncate text-[11px] whitespace-nowrap @max-[640px]:whitespace-normal">
         {state === "unconfigured" || state === "disconnected" ? (
           <span className="text-muted-foreground">{snap?.message ?? "Price stream disconnected"}</span>
         ) : ch !== null && ref ? (
@@ -65,9 +70,9 @@ export function TickerCard({ meta }: { meta: InstrumentMeta }) {
               {formatNumber(Math.abs(ch), meta.decimals)} ({up ? "+" : "−"}
               {Math.abs((ch / ref) * 100).toFixed(2)}%)
             </span>
-            <span className="text-muted-foreground">
-              {" "}
-              {state === "stale" || state === "delayed" ? `· ${age} ago` : `· ${snap?.referenceLabel}`}
+            <span className="text-muted-foreground @max-[640px]:block">
+              <span className="@max-[640px]:hidden"> · </span>
+              {state === "stale" || state === "delayed" ? `${age} ago` : snap?.referenceLabel}
             </span>
           </>
         ) : (

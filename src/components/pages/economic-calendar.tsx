@@ -1,7 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { Chip, Empty, Page, PageHeader, Panel, Seg, TableWrap, td, th } from "@/components/shell/page";
+import {
+  Chip,
+  Empty,
+  ErrorNote,
+  Loading,
+  Page,
+  PageHeader,
+  Panel,
+  Seg,
+  TableWrap,
+  td,
+  th,
+} from "@/components/shell/page";
 import { StatusChip } from "@/components/dashboard/status-chip";
 import { useCalendar } from "@/hooks/use-calendar";
 import { useNow } from "@/hooks/use-now";
@@ -207,13 +219,13 @@ export function EconomicCalendar() {
           />
         </div>
         {rows.length === 0 ? (
-          <Empty>
-            {cal.data
-              ? "Nothing matches these filters."
-              : cal.unreachable
-                ? "Can't reach the app server."
-                : "Loading the calendar…"}
-          </Empty>
+          cal.data ? (
+            <Empty>Nothing matches these filters.</Empty>
+          ) : cal.unreachable ? (
+            <ErrorNote>Can&apos;t reach the app server. Retrying automatically.</ErrorNote>
+          ) : (
+            <Loading label="Loading the calendar…" rows={5} />
+          )
         ) : (
           <TableWrap>
             <table className="w-full min-w-[640px] border-collapse text-[13px]">

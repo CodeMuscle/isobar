@@ -17,7 +17,7 @@ import {
 } from "lightweight-charts";
 import { useChartColors } from "@/hooks/use-theme";
 import { drawnOf, feedMode, NOTHING_DRAWN } from "@/lib/candles";
-import type { ChartColors } from "@/lib/theme";
+import { chartFont, type ChartColors } from "@/lib/theme";
 import type { Level } from "@/lib/strategies";
 import type { Candle } from "@/lib/types";
 
@@ -113,7 +113,7 @@ export function CandleChart({
       autoSize: true,
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
-        fontFamily: "var(--font-inter), system-ui, sans-serif",
+        fontFamily: chartFont(),
         fontSize: 11,
         attributionLogo: true,
       },

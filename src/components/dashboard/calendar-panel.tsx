@@ -13,6 +13,7 @@ import type { CalendarResponse, Impact } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { calendarState } from "./news-band";
 import { StatusChip } from "./status-chip";
+import { Loading } from "@/components/shell/page";
 
 const DOT: Record<Impact, string> = {
   high: "bg-down",
@@ -113,13 +114,15 @@ export function CalendarPanel({
             {list.length === 0 && (
               <TableRow>
                 <TableCell colSpan={5} className="text-muted-foreground">
-                  {state === "disconnected"
-                    ? "Calendar unavailable. Retrying automatically."
-                    : state === "connecting"
-                      ? "Loading…"
-                      : tab === "past"
-                        ? "Nothing released yet in this feed."
-                        : "No more US events in this feed."}
+                  {state === "disconnected" ? (
+                    "Calendar unavailable. Retrying automatically."
+                  ) : state === "connecting" ? (
+                    <Loading label="Loading the calendar…" />
+                  ) : tab === "past" ? (
+                    "Nothing released yet in this feed."
+                  ) : (
+                    "No more US events in this feed."
+                  )}
                 </TableCell>
               </TableRow>
             )}

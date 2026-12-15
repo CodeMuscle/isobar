@@ -7,6 +7,7 @@ import {
   Empty,
   Field,
   inputCls,
+  Loading,
   Note,
   Page,
   PageHeader,
@@ -35,7 +36,7 @@ import { formatIstDay, formatIstTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 const when = (ms: number) => `${formatIstDay(ms)}, ${formatIstTime(ms)}`;
-const btn = "min-h-10 rounded-[10px] border px-4 text-sm disabled:opacity-40";
+const btn = "min-h-10 rounded-lg border px-4 text-sm disabled:opacity-40";
 
 interface Draft {
   name: string;
@@ -125,14 +126,14 @@ export function Rulebook() {
     <Page>
       <PageHeader title="Strategy rulebook" subtitle="Gold strategies · saved on this device" />
       <div className="border-primary/30 bg-primary/8 rounded-xl border px-4 py-3 text-[13px]">
-        <b className="text-primary mr-2 text-xs font-semibold tracking-[0.08em]">ON THIS DEVICE</b>
+        <b className="text-primary mr-2 text-xs font-semibold">On this device</b>
         <span className="text-muted-foreground">
           Strategies and versions are saved in this browser only. Backtest and replay use the settings here.
         </span>
       </div>
       {!ready ? (
         <Panel>
-          <Empty>Loading…</Empty>
+          <Loading label="Loading the rulebook…" />
         </Panel>
       ) : (
         <div className="grid grid-cols-[280px_minmax(0,1fr)] gap-4 @max-[900px]:grid-cols-1">
@@ -145,7 +146,7 @@ export function Rulebook() {
                     onClick={() => pick(x.id)}
                     aria-current={x.id === s?.id}
                     className={cn(
-                      "w-full rounded-[10px] border px-3 py-2 text-left",
+                      "w-full rounded-lg border px-3 py-2 text-left",
                       x.id === s?.id ? "border-primary/50 bg-primary/10" : "hover:bg-muted",
                     )}
                   >
@@ -396,7 +397,7 @@ export function Rulebook() {
                       type="button"
                       disabled={!dirty || !valid}
                       onClick={save}
-                      className="bg-primary text-primary-foreground min-h-10 rounded-[10px] px-4 text-sm font-medium disabled:opacity-40"
+                      className="bg-primary text-primary-foreground min-h-10 rounded-lg px-4 text-sm font-medium disabled:opacity-40"
                     >
                       Save as v{latest(s).v + 1}
                     </button>
@@ -427,7 +428,7 @@ export function Rulebook() {
                             setBook((b) => (b ?? []).filter((x) => x.id !== s.id));
                             pick(book.find((x) => x.id !== s.id)?.id ?? "");
                           }}
-                          className="bg-down min-h-10 rounded-[10px] px-4 text-sm font-medium text-white"
+                          className="bg-down min-h-10 rounded-lg px-4 text-sm font-medium text-white"
                         >
                           Delete
                         </button>

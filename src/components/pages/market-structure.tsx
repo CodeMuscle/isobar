@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import {
   Chip,
   Empty,
+  ErrorNote,
+  Loading,
   Note,
   Page,
   PageHeader,
@@ -63,9 +65,7 @@ export function MarketStructure() {
     return (
       <Page>
         <PageHeader title="Liquidity and market structure" subtitle="XAUUSD · smart money concepts" chip={chip} />
-        <Panel>
-          <Empty>{h.error ?? "Loading candles…"}</Empty>
-        </Panel>
+        <Panel>{h.error ? <ErrorNote>{h.error}</ErrorNote> : <Loading label="Loading candles…" rows={5} />}</Panel>
       </Page>
     );
 
@@ -180,7 +180,7 @@ export function MarketStructure() {
                 aria-pressed={layers.has(k)}
                 onClick={() => toggle(k)}
                 className={cn(
-                  "min-h-8 rounded-full border px-3 text-xs pointer-coarse:min-h-10",
+                  "min-h-8 rounded-lg border px-3 text-xs pointer-coarse:min-h-10",
                   layers.has(k) ? "border-primary/50 bg-primary/10 text-foreground" : "text-muted-foreground",
                 )}
               >
@@ -375,7 +375,7 @@ export function MarketStructure() {
                 ),
               })
             }
-            className="bg-primary text-primary-foreground min-h-10 rounded-[10px] px-4 text-sm font-medium"
+            className="bg-primary text-primary-foreground min-h-10 rounded-lg px-4 text-sm font-medium"
           >
             Find setups
           </button>
@@ -385,7 +385,7 @@ export function MarketStructure() {
           found.setups.length ? (
             <ul className="m-0 grid list-none gap-2.5 p-0">
               {found.setups.map((s) => (
-                <li key={s.id} className="rounded-[10px] border p-3 text-[13px]">
+                <li key={s.id} className="rounded-lg border p-3 text-[13px]">
                   <div className="flex flex-wrap items-center gap-2">
                     <b className="font-medium">{s.strategy}</b>
                     <Chip tone={s.direction === "long" ? "up" : "down"}>
