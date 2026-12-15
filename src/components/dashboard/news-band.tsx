@@ -80,7 +80,7 @@ export function NewsBand({
         ) : (
           <div className="text-muted-foreground text-sm">
             {state === "disconnected"
-              ? `Couldn't reach the calendar source${data?.error ? ` (${data.error})` : ""}. Retrying every minute.`
+              ? `Couldn't reach the calendar source${data?.error ? ` (${data.error})` : ""}. Retrying automatically.`
               : null}
           </div>
         )}

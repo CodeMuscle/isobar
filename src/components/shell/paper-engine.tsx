@@ -14,6 +14,7 @@ import {
   guardStateStore,
   guardStore,
   logBot,
+  markTelegram,
   pushAlert,
   settingsStore,
   type AlertItem,
@@ -57,16 +58,39 @@ function useLeader(): boolean {
 
 export const ALERT_KEY_STORAGE = "isobar.alert-passphrase";
 
-/** Relays a new alert to Telegram through this app's server, when the user turned it on. */
-async function forward(items: AlertItem[]) {
-  const key = localStorage.getItem(ALERT_KEY_STORAGE);
-  if (!key) return;
-  for (const i of items.slice(0, 5).reverse()) {
-    await fetch("/api/alerts/telegram", {
+/** Sends one alert through this app's server to Telegram. */
+export async function sendAlertToTelegram(
+  key: string,
+  a: { title: string; message: string; time: string },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const res = await fetch("/api/alerts/telegram", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-alert-passphrase": key },
-      body: JSON.stringify({ title: ALERT_TYPES[i.type], message: i.message, time: `${formatIstTime(i.time)} IST` }),
-    }).catch(() => {});
+      body: JSON.stringify(a),
+    });
+    if (res.ok) return { ok: true };
+    const body = (await res.json().catch(() => null)) as { error?: string } | null;
+    return { ok: false, error: body?.error ?? `HTTP ${res.status}` };
+  } catch {
+    return { ok: false, error: "Can't reach the app server" };
+  }
+}
+
+/** Relays new alerts to Telegram through this app's server, when the user turned it on. */
+async function forward(items: AlertItem[]) {
+  const key = localStorage.getItem(ALERT_KEY_STORAGE);
+  for (const i of items.slice(0, 5).reverse()) {
+    if (!key) {
+      markTelegram(i.id, "failed");
+      continue;
+    }
+    const r = await sendAlertToTelegram(key, {
+      title: ALERT_TYPES[i.type],
+      message: i.message,
+      time: `${formatIstTime(i.time)} IST`,
+    });
+    markTelegram(i.id, r.ok ? "sent" : "failed");
   }
 }
 

@@ -45,12 +45,36 @@ export interface Tagged extends NewsItem {
 }
 
 const WHY: Record<Topic, [string, string, string]> = {
-  fed: ["Cheaper money lowers the cost of holding gold, which pays no interest.", "Tighter policy raises the cost of holding gold.", "No clear signal on rates."],
-  powell: ["A softer tone on rates supports gold.", "A firmer tone on rates is a headwind for gold.", "No new signal on rates."],
-  usd: ["A weaker dollar makes gold cheaper for buyers using other currencies.", "A firmer dollar weighs on gold.", "A flat dollar leaves gold to other drivers."],
-  yld: ["Lower yields reduce the pull of bonds over gold.", "Higher yields favour bonds and the dollar over gold.", "Little change for yields."],
-  geo: ["Conflict risk lifts safe-haven demand for gold.", "Easing tension cuts demand for safe havens.", "No clear change in risk."],
-  inf: ["Higher inflation adds to gold's appeal as a store of value.", "Cooling inflation trims gold's hedge appeal.", "In-line inflation, a small effect."],
+  fed: [
+    "Cheaper money lowers the cost of holding gold, which pays no interest.",
+    "Tighter policy raises the cost of holding gold.",
+    "No clear signal on rates.",
+  ],
+  powell: [
+    "A softer tone on rates supports gold.",
+    "A firmer tone on rates is a headwind for gold.",
+    "No new signal on rates.",
+  ],
+  usd: [
+    "A weaker dollar makes gold cheaper for buyers using other currencies.",
+    "A firmer dollar weighs on gold.",
+    "A flat dollar leaves gold to other drivers.",
+  ],
+  yld: [
+    "Lower yields reduce the pull of bonds over gold.",
+    "Higher yields favour bonds and the dollar over gold.",
+    "Little change for yields.",
+  ],
+  geo: [
+    "Conflict risk lifts safe-haven demand for gold.",
+    "Easing tension cuts demand for safe havens.",
+    "No clear change in risk.",
+  ],
+  inf: [
+    "Higher inflation adds to gold's appeal as a store of value.",
+    "Cooling inflation trims gold's hedge appeal.",
+    "In-line inflation, a small effect.",
+  ],
 };
 
 export function tag(n: NewsItem): Tagged | null {
@@ -62,7 +86,13 @@ export function tag(n: NewsItem): Tagged | null {
   const down = DOWN.some((r) => r.test(text));
   const sentiment: 1 | -1 | 0 = up && !down ? 1 : down && !up ? -1 : 0;
   const t0 = topics[0];
-  const why = t0 ? WHY[t0][sentiment === 1 ? 0 : sentiment === -1 ? 1 : 2] : sentiment === 1 ? "Supportive for gold." : sentiment === -1 ? "A headwind for gold." : "Little direct effect on gold.";
+  const why = t0
+    ? WHY[t0][sentiment === 1 ? 0 : sentiment === -1 ? 1 : 2]
+    : sentiment === 1
+      ? "Supportive for gold."
+      : sentiment === -1
+        ? "A headwind for gold."
+        : "Little direct effect on gold.";
   return { ...n, topics, sentiment, why };
 }
 

@@ -108,4 +108,29 @@ describe("MarketHub", () => {
     expect(c.stale).toBe(true);
     expect(c.error).toMatch(/budget/);
   });
+
+  it("a live tick updates intraday candles and leaves daily candles alone", () => {
+    const hub = new MarketHub(parseEnv({ BTC_SOURCE: "twelvedata", FEED_SOURCE: "twelvedata" }));
+    type Entry = {
+      candles: { time: number; open: number; high: number; low: number; close: number }[];
+      fetchedAt: number;
+      source: string;
+    };
+    const inner = hub as unknown as { candles: Map<string, Entry>; onPrice(id: string, p: number, ts: number): void };
+    const t = Math.floor(Date.UTC(2026, 11, 15, 10, 0) / 1000);
+    const bar = { time: t, open: 4100, high: 4105, low: 4095, close: 4100 };
+    inner.candles.set("XAUUSD:5m", { candles: [{ ...bar }], fetchedAt: Date.now(), source: "test" });
+    inner.candles.set("XAUUSD:1d", {
+      candles: [{ ...bar, time: Date.UTC(2026, 11, 15) / 1000 }],
+      fetchedAt: Date.now(),
+      source: "test",
+    });
+    const events: StreamEvent[] = [];
+    const off = hub.subscribe((e) => events.push(e));
+    expect(() => inner.onPrice("XAUUSD", 4110, (t + 60) * 1000)).not.toThrow();
+    expect(inner.candles.get("XAUUSD:5m")!.candles.at(-1)).toMatchObject({ high: 4110, close: 4110 });
+    expect(inner.candles.get("XAUUSD:1d")!.candles.at(-1)).toMatchObject({ close: 4100 });
+    expect(events.some((e) => e.type === "update" && e.instrument.id === "XAUUSD")).toBe(true);
+    off();
+  });
 });

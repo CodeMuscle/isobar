@@ -86,6 +86,8 @@ const alertItem = z.object({
   type: z.enum(Object.keys(ALERT_TYPES) as [AlertType, ...AlertType[]]),
   message: z.string(),
   read: z.boolean(),
+  /** Telegram delivery, when the relay was on. */
+  tg: z.enum(["sent", "failed"]).optional(),
 });
 export type AlertItem = z.infer<typeof alertItem>;
 export const alertsSchema = z.object({
@@ -121,6 +123,10 @@ export function pushAlert(type: AlertType, message: string, onceKey?: string): b
     };
   });
   return added;
+}
+
+export function markTelegram(id: string, tg: "sent" | "failed") {
+  alertsStore.set((a) => ({ ...a, items: a.items.map((i) => (i.id === id ? { ...i, tg } : i)) }));
 }
 
 // ---------- execution log ----------
@@ -182,9 +188,6 @@ export function useAccount() {
     }),
     [instruments],
   );
-  const summary = useMemo(
-    () => summarize(desk, settings, prices, now, gs),
-    [desk, settings, prices, now, gs],
-  );
+  const summary = useMemo(() => summarize(desk, settings, prices, now, gs), [desk, settings, prices, now, gs]);
   return { desk, settings, prices, summary, ready, now };
 }

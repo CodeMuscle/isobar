@@ -11,6 +11,7 @@ interface CalendarState {
 }
 
 const POLL_MS = 60_000;
+const RETRY_MS = 5_000;
 
 function useCalendarPoll(): CalendarState {
   const [state, setState] = useState<CalendarState>({
@@ -21,21 +22,26 @@ function useCalendarPoll(): CalendarState {
 
   useEffect(() => {
     let alive = true;
+    let timer: ReturnType<typeof setTimeout>;
+    let failures = 0;
     const load = async () => {
       try {
         const res = await fetch("/api/calendar", { cache: "no-store" });
         if (!res.ok) throw new Error(String(res.status));
         const data = (await res.json()) as CalendarResponse;
+        failures = 0;
         if (alive) setState({ data, unreachable: false, loading: false });
       } catch {
-        if (alive) setState((s) => ({ ...s, unreachable: true, loading: false }));
+        failures++;
+        // One blip is retried quietly; say the calendar is unreachable only when the retry fails too.
+        if (alive && failures > 1) setState((s) => ({ ...s, unreachable: true, loading: false }));
       }
+      if (alive) timer = setTimeout(load, failures ? RETRY_MS : POLL_MS);
     };
     void load();
-    const t = setInterval(load, POLL_MS);
     return () => {
       alive = false;
-      clearInterval(t);
+      clearTimeout(timer);
     };
   }, []);
 

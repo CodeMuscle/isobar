@@ -1,0 +1,319 @@
+"use client";
+
+import Link from "next/link";
+import { Fragment, useState } from "react";
+import {
+  Chip,
+  Empty,
+  Field,
+  inputCls,
+  Note,
+  Page,
+  PageHeader,
+  PaperNotice,
+  Panel,
+  Stat,
+  StatGrid,
+  TableWrap,
+  td,
+  th,
+} from "@/components/shell/page";
+import { logMod, useAccount } from "@/hooks/use-account";
+import { useMarketStream } from "@/hooks/market-stream";
+import { updatePaper } from "@/hooks/use-desk";
+import { executeClose } from "@/hooks/use-trading";
+import { pnlAt, riskFromHere } from "@/lib/account";
+import { validateLevels, type Position } from "@/lib/desk";
+import { formatNumber, signed } from "@/lib/format";
+import { instrumentMeta } from "@/lib/instruments";
+import { formatIstDay, formatIstTime, istDayStart, splitDuration } from "@/lib/time";
+import { cn } from "@/lib/utils";
+
+const money = (v: number) => signed(v, 2, "$");
+const usd = (v: number) => `$${formatNumber(v, 2)}`;
+const REASON = {
+  manual: "Manual",
+  stop: "Stop-loss",
+  target: "Take-profit",
+  kill: "Emergency close",
+  import: "Imported",
+} as const;
+const dur = (ms: number) => {
+  const d = splitDuration(Math.max(0, ms));
+  return d.days ? `${d.days}d ${d.hours}h` : d.hours ? `${d.hours}h ${d.minutes}m` : `${d.minutes}m`;
+};
+
+export function Positions() {
+  const { desk, summary, prices, now, ready } = useAccount();
+  const { instruments } = useMarketStream();
+  const [open, setOpen] = useState<string | null>(null);
+  const closedToday = desk.closed.filter((c) => c.closedAt >= istDayStart(now)).sort((a, b) => b.closedAt - a.closedAt);
+
+  return (
+    <Page>
+      <PageHeader title="Open positions" subtitle="All symbols · paper account" />
+      <PaperNotice />
+      <StatGrid>
+        <Stat
+          label="Floating profit and loss"
+          value={money(summary.floating)}
+          tone={summary.floating >= 0 ? "up" : "down"}
+          sub={`${summary.openCount} open position${summary.openCount === 1 ? "" : "s"}`}
+        />
+        <Stat label="Equity" value={usd(summary.equity)} sub={`Balance ${usd(summary.balance)}`} />
+        <Stat
+          label="Risk exposure"
+          value={`${summary.exposurePct.toFixed(2)}%`}
+          tone={summary.unprotected ? "down" : undefined}
+          sub={
+            summary.unprotected
+              ? `${summary.unprotected} without a stop-loss`
+              : `${usd(summary.openRisk)} if every stop is hit`
+          }
+        />
+        <Stat
+          label="Booked today"
+          value={money(summary.bookedToday)}
+          tone={summary.bookedToday > 0 ? "up" : summary.bookedToday < 0 ? "down" : undefined}
+          sub={`${summary.tradesToday} trade${summary.tradesToday === 1 ? "" : "s"} today`}
+        />
+      </StatGrid>
+
+      <Panel
+        title="Positions"
+        right={
+          <Link
+            href="/risk-sizing"
+            className="bg-primary text-primary-foreground inline-flex min-h-9 items-center rounded-[9px] px-3 text-[13px] font-medium pointer-coarse:min-h-10"
+          >
+            New trade
+          </Link>
+        }
+      >
+        {!ready ? (
+          <Empty>Loading…</Empty>
+        ) : desk.open.length === 0 ? (
+          <Empty>
+            No open positions. Open one from Risk &amp; sizing, the overview&apos;s paper desk, or a signal.
+          </Empty>
+        ) : (
+          <TableWrap>
+            <table className="num w-full border-collapse text-[13px]">
+              <thead>
+                <tr>
+                  {[
+                    "Ticket",
+                    "Side",
+                    "Symbol",
+                    "Entry",
+                    "Current",
+                    "Lots",
+                    "Stop-loss",
+                    "Take-profit",
+                    "Floating P/L",
+                    "Duration",
+                    "Risk",
+                    "",
+                  ].map((h, i) => (
+                    <th key={i} className={cn(th, i >= 3 && i <= 8 && "text-right")}>
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {desk.open.map((p) => {
+                  const px = prices[p.symbol] ?? null;
+                  const d = instrumentMeta(p.symbol).decimals;
+                  const fl = px !== null ? pnlAt(p, px) : null;
+                  const risk = px !== null ? riskFromHere(p, px) : null;
+                  return (
+                    <Fragment key={p.id}>
+                      <tr>
+                        <td className={td}>{p.id.slice(0, 8)}</td>
+                        <td className={td}>
+                          <Chip tone={p.side === 1 ? "up" : "down"}>{p.side === 1 ? "BUY" : "SELL"}</Chip>
+                        </td>
+                        <td className={cn(td, "font-sans")}>
+                          {p.symbol}
+                          {p.strategy && <div className="text-muted-foreground text-[11px]">{p.strategy}</div>}
+                        </td>
+                        <td className={cn(td, "text-right")}>{formatNumber(p.entry, d)}</td>
+                        <td className={cn(td, "text-right")}>{px !== null ? formatNumber(px, d) : "—"}</td>
+                        <td className={cn(td, "text-right")}>{p.lots.toFixed(2)}</td>
+                        <td className={cn(td, "text-right", p.stop === null && "text-down")}>
+                          {p.stop !== null ? formatNumber(p.stop, d) : "None"}
+                        </td>
+                        <td className={cn(td, "text-right")}>{p.target !== null ? formatNumber(p.target, d) : "—"}</td>
+                        <td className={cn(td, "text-right", fl !== null && (fl >= 0 ? "text-up" : "text-down"))}>
+                          {fl !== null ? money(fl) : "—"}
+                        </td>
+                        <td className={cn(td, "whitespace-nowrap")}>{dur(now - p.openedAt)}</td>
+                        <td className={cn(td, "whitespace-nowrap")}>
+                          {risk === null
+                            ? p.stop === null
+                              ? "No stop"
+                              : "—"
+                            : `${usd(risk)} · ${((risk / summary.equity) * 100).toFixed(2)}%`}
+                        </td>
+                        <td className={td}>
+                          <button
+                            type="button"
+                            aria-expanded={open === p.id}
+                            onClick={() => setOpen(open === p.id ? null : p.id)}
+                            className="min-h-9 rounded-[9px] border px-3 font-sans text-[13px] pointer-coarse:min-h-10"
+                          >
+                            Manage
+                          </button>
+                        </td>
+                      </tr>
+                      {open === p.id && (
+                        <tr>
+                          <td colSpan={12} className="bg-muted/40 border-b p-3">
+                            <Manage p={p} price={px} onDone={() => setOpen(null)} snap={instruments[p.symbol]} />
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableWrap>
+        )}
+        <Note>Stops and targets are checked on every live price while Isobar is open in a tab.</Note>
+      </Panel>
+
+      <Panel title="Closed today">
+        {closedToday.length ? (
+          <TableWrap>
+            <table className="num w-full border-collapse text-[13px]">
+              <thead>
+                <tr>
+                  {["Closed IST", "Ticket", "Side", "Lots", "Entry", "Exit", "Reason", "Result"].map((h, i) => (
+                    <th key={h} className={cn(th, (i === 3 || i === 4 || i === 5 || i === 7) && "text-right")}>
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {closedToday.map((c) => {
+                  const d = instrumentMeta(c.symbol).decimals;
+                  return (
+                    <tr key={c.id}>
+                      <td className={cn(td, "font-sans whitespace-nowrap")}>
+                        {formatIstDay(c.closedAt)}, {formatIstTime(c.closedAt)}
+                      </td>
+                      <td className={td}>{c.id.slice(0, 8)}</td>
+                      <td className={cn(td, "font-sans whitespace-nowrap")}>
+                        {c.side === 1 ? "BUY" : "SELL"} {c.symbol}
+                      </td>
+                      <td className={cn(td, "text-right")}>{c.lots.toFixed(2)}</td>
+                      <td className={cn(td, "text-right")}>{formatNumber(c.entry, d)}</td>
+                      <td className={cn(td, "text-right")}>{formatNumber(c.exit, d)}</td>
+                      <td className={cn(td, "font-sans")}>{REASON[c.reason ?? "manual"]}</td>
+                      <td className={cn(td, "text-right", c.pnl >= 0 ? "text-up" : "text-down")}>{money(c.pnl)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableWrap>
+        ) : (
+          <Empty>Nothing closed today.</Empty>
+        )}
+      </Panel>
+    </Page>
+  );
+}
+
+function Manage({
+  p,
+  price,
+  snap,
+  onDone,
+}: {
+  p: Position;
+  price: number | null;
+  snap: Parameters<typeof executeClose>[1];
+  onDone: () => void;
+}) {
+  const d = instrumentMeta(p.symbol).decimals;
+  const [stop, setStop] = useState(p.stop !== null ? String(p.stop) : "");
+  const [target, setTarget] = useState(p.target !== null ? String(p.target) : "");
+  const [err, setErr] = useState<string | null>(null);
+  const num = (s: string) => (s.trim() === "" ? null : Number(s.replace(/,/g, "")));
+  const save = () => {
+    const s = num(stop);
+    const t = num(target);
+    if ((s !== null && !Number.isFinite(s)) || (t !== null && !Number.isFinite(t)))
+      return setErr("Enter numbers only.");
+    const bad = price !== null ? validateLevels(p.side, price, s, t) : null;
+    if (bad) return setErr(bad);
+    if (s !== p.stop) logMod({ ticket: p.id.slice(0, 8), symbol: p.symbol, change: "Stop-loss", from: p.stop, to: s });
+    if (t !== p.target)
+      logMod({ ticket: p.id.slice(0, 8), symbol: p.symbol, change: "Take-profit", from: p.target, to: t });
+    updatePaper(p.id, { stop: s, target: t });
+    onDone();
+  };
+  return (
+    <div className="flex flex-wrap items-end gap-3 font-sans">
+      <div className="w-40">
+        <Field label="Stop-loss">
+          <input
+            inputMode="decimal"
+            className={inputCls}
+            value={stop}
+            onChange={(e) => setStop(e.target.value)}
+            placeholder="None"
+          />
+        </Field>
+      </div>
+      <div className="w-40">
+        <Field label="Take-profit">
+          <input
+            inputMode="decimal"
+            className={inputCls}
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+            placeholder="None"
+          />
+        </Field>
+      </div>
+      {price !== null && p.side * (price - p.entry) > 0 && (
+        <button
+          type="button"
+          onClick={() => setStop(p.entry.toFixed(d))}
+          className="min-h-10 rounded-[10px] border px-3 text-[13px]"
+        >
+          Stop to break-even
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={save}
+        className="bg-primary text-primary-foreground min-h-10 rounded-[10px] px-4 text-[13px] font-medium"
+      >
+        Save
+      </button>
+      <button
+        type="button"
+        disabled={price === null}
+        onClick={() => {
+          const r = executeClose(p, snap, "manual");
+          if (!r) setErr("No live price to close at.");
+          else onDone();
+        }}
+        className="text-down border-down/40 min-h-10 rounded-[10px] border px-4 text-[13px] disabled:opacity-40"
+      >
+        Close at {price !== null ? formatNumber(price, d) : "—"}
+      </button>
+      {err && (
+        <p role="alert" className="text-down m-0 w-full text-xs">
+          {err}
+        </p>
+      )}
+    </div>
+  );
+}

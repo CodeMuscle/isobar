@@ -10,6 +10,25 @@ export { CRT_TF } from "./crt";
 /** The user's default plan: risk 1 to make 3 when there is no structural target. */
 export const DEFAULT_RR = 3;
 
+/** Every strategy the scanner can report, for pickers and analytics. */
+export const STRATEGY_NAMES = [
+  "Candle Range Theory",
+  "Liquidity sweep + BOS",
+  "Fair value gap retest",
+  "Inverse FVG (IFVG)",
+  "Order block retest",
+  "ICT Silver Bullet",
+  "Judas swing",
+  "Fibonacci OTE",
+  "London breakout",
+  "Opening range breakout",
+  "VWAP + EMA trend",
+  "Bollinger squeeze",
+  "Bollinger squeeze breakout",
+  "RSI bullish divergence",
+  "RSI bearish divergence",
+] as const;
+
 const rr = (dir: Direction, entry: number, stop: number, target: number) => {
   const risk = dir === "long" ? entry - stop : stop - entry;
   const reward = dir === "long" ? target - entry : entry - target;

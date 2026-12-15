@@ -9,12 +9,18 @@ const log = logger("telegram");
 const PER_MINUTE = 20;
 const PER_DAY = 500;
 
+const FAIL_WINDOW_MS = 10 * 60_000;
+const MAX_FAILS = 10;
+
 interface State {
   minute: number[];
   day: { day: number; count: number };
+  /** Times of wrong passphrases, so guessing is throttled. */
+  fails: number[];
 }
 const g = globalThis as unknown as { __telegram?: State };
-const state: State = (g.__telegram ??= { minute: [], day: { day: 0, count: 0 } });
+const state: State = (g.__telegram ??= { minute: [], day: { day: 0, count: 0 }, fails: [] });
+state.fails ??= [];
 
 export function telegramStatus() {
   const cfg = env();
@@ -24,13 +30,24 @@ export function telegramStatus() {
   };
 }
 
-/** Constant-time check of the passphrase a browser sent. */
+/** True while too many wrong passphrases have been tried recently (on this server instance). */
+export function passphraseLocked(now = Date.now()): boolean {
+  state.fails = state.fails.filter((t) => now - t < FAIL_WINDOW_MS);
+  return state.fails.length >= MAX_FAILS;
+}
+
+/** Constant-time check of the passphrase a browser sent; wrong ones count towards the lockout. */
 export function passphraseOk(given: string | null): boolean {
   const want = env().ALERT_PASSPHRASE;
-  if (!want || !given) return false;
-  const a = Buffer.from(given);
+  if (!want) return false;
+  const a = Buffer.from(given ?? "");
   const b = Buffer.from(want);
-  return a.length === b.length && timingSafeEqual(a, b);
+  const ok = a.length === b.length && timingSafeEqual(a, b);
+  if (!ok) {
+    state.fails.push(Date.now());
+    log.warn("wrong alert passphrase");
+  }
+  return ok;
 }
 
 export class TelegramError extends Error {
@@ -45,7 +62,8 @@ export class TelegramError extends Error {
 /** Posts plain text to the configured chat, within per-minute and per-day caps. */
 export async function sendTelegram(text: string): Promise<void> {
   const cfg = env();
-  if (!cfg.TELEGRAM_BOT_TOKEN || !cfg.TELEGRAM_CHAT_ID) throw new TelegramError("Telegram is not set up on the server", 503);
+  if (!cfg.TELEGRAM_BOT_TOKEN || !cfg.TELEGRAM_CHAT_ID)
+    throw new TelegramError("Telegram is not set up on the server", 503);
   const now = Date.now();
   state.minute = state.minute.filter((t) => now - t < 60_000);
   const day = Math.floor(now / 864e5);
@@ -60,7 +78,11 @@ export async function sendTelegram(text: string): Promise<void> {
     res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: cfg.TELEGRAM_CHAT_ID, text: text.slice(0, 4000), disable_web_page_preview: true }),
+      body: JSON.stringify({
+        chat_id: cfg.TELEGRAM_CHAT_ID,
+        text: text.slice(0, 4000),
+        disable_web_page_preview: true,
+      }),
       signal: AbortSignal.timeout(10_000),
       cache: "no-store",
     });

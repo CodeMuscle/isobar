@@ -1,6 +1,6 @@
 import "server-only";
 import { applyTick } from "@/lib/candles";
-import { INSTRUMENT_IDS, tfSeconds } from "@/lib/instruments";
+import { INSTRUMENT_IDS, isTimeframe, tfSeconds } from "@/lib/instruments";
 import type {
   Candle,
   CandlesResponse,
@@ -8,7 +8,6 @@ import type {
   InstrumentId,
   InstrumentSnapshot,
   StreamEvent,
-  Timeframe,
   HistoryTf,
 } from "@/lib/types";
 import { cfdMarketOpen } from "@/lib/market-hours";
@@ -729,7 +728,9 @@ export class MarketHub {
     this.recomputeState(id, false);
     for (const [key, entry] of this.candles) {
       if (!key.startsWith(`${id}:`)) continue;
-      const tf = key.split(":")[1] as Timeframe;
+      const tf = key.split(":")[1];
+      // Ticks extend intraday bars only. Daily bars follow the provider's own day boundary and refresh on their TTL.
+      if (!isTimeframe(tf)) continue;
       entry.candles = applyTick(entry.candles, price, ts, tfSeconds(tf));
     }
     this.broadcast(id);
@@ -818,9 +819,9 @@ export class MarketHub {
         const sym = await this.biquoteSymbol(id);
         if (!sym) throw new Error(`biquote quotes none of ${this.bqCandidates.get(id)!.join(", ")}`);
         const shift = Math.round(this.bqOffsetMs / 1000);
-        entry.candles = (await biquoteCandles(this.cfg.BIQUOTE_URL, sym, tf, tf === "1h" ? 720 : tf === "1d" ? 400 : 300)).map((c) =>
-          shift ? { ...c, time: c.time - shift } : c,
-        );
+        entry.candles = (
+          await biquoteCandles(this.cfg.BIQUOTE_URL, sym, tf, tf === "1h" ? 720 : tf === "1d" ? 400 : 300)
+        ).map((c) => (shift ? { ...c, time: c.time - shift } : c));
         entry.source = "biquote";
       } else if (this.sources.get(id) === "alltick") {
         if (!this.atRest) throw new Error("Server has no AllTick token");

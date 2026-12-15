@@ -167,7 +167,7 @@ export function LineChart({
         {ticks.map((t) => (
           <span
             key={t}
-            className="num text-muted-foreground absolute left-1 -translate-y-1/2 text-[10px]"
+            className="num text-muted-foreground bg-card/80 absolute left-1 -translate-y-1/2 rounded-sm px-0.5 text-[10px]"
             style={{ top: `${y(t)}%` }}
           >
             {fmt(t)}

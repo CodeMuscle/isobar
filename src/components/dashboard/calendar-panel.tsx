@@ -105,7 +105,7 @@ export function CalendarPanel({
               <TableRow>
                 <TableCell colSpan={4} className="text-muted-foreground">
                   {state === "disconnected"
-                    ? "Calendar unavailable. Retrying every minute."
+                    ? "Calendar unavailable. Retrying automatically."
                     : state === "connecting"
                       ? "Loading…"
                       : tab === "past"

@@ -23,6 +23,8 @@
 ## Contents
 
 - [Features](#features)
+- [Pages](#pages)
+- [Telegram alerts](#telegram-alerts)
 - [How it works](#how-it-works)
 - [Data sources](#data-sources)
 - [Quick start](#quick-start)
@@ -52,7 +54,34 @@
 | **Paper desk**       | Open long or short paper trades at the live price, with optional stop and target. Shows floating and booked P&L for the IST day. Stored only in your browser.                                        |
 | **Calendar**         | Upcoming and past releases grouped by IST day, with impact level and the next high-impact row highlighted.                                                                                           |
 
+**Works on any screen.** Every page is laid out for phones (from 360 px), tablets and desktops. Below 1200 px the sidebar becomes a drawer, wide tables scroll inside their card or turn into cards, and touch targets are at least 40 px. The end-to-end suite checks every page at phone, tablet and desktop widths for sideways scrolling.
+
 **Every widget states its data status.** Each one shows `Live`, `Delayed`, `Closed`, `Stale`, `Disconnected` or `No feed`. When data is missing or old, the widget says so; it never fills the gap with sample or simulated numbers.
+
+## Pages
+
+The sidebar has 23 pages in four groups. Pages that trade use the **paper account**: it runs in your browser on live prices, and nothing is sent to MT5 or a broker.
+
+| Group                     | Pages                                                                                                                                                                                                                                                                                                                   |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Market**                | Gold overview (the dashboard above) · Gold charts (multi-timeframe with indicators) · AI market brief (rule-based read of trend, levels and drivers) · Gold session clock · Economic calendar · News & Fed watch (why gold is moving, DXY, yields, silver, headline sentiment, next Fed decision)                       |
+| **Analysis**              | Gold key levels (pivots, session highs and lows, PDH/PDL, a level ladder and a trade plan) · Liquidity & market structure (swings, BOS/CHoCH, sweeps, FVGs, order blocks) · Signals & setups (scanner on 5m, 15m and 1H with confirmations) · USD strength & DXY · Correlations · Volatility monitor (ATR, ADR, spread) |
+| **Trading & automation**  | Algo bot monitor (start, pause and stop a bot that trades the paper account) · Open positions · Risk & position sizing · Risk guard / kill switch (daily loss, drawdown, streak and news limits) · Alert center (history, filters and [Telegram](#telegram-alerts)) · Execution monitor (slippage and quote age)        |
+| **Performance & journal** | Strategy analytics · Performance by session (and by IST hour) · Strategy rulebook (versioned strategies) · Backtest and replay (on the app's gold candles, with costs and version compare) · Trade journal (manual entry, MT5/broker CSV import, CSV export)                                                            |
+
+Where a page needs data the free feeds don't have (CME FedWatch odds, an MT5 connection), it says so instead of showing numbers. Paper trades, the journal, the rulebook and settings are kept in the browser's `localStorage` and shared live between tabs; one tab at a time runs the paper engine (stops, targets, the bot and alerts).
+
+## Telegram alerts
+
+Alerts can also go to a Telegram chat. The bot token and chat id stay on the server; the browser never sees them.
+
+1. In Telegram, message **@BotFather**, send `/newbot` and follow the steps. Use a bot made for this app only. BotFather gives you the **bot token**.
+2. Open a chat with your new bot and send it any message (bots can't message you first).
+3. In your browser, open `https://api.telegram.org/bot<token>/getUpdates` and copy `"chat":{"id":…}`. That number is the **chat id**. For a group, add the bot to the group and send a message there; group ids start with `-`.
+4. Set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` and a long random `ALERT_PASSPHRASE` in the server's environment (on Vercel: Project → Settings → Environment Variables), then redeploy.
+5. In the app, open **Alert center → Telegram**, enter the passphrase and press **Send test**. The passphrase is saved in that browser only after a test message gets through.
+
+The server relays at most 20 messages a minute and 500 a day per instance, and locks sending for 10 minutes after 10 wrong passphrases. Never paste the token into an issue, a chat or the repository; if it leaks, send `/revoke` to @BotFather.
 
 ## How it works
 
@@ -159,6 +188,9 @@ All variables are read **on the server only** and validated at startup with Zod 
 | `TD_SYMBOL_BTCUSD`                                                                 | `BTC/USD`                    | Used only when `BTC_SOURCE=twelvedata`.                                                            |
 | `BTC_SOURCE`                                                                       | `coinbase`                   | `coinbase`, `biquote`, `alltick` or `twelvedata`.                                                  |
 | `COINBASE_PRODUCT`                                                                 | `BTC-USD`                    | Coinbase product ID.                                                                               |
+| `BIQUOTE_SYMBOL_DXY`, `_XAGUSD`, `_US500`, `_US10Y`, `_US2Y`                       | see `.env.example`           | biquote names for the context markets on the DXY, Correlations and Fed watch pages.                |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`                                           | —                            | Bot and chat for [Telegram alerts](#telegram-alerts). Both are needed to send.                     |
+| `ALERT_PASSPHRASE`                                                                 | —                            | Browsers must send it before the server relays an alert. Use a long random value.                  |
 | `CALENDAR_PROVIDER`                                                                | `forexfactory`               | Calendar source.                                                                                   |
 | `CALENDAR_FF_URLS`                                                                 | this week + next week        | Comma-separated feed URLs. The first is required; later ones may not be published yet.             |
 | `CALENDAR_REFRESH_SECONDS`                                                         | `900`                        | How often the server refetches the calendar.                                                       |
@@ -241,10 +273,13 @@ The app deploys to Vercel as is (import the repository, add the environment vari
 | Endpoint                               | Returns                                                                                                                                                                                        |
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/stream`                      | `text/event-stream`. Starts with `snapshot` (all instruments), then `update` per change (at most 10 per second per symbol), a `ping` every 15 seconds and `rotate` before a planned hand-over. |
-| `GET /api/candles?symbol=XAUUSD&tf=5m` | `{ candles, source, fetchedAt, stale, error? }`. `tf` is one of `1m`, `5m`, `15m`, `1h`.                                                                                                       |
+| `GET /api/candles?symbol=XAUUSD&tf=5m` | `{ candles, source, fetchedAt, stale, error? }`. `tf` is one of `1m`, `5m`, `15m`, `1h`, `1d`.                                                                                                 |
+| `GET /api/markets`                     | Context markets (DXY, silver, S&P 500, US 10Y and 2Y): latest price and daily history, or why there is no feed.                                                                                |
+| `GET /api/alerts/telegram`             | `{ configured, passphraseSet }`. Never returns the token, chat id or passphrase.                                                                                                               |
+| `POST /api/alerts/telegram`            | Relays `{ title, message, time? }` to Telegram. Needs the `x-alert-passphrase` header. Rate-limited.                                                                                           |
 | `GET /api/calendar`                    | `{ events, source, fetchedAt, stale, hasActuals, error? }`. Times are epoch milliseconds (UTC).                                                                                                |
 | `GET /api/news`                        | `{ items, source, fetchedAt, stale, configured, error? }`. Each item has `headline`, `source`, `url`, `time` and market `tags`.                                                                |
-| `GET /api/health`                      | Liveness, transports per symbol, REST poll interval, credit usage. Contains no secrets.                                                                                                        |
+| `GET /api/health`                      | Liveness, transports per symbol, REST poll interval, credit usage, and whether Telegram is set up. Contains no secrets.                                                                        |
 
 Types for these payloads live in [`src/lib/types.ts`](src/lib/types.ts).
 
@@ -253,16 +288,19 @@ Types for these payloads live in [`src/lib/types.ts`](src/lib/types.ts).
 ```
 src/
 ├── app/
-│   ├── api/                 # stream (SSE), candles, calendar, news, health
-│   ├── layout.tsx           # fonts, metadata
-│   └── page.tsx
+│   ├── api/                 # stream (SSE), candles, markets, calendar, news, alerts/telegram, health
+│   ├── <page>/page.tsx      # one route per sidebar page
+│   ├── layout.tsx           # fonts, metadata, app shell
+│   └── page.tsx             # Gold overview
 ├── components/
 │   ├── dashboard/           # header, tickers, news band, live chart, strategy scanner, news, sessions, paper desk, calendar
+│   ├── pages/               # the sidebar pages
+│   ├── shell/               # sidebar and drawer, page primitives, charts, the paper engine
 │   └── ui/                  # shadcn/ui primitives (new-york style)
 ├── hooks/                   # SSE stream context, shared clock, calendar polling, paper desk store
-├── lib/                     # shared, framework-free logic: types, candles, IST time, sessions, desk maths
+├── lib/                     # shared, framework-free logic: types, candles, IST time, sessions, desk and risk maths, analysis, backtest, CSV
 │   └── strategies/          # CRT, ICT, SMC, trend and momentum detectors
-├── server/                  # server-only: env, hub, provider clients (biquote, AllTick, Twelve Data, Coinbase), news, calendar
+├── server/                  # server-only: env, hub, provider clients (biquote, AllTick, Twelve Data, Coinbase), news, calendar, Telegram
 └── instrumentation.ts       # graceful SSE shutdown on SIGTERM
 tests/
 ├── unit/                    # Vitest
@@ -295,13 +333,16 @@ CI (`.github/workflows/ci.yml`) runs lint, typecheck, format check, unit tests, 
 | Card shows `Delayed` with an age such as `6m ago`       | REST polling on a small budget. This is expected on the free plan.                                                                   |
 | Prices stop and show `Stale`                            | The per-minute or daily credit share is used up, or the account limit was hit by the other app. Check `/api/health` → `hub.credits`. |
 | Every widget shows `Disconnected`                       | The browser lost the app server. It reconnects automatically.                                                                        |
+| Alert center says Telegram is not set up                | `TELEGRAM_BOT_TOKEN` or `TELEGRAM_CHAT_ID` isn't set on the server, or the app wasn't redeployed after setting them.                 |
+| Telegram test says `Wrong alert passphrase`             | The passphrase typed doesn't match `ALERT_PASSPHRASE`. After 10 wrong tries sending is locked for 10 minutes.                        |
 | Calendar shows `Stale` or `unavailable`                 | The free calendar feed is down or rate-limiting. The last good copy is served while it retries.                                      |
 
 ## Security
 
 - API keys live in server environment variables only. They're read in `server-only` modules, sent as headers where the provider allows (Twelve Data, Finnhub, AllTick REST) and never logged. Where a provider requires the key in a WebSocket URL, that URL is never logged either.
 - `.env*` files are git-ignored except `.env.example`.
-- Paper trades stay in the browser's `localStorage`; the server stores no user data.
+- Paper trades, the journal and the rulebook stay in the browser's `localStorage`; the server stores no user data.
+- Telegram: the bot token and chat id are server-only. The relay needs a passphrase (compared in constant time), is rate-limited and locks out repeated wrong guesses.
 - Default security headers: `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy` and `Permissions-Policy`.
 
 To report a security issue, please open a private advisory on GitHub rather than a public issue.
@@ -309,9 +350,12 @@ To report a security issue, please open a private advisory on GitHub rather than
 ## Roadmap
 
 - [ ] Calendar provider with actual figures (paid; adapter in `src/server/calendar/`)
-- [ ] Backtesting the scanner's strategies over stored candles, with win rate and expectancy per strategy
-- [ ] Send a setup to the paper desk with 0.5% risk sizing
-- [ ] Price alerts around high-impact releases
+- [x] Backtesting strategies over the app's candles, with costs, replay and version compare
+- [x] Send a setup to the paper account with risk sizing
+- [x] Alerts around high-impact releases, with Telegram delivery
+- [ ] Longer backtest history (the free feeds give months, not years)
+- [ ] MT5 bridge for real account import (today: CSV import)
+- [ ] Optional Claude-written market brief (needs a paid Anthropic API key)
 - [ ] Shared budget store (for example Redis) so several instances can split one credit budget
 
 ## Contributing

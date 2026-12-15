@@ -224,7 +224,7 @@ export function Note({ children }: { children: ReactNode }) {
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
-    <label className="grid gap-1 text-[13px]">
+    <label className="grid content-start gap-1 text-[13px]">
       <span>{label}</span>
       {children}
       {hint && <span className="text-muted-foreground text-[11px]">{hint}</span>}

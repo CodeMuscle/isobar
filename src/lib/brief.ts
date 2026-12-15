@@ -59,8 +59,14 @@ export function buildBrief(c: Record<BriefTf, Candle[]>, events: CalendarEvent[]
 
   const sr = srLevels(h, price, 3);
   const r1 = sr.filter((s) => s.kind === "resistance").pop()?.price ?? price + th.atr * 1.5;
-  const rs = sr.filter((s) => s.kind === "resistance").map((s) => s.price).sort((a, b) => a - b);
-  const ss = sr.filter((s) => s.kind === "support").map((s) => s.price).sort((a, b) => b - a);
+  const rs = sr
+    .filter((s) => s.kind === "resistance")
+    .map((s) => s.price)
+    .sort((a, b) => a - b);
+  const ss = sr
+    .filter((s) => s.kind === "support")
+    .map((s) => s.price)
+    .sort((a, b) => b - a);
   const s1 = ss[0] ?? price - th.atr * 1.5;
   const r2 = rs[1] ?? r1 + th.atr * 1.5;
   const s2 = ss[1] ?? s1 - th.atr * 1.5;
@@ -71,7 +77,13 @@ export function buildBrief(c: Record<BriefTf, Candle[]>, events: CalendarEvent[]
   const pBull = Math.round(Math.min(80, Math.max(20, 50 + lean * 30)));
 
   const hiEvents = events
-    .filter((e) => e.time > now && e.time - now < 5 * 864e5 && (e.impact === "high" || e.impact === "medium") && e.currency === "USD")
+    .filter(
+      (e) =>
+        e.time > now &&
+        e.time - now < 5 * 864e5 &&
+        (e.impact === "high" || e.impact === "medium") &&
+        e.currency === "USD",
+    )
     .sort((a, b) => a.time - b.time)
     .slice(0, 6);
   const soon = hiEvents.find((e) => e.impact === "high" && e.time - now < 2 * 3600_000);
@@ -128,18 +140,27 @@ export function buildBrief(c: Record<BriefTf, Candle[]>, events: CalendarEvent[]
       trigger: `A 1H close above ${f(r1)}`,
       targets: `${f(r2)} → ${f(r2 + th.atr)}`,
       invalidation: `A move back below ${f(s1)}`,
-      note: lean >= 0 ? "This runs with the current lean." : "This runs against the current lean, so it needs the breakout to hold.",
+      note:
+        lean >= 0
+          ? "This runs with the current lean."
+          : "This runs against the current lean, so it needs the breakout to hold.",
     },
     bear: {
       prob: 100 - pBull,
       trigger: `A 1H close below ${f(s1)}`,
       targets: `${f(s2)} → ${f(s2 - th.atr)}`,
       invalidation: `A move back above ${f(r1)}`,
-      note: lean <= 0 ? "This runs with the current lean." : "This runs against the current lean, so it needs the breakdown to hold.",
+      note:
+        lean <= 0
+          ? "This runs with the current lean."
+          : "This runs against the current lean, so it needs the breakdown to hold.",
     },
     levels: [
       { kind: "Pivot", price: th.ema200, note: "1H EMA 200" },
-      ...rs.slice().reverse().map((p, i, a) => ({ kind: "Resistance", price: p, note: `R${a.length - i} · 1H swing cluster` })),
+      ...rs
+        .slice()
+        .reverse()
+        .map((p, i, a) => ({ kind: "Resistance", price: p, note: `R${a.length - i} · 1H swing cluster` })),
       { kind: "Pivot", price: vw, note: "Session VWAP" },
       { kind: "Price now", price, note: "" },
       ...ss.map((p, i) => ({ kind: "Support", price: p, note: `S${i + 1} · 1H swing cluster` })),
@@ -148,11 +169,33 @@ export function buildBrief(c: Record<BriefTf, Candle[]>, events: CalendarEvent[]
       {
         name: "EMA 20 / 50",
         value: `${f(th.ema20)} / ${f(th.ema50)}`,
-        read: th.ema20 >= th.ema50 ? "EMA 20 above 50, so the short-term trend is up" : "EMA 20 below 50, so the short-term trend is down",
+        read:
+          th.ema20 >= th.ema50
+            ? "EMA 20 above 50, so the short-term trend is up"
+            : "EMA 20 below 50, so the short-term trend is down",
       },
-      { name: "EMA 200", value: f(th.ema200), read: price >= th.ema200 ? "Price above the long-term average" : "Price below the long-term average" },
-      { name: "VWAP", value: f(vw), read: price >= vw ? "Buyers have the upper hand this session" : "Sellers have the upper hand this session" },
-      { name: "RSI 14", value: th.rsi.toFixed(1), read: th.rsi > 70 ? "Overbought" : th.rsi < 30 ? "Oversold" : th.rsi >= 50 ? "Positive momentum" : "Negative momentum" },
+      {
+        name: "EMA 200",
+        value: f(th.ema200),
+        read: price >= th.ema200 ? "Price above the long-term average" : "Price below the long-term average",
+      },
+      {
+        name: "VWAP",
+        value: f(vw),
+        read: price >= vw ? "Buyers have the upper hand this session" : "Sellers have the upper hand this session",
+      },
+      {
+        name: "RSI 14",
+        value: th.rsi.toFixed(1),
+        read:
+          th.rsi > 70
+            ? "Overbought"
+            : th.rsi < 30
+              ? "Oversold"
+              : th.rsi >= 50
+                ? "Positive momentum"
+                : "Negative momentum",
+      },
       {
         name: "MACD 12 26 9",
         value: `${f(lastFinite(m.line))} / ${f(lastFinite(m.signal))}`,

@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { z } from "zod";
-import { passphraseOk, sendTelegram, TelegramError, telegramStatus } from "@/server/telegram";
+import { passphraseLocked, passphraseOk, sendTelegram, TelegramError, telegramStatus } from "@/server/telegram";
 
 /** Whether the server can relay alerts. Never returns the token, chat or passphrase. */
 export async function GET() {
@@ -20,6 +20,8 @@ export async function POST(request: Request) {
   if (!status.configured) return Response.json({ error: "Telegram is not set up on the server" }, { status: 503 });
   if (!status.passphraseSet)
     return Response.json({ error: "Set ALERT_PASSPHRASE on the server first" }, { status: 503 });
+  if (passphraseLocked())
+    return Response.json({ error: "Too many wrong passphrases; try again in 10 minutes" }, { status: 429 });
   if (!passphraseOk(request.headers.get("x-alert-passphrase")))
     return Response.json({ error: "Wrong alert passphrase" }, { status: 401 });
   const parsed = body.safeParse(await request.json().catch(() => null));

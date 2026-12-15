@@ -15,7 +15,7 @@ export function Dashboard() {
   const news = useNews();
   return (
     <>
-      <div className="mx-auto grid max-w-[1760px] gap-4 px-6 py-5 @max-[640px]:gap-3 @max-[640px]:p-3">
+      <main className="mx-auto grid max-w-[1760px] gap-4 px-6 py-5 @max-[640px]:gap-3 @max-[640px]:p-3">
         <Header />
         <NewsBand {...cal} />
         <section className="grid grid-cols-[minmax(0,2.4fr)_minmax(340px,1fr)] items-stretch gap-4 @max-[1100px]:grid-cols-1">
@@ -31,7 +31,7 @@ export function Dashboard() {
             </div>
           </div>
         </section>
-      </div>
+      </main>
       <p className="text-muted-foreground px-3.5 pt-1 pb-6 text-center text-xs">
         Live data: prices and candles stream from each card&apos;s named source, news from Finnhub, the calendar from
         Forex Factory. Every widget shows when its data is delayed, stale or disconnected. Strategy setups are pattern
