@@ -23,6 +23,7 @@ import { StatusChip } from "@/components/dashboard/status-chip";
 import { type AnyTf, useHistory } from "@/hooks/use-history";
 import { localStore } from "@/hooks/use-local";
 import { lastFinite, macd, sessionVwap, srLevels } from "@/lib/analysis";
+import { drawnOf, feedMode, NOTHING_DRAWN } from "@/lib/candles";
 import { formatNumber, signed } from "@/lib/format";
 import { atr, ema, rsi } from "@/lib/strategies/indicators";
 import { formatIstDay, formatIstTime } from "@/lib/time";
@@ -444,49 +445,59 @@ function Chart({
     };
   }, [layoutKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Data: full set on load, last point on ticks.
-  const lastLen = useRef(0);
-  const lastLayout = useRef("");
+  // Data: every bar on load or reload, just the last one on live ticks.
+  const drawn = useRef(NOTHING_DRAWN);
   useEffect(() => {
     const m = main.current;
     if (!m) return;
-    const full = lastLayout.current !== layoutKey || Math.abs(candles.length - lastLen.current) > 1;
+    const newLayout = drawn.current.key !== layoutKey;
+    const lastTime = candles.length ? toChart(candles[candles.length - 1].time) : null;
     const pts = (v: number[]) =>
       candles.map((c, i) => ({ time: toChart(c.time), value: v[i] })).filter((x) => Number.isFinite(x.value));
-    const set = (id: string, data: { time: UTCTimestamp; value: number; color?: string }[]) => {
-      const s = extra.current.get(id);
-      if (!s) return;
-      if (full) s.setData(data);
-      else if (data.length) s.update(data[data.length - 1]);
+    const draw = (full: boolean) => {
+      const set = (id: string, data: { time: UTCTimestamp; value: number; color?: string }[]) => {
+        const s = extra.current.get(id);
+        if (!s) return;
+        if (full) s.setData(data);
+        // An indicator with no value on the newest bar has nothing to update.
+        else if (data.length && data[data.length - 1].time === lastTime) s.update(data[data.length - 1]);
+      };
+      const bars = candles.map((c) => ({ ...c, time: toChart(c.time) }));
+      if (full) m.setData(bars);
+      else if (bars.length) m.update(bars[bars.length - 1]);
+      set("ema20", pts(k.e20));
+      set("ema50", pts(k.e50));
+      set("ema200", pts(k.e200));
+      set("vwap", pts(k.vwap));
+      set("rsi", pts(k.rsi));
+      set("macd", pts(k.macd.line));
+      set("macds", pts(k.macd.signal));
+      set(
+        "macdh",
+        candles
+          .map((c, i) => ({
+            time: toChart(c.time),
+            value: k.macd.hist[i],
+            color: k.macd.hist[i] >= 0 ? "#3ecf8e88" : "#f0626e88",
+          }))
+          .filter((x) => Number.isFinite(x.value)),
+      );
+      set("atr", pts(k.atr));
     };
-    const bars = candles.map((c) => ({ ...c, time: toChart(c.time) }));
-    if (full) m.setData(bars);
-    else if (bars.length) m.update(bars[bars.length - 1]);
-    set("ema20", pts(k.e20));
-    set("ema50", pts(k.e50));
-    set("ema200", pts(k.e200));
-    set("vwap", pts(k.vwap));
-    set("rsi", pts(k.rsi));
-    set("macd", pts(k.macd.line));
-    set("macds", pts(k.macd.signal));
-    set(
-      "macdh",
-      candles
-        .map((c, i) => ({
-          time: toChart(c.time),
-          value: k.macd.hist[i],
-          color: k.macd.hist[i] >= 0 ? "#3ecf8e88" : "#f0626e88",
-        }))
-        .filter((x) => Number.isFinite(x.value)),
-    );
-    set("atr", pts(k.atr));
-    if (full && lastLayout.current !== layoutKey && candles.length) {
+    const mode = feedMode(drawn.current, layoutKey, candles);
+    try {
+      draw(mode === "full");
+    } catch {
+      // Belt and braces: if the library still refuses a live update, redraw every bar instead.
+      draw(true);
+    }
+    if (newLayout && candles.length) {
       chart.current
         ?.timeScale()
         .setVisibleLogicalRange({ from: Math.max(0, candles.length - 110), to: candles.length + 4 });
     }
-    lastLen.current = candles.length;
-    lastLayout.current = layoutKey;
+    // Keep the layout unmarked until bars arrive, so the first load still sets the visible range.
+    drawn.current = candles.length ? drawnOf(layoutKey, candles) : { ...NOTHING_DRAWN, key: "" };
   }, [candles, k, layoutKey]);
 
   // Signals as markers, S/R and drawings as lines.

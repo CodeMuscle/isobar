@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyTick } from "@/lib/candles";
+import { applyTick, cleanCandles, drawnOf, feedMode, NOTHING_DRAWN } from "@/lib/candles";
 
 const bar = (time: number, c: number) => ({ time, open: c, high: c, low: c, close: c });
 
@@ -30,5 +30,33 @@ describe("joinUrl", () => {
   it("keeps a base path", () => {
     expect(String(joinUrl("http://h/td", "/price"))).toBe("http://h/td/price");
     expect(String(joinUrl("https://api.twelvedata.com", "/price"))).toBe("https://api.twelvedata.com/price");
+  });
+});
+
+describe("feeding a chart safely", () => {
+  const bar = (time: number, close = 1) => ({ time, open: close, high: close, low: close, close });
+  const bars = (...times: number[]) => times.map((t) => bar(t));
+
+  it("sorts bars, keeps one per time and drops bars with a missing price", () => {
+    const c = [bar(120, 2), bar(60), bar(120, 3), { ...bar(180), close: NaN }, bar(240)];
+    expect(cleanCandles(c)).toEqual([bar(60), bar(120, 3), bar(240)]);
+    const ok = bars(60, 120);
+    expect(cleanCandles(ok)).toBe(ok);
+  });
+
+  it("updates the last bar only for a tick on it or one new bar after it", () => {
+    const prev = drawnOf("k", bars(60, 120, 180));
+    expect(feedMode(prev, "k", bars(60, 120, 180))).toBe("update");
+    expect(feedMode(prev, "k", bars(60, 120, 180, 240))).toBe("update");
+  });
+
+  it("redraws every bar when a history reload ends earlier than what is drawn", () => {
+    // Ticks drew a 240 bar; the reload came back ending at 180 with the window shifted.
+    const prev = drawnOf("k", bars(60, 120, 180, 240));
+    expect(feedMode(prev, "k", bars(0, 60, 120, 180))).toBe("full");
+    expect(feedMode(prev, "k", bars(60, 120, 180))).toBe("full");
+    expect(feedMode(prev, "k", bars(120, 180, 240, 300))).toBe("full");
+    expect(feedMode(prev, "other", bars(60, 120, 180, 240))).toBe("full");
+    expect(feedMode(NOTHING_DRAWN, "k", bars(60))).toBe("full");
   });
 });

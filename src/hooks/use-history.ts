@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMarketStream } from "@/hooks/market-stream";
 import { useNow } from "@/hooks/use-now";
-import { applyTick, fold } from "@/lib/candles";
+import { applyTick, cleanCandles, fold } from "@/lib/candles";
 
 export { fold };
 import { effectiveState } from "@/lib/freshness";
@@ -86,7 +86,8 @@ export function useHistory(id: InstrumentId, tf: AnyTf, live = true): History {
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           const resp = (await r.json()) as CandlesResponse;
           lastApplied.current = 0;
-          const candles = base === tf ? resp.candles : fold(resp.candles, TF_SECONDS[tf]);
+          const clean = cleanCandles(resp.candles);
+          const candles = base === tf ? clean : fold(clean, TF_SECONDS[tf]);
           setData({ key, resp, candles, error: resp.error ?? null });
         })
         .catch((e: Error) => {
