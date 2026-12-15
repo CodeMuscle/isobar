@@ -82,13 +82,19 @@ const schema = z.object({
   UPSTASH_REDIS_REST_TOKEN: optionalSecret,
   /** "memory" keeps the store in this process (tests and local trials; lost on restart). */
   KV_DRIVER: z.enum(["auto", "memory"]).default("auto"),
-  // AI market brief. With ANTHROPIC_API_KEY set, Claude writes it; else Gemini with GEMINI_API_KEY.
+  // AI market brief. Claude, Gemini and Groq are tried in that order, whichever have keys; if one
+  // fails or is out of quota, the next writes it.
   ANTHROPIC_API_KEY: optionalSecret,
   ANTHROPIC_MODEL: z.string().trim().default("claude-opus-5-5"),
   GEMINI_API_KEY: optionalSecret,
   /** Empty: pick the newest Flash model the key can use. */
   GEMINI_MODEL: z.string().trim().default(""),
   GEMINI_API_URL: z.string().url().default("https://generativelanguage.googleapis.com"),
+  /** Free key from console.groq.com; no card or Google Cloud project needed. */
+  GROQ_API_KEY: optionalSecret,
+  /** Empty: pick the best open model the key can use. */
+  GROQ_MODEL: z.string().trim().default(""),
+  GROQ_API_URL: z.string().url().default("https://api.groq.com/openai/v1"),
   /** Minutes between AI briefs; every visitor shares the same one. */
   BRIEF_REFRESH_MINUTES: int(30),
   FINNHUB_REST_URL: z.string().url().default("https://finnhub.io/api/v1"),

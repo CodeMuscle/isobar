@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { aiNarrativeSchema, keepPlausibleLevels } from "@/lib/ai-brief";
-import { rankGeminiModels } from "@/server/ai-brief";
+import { rankGeminiModels, rankGroqModels } from "@/server/ai-brief";
 
 describe("AI brief", () => {
   it("prefers the newest stable Flash, then previews, then Flash-Lite", () => {
@@ -15,6 +15,20 @@ describe("AI brief", () => {
         "gemini-embedding-001",
       ]),
     ).toEqual(["gemini-3.6-flash", "gemini-2.5-flash", "gemini-3.8-flash-preview-09-2026", "gemini-3.6-flash-lite"]);
+  });
+
+  it("ranks Groq's chat models and leaves out speech, guard and agent models", () => {
+    expect(
+      rankGroqModels([
+        "whisper-large-v3",
+        "llama-3.1-8b-instant",
+        "meta-llama/llama-guard-4-12b",
+        "groq/compound",
+        "some-new-model",
+        "llama-3.3-70b-versatile",
+        "openai/gpt-oss-120b",
+      ]),
+    ).toEqual(["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant", "some-new-model"]);
   });
 
   it("drops levels the model made up and caps the lists", () => {

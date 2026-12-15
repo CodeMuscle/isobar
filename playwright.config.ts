@@ -43,6 +43,8 @@ export default defineConfig({
         KV_DRIVER: "memory",
         GEMINI_API_KEY: "test-gemini",
         GEMINI_API_URL: `${MOCK}/gm`,
+        GROQ_API_KEY: "test-groq",
+        GROQ_API_URL: `${MOCK}/groq`,
       },
     },
     {

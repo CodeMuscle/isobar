@@ -36,6 +36,7 @@ import {
   type Coverage,
   type HistTf,
 } from "@/lib/history-db";
+import { AI_PROVIDER_LABEL, type AiProvider } from "@/lib/ai-brief";
 import type { HistoryJob } from "@/lib/mt5";
 import type { Candle } from "@/lib/types";
 import { formatIstDate, formatIstDay, formatIstTime } from "@/lib/time";
@@ -49,7 +50,7 @@ const when = (ms: number) => `${formatIstDay(ms)}, ${formatIstTime(ms)} IST`;
 interface Health {
   passphraseSet: boolean;
   store: { configured: boolean; kind: string | null };
-  ai: { provider: "claude" | "gemini" | null; model: string | null };
+  ai: { provider: AiProvider | null; model: string | null; providers?: AiProvider[] };
   telegram: { configured: boolean };
 }
 
@@ -310,7 +311,9 @@ function AiPanel({ health }: { health: Health | null }) {
       right={
         ai &&
         (ai.provider ? (
-          <Chip tone="up">{ai.provider === "claude" ? "Claude" : "Gemini"}</Chip>
+          <Chip tone="up">
+            {(ai.providers?.length ? ai.providers : [ai.provider]).map((p) => AI_PROVIDER_LABEL[p]).join(" → ")}
+          </Chip>
         ) : (
           <Chip tone="amber">Off</Chip>
         ))
@@ -322,17 +325,25 @@ function AiPanel({ health }: { health: Health | null }) {
       </p>
       <ul className="m-0 mt-3 grid gap-1.5 pl-4 text-[13px]">
         <li>
-          <b>Free:</b> make a Gemini API key in Google AI Studio and add it as GEMINI_API_KEY. On the free tier Google
-          may use prompts to improve its products; Isobar sends only market data.
+          <b>Free, no Google project needed:</b> make a Groq API key at console.groq.com and add it as GROQ_API_KEY.
+          Isobar picks the best open model the key can use; GROQ_MODEL pins one.
         </li>
         <li>
-          <b>Paid, optional:</b> add ANTHROPIC_API_KEY and Claude writes it instead. ANTHROPIC_MODEL picks the model.
+          <b>Free:</b> a Gemini API key from Google AI Studio as GEMINI_API_KEY. On the free tier Google may use prompts
+          to improve its products; Isobar sends only market data.
+        </li>
+        <li>
+          <b>Paid, optional:</b> ANTHROPIC_API_KEY adds Claude. ANTHROPIC_MODEL picks the model.
         </li>
       </ul>
+      <Note>
+        With more than one key, Isobar tries Claude, then Gemini, then Groq. If one fails or runs out of free quota, the
+        next one writes the brief.
+      </Note>
       {ai?.provider && (
         <Note>
-          Using {ai.provider === "claude" ? "Claude" : "Gemini"}
-          {ai.model ? ` (${ai.model})` : " (the newest Flash model your key can use)"}.
+          The current brief is from {AI_PROVIDER_LABEL[ai.provider]}
+          {ai.model ? ` (${ai.model})` : ""}.
         </Note>
       )}
     </Panel>
