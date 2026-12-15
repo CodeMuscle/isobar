@@ -15,6 +15,7 @@ import {
   type ISeriesApi,
   type UTCTimestamp,
 } from "lightweight-charts";
+import { drawnOf, feedMode, NOTHING_DRAWN } from "@/lib/candles";
 import type { Level } from "@/lib/strategies";
 import type { Candle } from "@/lib/types";
 
@@ -66,8 +67,7 @@ export function CandleChart({
   const el = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<"Candlestick"> | null>(null);
-  const lastKey = useRef("");
-  const lastLen = useRef(0);
+  const drawn = useRef(NOTHING_DRAWN);
   const hover = useRef(onHover);
   const data = useRef(candles);
   const lines = useRef<IPriceLine[]>([]);
@@ -143,7 +143,7 @@ export function CandleChart({
       c.remove();
       chart.current = null;
       series.current = null;
-      lastKey.current = "";
+      drawn.current = NOTHING_DRAWN;
     };
   }, []);
 
@@ -164,20 +164,26 @@ export function CandleChart({
       ...k,
       time: (k.time + IST_SHIFT) as UTCTimestamp,
     }));
-    // Full reset on new series or history reload; incremental update for live ticks.
-    if (lastKey.current !== seriesKey || Math.abs(candles.length - lastLen.current) > 1 || candles.length === 0) {
+    // Every bar on a new series or a history reload; just the last bar on live ticks.
+    const newSeries = drawn.current.key !== seriesKey;
+    let full = feedMode(drawn.current, seriesKey, candles) === "full";
+    if (!full) {
+      try {
+        s.update(mapped[mapped.length - 1]);
+      } catch {
+        full = true; // the library refused the live update: redraw every bar instead
+      }
+    }
+    if (full) {
       s.setData(mapped);
-      if (lastKey.current !== seriesKey && candles.length) {
+      if (newSeries && candles.length) {
         chart.current?.timeScale().setVisibleLogicalRange({
           from: Math.max(0, candles.length - 96),
           to: candles.length + 4,
         });
       }
-      lastKey.current = seriesKey;
-    } else if (mapped.length) {
-      s.update(mapped[mapped.length - 1]);
     }
-    lastLen.current = candles.length;
+    drawn.current = candles.length ? drawnOf(seriesKey, candles) : NOTHING_DRAWN;
   }, [candles, seriesKey]);
 
   useEffect(() => {

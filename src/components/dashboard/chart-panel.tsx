@@ -6,7 +6,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useMarketStream } from "@/hooks/market-stream";
 import { useNow } from "@/hooks/use-now";
 import { usePrevDay } from "@/hooks/use-prev-day";
-import { applyTick } from "@/lib/candles";
+import { applyTick, cleanCandles } from "@/lib/candles";
 import { formatNumber } from "@/lib/format";
 import { effectiveState, isUsable } from "@/lib/freshness";
 import { instrumentMeta, isTimeframe, TIMEFRAMES, tfSeconds } from "@/lib/instruments";
@@ -65,7 +65,7 @@ export function ChartPanel() {
       fetchCandles(sym, tf, ac.signal)
         .then((data) => {
           lastApplied.current = 0;
-          setSeries({ key, resp: data, candles: data.candles, error: null });
+          setSeries({ key, resp: data, candles: cleanCandles(data.candles), error: null });
         })
         .catch((e: Error) => {
           if (e.name === "AbortError") return;

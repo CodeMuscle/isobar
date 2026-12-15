@@ -43,3 +43,43 @@ export function fold(c: Candle[], seconds: number): Candle[] {
   }
   return out;
 }
+
+/** Bars sorted by time, one per time (the later copy wins), with any bar that has a missing price dropped. */
+export function cleanCandles(c: Candle[]): Candle[] {
+  const ok = (k: Candle) => [k.time, k.open, k.high, k.low, k.close].every(Number.isFinite);
+  let sorted = true;
+  for (let i = 1; i < c.length && sorted; i++) if (!(c[i].time > c[i - 1].time)) sorted = false;
+  if (sorted && c.every(ok)) return c;
+  const byTime = new Map<number, Candle>();
+  for (const k of c) if (ok(k)) byTime.set(k.time, k);
+  return [...byTime.values()].sort((a, b) => a.time - b.time);
+}
+
+/** What a chart drew last: its key (symbol, timeframe, indicators), bar count and first and last bar times. */
+export interface Drawn {
+  key: string;
+  len: number;
+  first: number | null;
+  last: number | null;
+}
+export const NOTHING_DRAWN: Drawn = { key: "", len: 0, first: null, last: null };
+export const drawnOf = (key: string, c: Candle[]): Drawn => ({
+  key,
+  len: c.length,
+  first: c.length ? c[0].time : null,
+  last: c.length ? c[c.length - 1].time : null,
+});
+
+/**
+ * Whether a chart can move just its last bar ("update") or must redraw every bar ("full").
+ * The chart library throws if a bar is updated with an earlier time than the last one it holds, which
+ * happens when a history reload ends a bar or two before what live ticks already drew. Anything but a
+ * tick on the same bar or one new bar after it gets a full redraw.
+ */
+export function feedMode(prev: Drawn, key: string, c: Candle[]): "full" | "update" {
+  if (prev.key !== key || !c.length || prev.last === null || c[0].time !== prev.first) return "full";
+  const last = c[c.length - 1].time;
+  if (c.length === prev.len && last === prev.last) return "update";
+  if (c.length === prev.len + 1 && last > prev.last && c[c.length - 2].time === prev.last) return "update";
+  return "full";
+}
