@@ -82,13 +82,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               aria-label="Pages"
               inert={!shown}
               className={cn(
-                "bg-sidebar z-40 flex h-dvh w-64 flex-none flex-col border-r",
+                "bg-sidebar border-sidebar-border z-40 flex h-dvh w-64 flex-none flex-col border-r",
                 "nav:sticky nav:top-0",
                 "max-nav:fixed max-nav:inset-y-0 max-nav:left-0 max-nav:w-[min(288px,86vw)] max-nav:pt-[env(safe-area-inset-top)] max-nav:transition-transform max-nav:duration-200 motion-reduce:transition-none",
                 !shown && "max-nav:-translate-x-full",
               )}
             >
-              <div className="flex flex-none items-center gap-3 border-b px-[18px] pt-[18px] pb-4">
+              <div className="flex flex-none items-center gap-3 px-[18px] pt-[18px] pb-3">
                 <Logo className="size-[38px] flex-none" />
                 <span className="text-[19px] leading-none font-semibold tracking-[-0.01em]">Isobar</span>
                 {!drawer && <ThemeMenu className="ml-auto" />}
@@ -108,8 +108,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
               <nav className="min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:var(--accent)_transparent] overflow-y-auto overscroll-contain px-2.5 pt-1 pb-[max(1.75rem,env(safe-area-inset-bottom))]">
                 {NAV.map((g) => (
-                  <div key={g.label} className="mt-3 border-t pt-0.5 first:mt-0 first:border-t-0">
-                    <div className="text-muted-foreground mx-2.5 mt-3.5 mb-1.5 text-xs font-semibold">{g.label}</div>
+                  <div key={g.label} className="mt-4 first:mt-1">
+                    <div className="text-muted-foreground mx-2.5 mb-1.5 text-[11px] font-semibold tracking-[0.06em] uppercase">
+                      {g.label}
+                    </div>
                     <ul className="m-0 list-none p-0">
                       {g.items.map((it) => {
                         const active = it.href === "/" ? pathname === "/" : pathname.startsWith(it.href);
@@ -120,11 +122,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               href={it.href}
                               aria-current={active ? "page" : undefined}
                               className={cn(
-                                "text-nav-foreground hover:bg-muted flex min-h-11 items-center gap-3 rounded-[10px] px-2 py-[5px] text-sm",
-                                active && "text-foreground bg-muted font-medium",
+                                "text-nav-foreground hover:bg-sidebar-hover hover:text-foreground flex min-h-11 items-center gap-3 rounded-[10px] px-2 py-[5px] text-sm transition-colors",
+                                active && "bg-sidebar-active hover:bg-sidebar-active text-foreground font-medium",
                               )}
                             >
-                              <span className="bg-primary/15 text-primary grid size-8 flex-none place-items-center rounded-[9px]">
+                              <span
+                                className={cn(
+                                  "grid size-8 flex-none place-items-center rounded-[9px] transition-colors",
+                                  active
+                                    ? "bg-primary text-primary-foreground"
+                                    : "bg-sidebar-icon text-muted-foreground",
+                                )}
+                              >
                                 <svg
                                   viewBox="0 0 24 24"
                                   aria-hidden="true"
@@ -151,11 +160,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
 
             <div className="@container min-w-0 flex-1">
-              <div className="nav:hidden bg-background/90 sticky top-0 z-20 flex items-center gap-3 border-b px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur">
+              <div className="nav:hidden bg-sidebar/90 border-sidebar-border sticky top-0 z-20 flex items-center gap-3 border-b px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur">
                 <button
                   ref={menuBtn}
                   type="button"
-                  className="bg-card hover:bg-accent grid size-11 flex-none place-items-center rounded-[10px] border"
+                  className="bg-sidebar border-sidebar-border hover:bg-sidebar-hover grid size-11 flex-none place-items-center rounded-[10px] border"
                   aria-label="Open pages menu"
                   aria-controls="sidebar"
                   aria-expanded={open}
