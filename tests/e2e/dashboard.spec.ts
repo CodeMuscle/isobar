@@ -31,6 +31,23 @@ test.describe("with live upstreams (mocked)", () => {
         timeout: 15_000,
       },
     );
+    // Each kind of line on the chart turns on and off, and the choice survives a reload.
+    const lines = chart.getByRole("group", { name: "Chart lines and zones" });
+    const kinds = lines.locator('button[aria-pressed="true"]');
+    await expect(kinds.first()).toBeVisible({ timeout: 15_000 });
+    await lines.getByRole("button", { name: "Hide all" }).click();
+    await expect(lines.locator('button[aria-pressed="true"]')).toHaveCount(0);
+    await page.reload();
+    await expect(
+      chart.getByRole("group", { name: "Chart lines and zones" }).locator('button[aria-pressed="false"]').first(),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(
+      chart.getByRole("group", { name: "Chart lines and zones" }).locator('button[aria-pressed="true"]'),
+    ).toHaveCount(0);
+    await chart.getByRole("group", { name: "Chart lines and zones" }).getByRole("button", { name: "Show all" }).click();
+    await expect(
+      chart.getByRole("group", { name: "Chart lines and zones" }).locator('button[aria-pressed="false"]'),
+    ).toHaveCount(0);
     const scanner = page.getByTestId("strategies");
     await expect(scanner).toContainText("Strategy scanner · XAUUSD 5m");
     await expect(scanner).toContainText(/\d+ active · \d+ watching/);

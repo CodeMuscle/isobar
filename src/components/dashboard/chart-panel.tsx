@@ -6,7 +6,10 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useMarketStream } from "@/hooks/market-stream";
 import { useNow } from "@/hooks/use-now";
 import { usePrevDay } from "@/hooks/use-prev-day";
+import { OverlayToggles } from "@/components/shell/overlay-toggles";
+import { useOverlays } from "@/hooks/use-overlays";
 import { applyTick, cleanCandles } from "@/lib/candles";
+import { GROUP_COLOR, groupsIn, levelGroup, type OverlayGroup } from "@/lib/chart-overlays";
 import { formatNumber } from "@/lib/format";
 import { effectiveState, isUsable } from "@/lib/freshness";
 import { instrumentMeta, isTimeframe, TIMEFRAMES, tfSeconds } from "@/lib/instruments";
@@ -100,12 +103,14 @@ export function ChartPanel() {
     [onUpdate, sym, tf, key],
   );
 
-  const [showLevels, setShowLevels] = useState(true);
   const prevDay = usePrevDay();
   const strat = useMemo(
     () => runStrategies({ candles, tf, decimals: meta.decimals, prevDay }),
     [candles, tf, meta.decimals, prevDay],
   );
+  const overlays = useOverlays();
+  const groups = groupsIn(strat.levels.map((l) => l.label));
+  const shownLevels = strat.levels.filter((l) => overlays.isOn(levelGroup(l.label)));
 
   const shown = hover !== null ? candles[hover] : candles[candles.length - 1];
   const prevIdx = hover !== null ? hover - 1 : candles.length - 2;
@@ -170,6 +175,23 @@ export function ChartPanel() {
           </div>
           <StatusChip state={chartState} label={chartLabel} className="ml-auto" />
         </div>
+        <OverlayToggles
+          className="mb-3"
+          items={groups.map((g) => ({
+            id: g.id,
+            label: g.label,
+            on: overlays.isOn(g.id),
+            count: g.count,
+            color: GROUP_COLOR[g.id],
+          }))}
+          onToggle={(id) => overlays.toggle(id as OverlayGroup)}
+          onAll={(on) =>
+            overlays.setAll(
+              groups.map((g) => g.id),
+              on,
+            )
+          }
+        />
         <div className="relative flex min-h-[460px] flex-1 flex-col @max-[640px]:min-h-[320px]">
           <CandleChart
             candles={candles}
@@ -177,7 +199,7 @@ export function ChartPanel() {
             seriesKey={`${sym}:${tf}`}
             onHover={(i) => setHover({ key, i })}
             dimmed={!isUsable(chartState)}
-            levels={showLevels ? strat.levels : []}
+            levels={shownLevels}
           />
           {candles.length === 0 && (
             <div className="text-muted-foreground absolute inset-0 grid place-items-center text-center text-sm">
@@ -204,8 +226,6 @@ export function ChartPanel() {
         context={strat.context}
         usable={isUsable(chartState)}
         enoughData={candles.length >= 30}
-        showLevels={showLevels}
-        onShowLevels={setShowLevels}
       />
     </div>
   );

@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatNumber } from "@/lib/format";
@@ -36,21 +35,9 @@ interface Props {
   /** The chart's candles are current enough to read setups from. */
   usable: boolean;
   enoughData: boolean;
-  showLevels: boolean;
-  onShowLevels: (v: boolean) => void;
 }
 
-export function StrategyPanel({
-  sym,
-  tf,
-  decimals,
-  setups,
-  context,
-  usable,
-  enoughData,
-  showLevels,
-  onShowLevels,
-}: Props) {
+export function StrategyPanel({ sym, tf, decimals, setups, context, usable, enoughData }: Props) {
   const [group, setGroup] = useState("all");
   const g = GROUPS.find((x) => x.id === group)!;
   const shown = setups.filter((s) => !g.families || g.families.includes(s.family));
@@ -69,15 +56,6 @@ export function StrategyPanel({
               {active} active · {setups.length - active} watching
             </Badge>
           )}
-          <Button
-            size="sm"
-            variant="outline"
-            aria-pressed={showLevels}
-            onClick={() => onShowLevels(!showLevels)}
-            className="h-7 text-xs"
-          >
-            {showLevels ? "Hide levels on chart" : "Show levels on chart"}
-          </Button>
         </div>
       </div>
 

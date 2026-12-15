@@ -142,6 +142,9 @@ test("clicking a strategy shows its gold chart with timeframe tabs on the chart"
   await expect(tabs.getByRole("button", { name: "1H" })).toHaveAttribute("aria-pressed", "true");
   await tabs.getByRole("button", { name: "4H" }).click();
   await expect(tabs.getByRole("button", { name: "4H" })).toHaveAttribute("aria-pressed", "true");
+  const lines = page.getByRole("group", { name: "Chart lines and zones" });
+  await lines.getByRole("button", { name: /Paper trades/ }).click();
+  await expect(lines.getByRole("button", { name: /Paper trades/ })).toHaveAttribute("aria-pressed", "false");
 });
 
 test("risk guard shows the trade sequence rule and paper trades are 0.50 lot", async ({ page }) => {

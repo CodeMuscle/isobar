@@ -19,6 +19,7 @@ import {
 import { z } from "zod";
 import { Chip, Page, PageHeader, Panel, Seg } from "@/components/shell/page";
 import { LivePrice } from "@/components/shell/live-price";
+import { OverlayToggles } from "@/components/shell/overlay-toggles";
 import { StatusChip } from "@/components/dashboard/status-chip";
 import { type AnyTf, useHistory } from "@/hooks/use-history";
 import { localStore } from "@/hooks/use-local";
@@ -59,8 +60,14 @@ const drawing = z.union([
 type Drawing = z.infer<typeof drawing>;
 const prefs = localStore(
   "isobar.gold-charts.v1",
-  z.object({ tf: z.string(), ind: z.array(z.string()), drawings: z.array(drawing) }),
-  { tf: "15m", ind: ["ema20", "ema50", "ema200", "vwap", "sr", "signals", "rsi"], drawings: [] },
+  z.object({
+    tf: z.string(),
+    ind: z.array(z.string()),
+    drawings: z.array(drawing),
+    // Hides your trendlines and horizontal lines without deleting them.
+    showDrawings: z.boolean().default(true),
+  }),
+  { tf: "15m", ind: ["ema20", "ema50", "ema200", "vwap", "sr", "signals", "rsi"], drawings: [], showDrawings: true },
 );
 
 const IST = 19_800;
@@ -147,23 +154,24 @@ export function GoldCharts() {
               Clear
             </button>
           </div>
-          <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="Indicators">
-            {IND.map((d) => (
-              <button
-                key={d.id}
-                type="button"
-                aria-pressed={on.has(d.id)}
-                onClick={() => toggle(d.id)}
-                className={cn(
-                  "text-muted-foreground inline-flex min-h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs pointer-coarse:min-h-9",
-                  on.has(d.id) && "text-foreground border-[#3a4250] bg-[#1b1f25]",
-                )}
-              >
-                <i className="size-2 rounded-full" style={{ background: on.has(d.id) ? d.color : "#3a4250" }} />
-                {d.label}
-              </button>
-            ))}
-          </div>
+          <OverlayToggles
+            className="mt-2.5"
+            label="Indicators, lines and drawings"
+            items={[
+              ...IND.map((d) => ({ id: d.id as string, label: d.label, on: on.has(d.id), color: d.color })),
+              {
+                id: "drawings",
+                label: "Your drawings",
+                on: p.showDrawings,
+                count: p.drawings.length,
+                color: "#e6b450",
+              },
+            ]}
+            onToggle={(id) =>
+              id === "drawings" ? setP((x) => ({ ...x, showDrawings: !x.showDrawings })) : toggle(id as IndId)
+            }
+            onAll={(all) => setP((x) => ({ ...x, ind: all ? IND.map((d) => d.id) : [], showDrawings: all }))}
+          />
           <div className="num text-muted-foreground mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs" aria-live="off">
             {bar ? (
               <>
@@ -208,8 +216,8 @@ export function GoldCharts() {
             sr={sr.map((s) => s.price)}
             seriesKey={tf}
             tool={tool}
-            drawings={p.drawings}
-            onDraw={(d) => setP((x) => ({ ...x, drawings: [...x.drawings, d].slice(-40) }))}
+            drawings={p.showDrawings ? p.drawings : []}
+            onDraw={(d) => setP((x) => ({ ...x, showDrawings: true, drawings: [...x.drawings, d].slice(-40) }))}
             onHover={setHover}
           />
           <p className="text-muted-foreground m-0 mt-2 text-xs">
