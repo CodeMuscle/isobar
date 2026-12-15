@@ -10,16 +10,18 @@ import { cn } from "@/lib/utils";
 export type Range = "7d" | "30d" | "all";
 const DAYS: Record<Range, number> = { "7d": 7, "30d": 30, all: Infinity };
 
-/** Closed trades narrowed by date range, symbol and strategy, with the controls to change them. */
-export function usePerfFilter() {
+/**
+ * Closed gold trades narrowed by date range and strategy, with the controls to change them.
+ * Gold only: the performance pages follow XAUUSD, like the rest of the app below the price cards.
+ * `always` lists strategies to offer even before they have trades (the playbook setups).
+ */
+export function usePerfFilter(always: readonly string[] = []) {
   const { desk, settings, now, ready } = useAccount();
   const [range, setRange] = useState<Range>("30d");
-  const [sym, setSym] = useState<"XAUUSD" | "all">("XAUUSD");
   const [strategy, setStrategy] = useState("all");
-  const inRange = desk.closed.filter(
-    (t) => now - t.closedAt <= DAYS[range] * 864e5 && (sym === "all" || t.symbol === sym),
-  );
-  const strategies = [...new Set(inRange.map(strategyOf))].sort();
+  const gold = desk.closed.filter((t) => t.symbol === "XAUUSD");
+  const inRange = gold.filter((t) => now - t.closedAt <= DAYS[range] * 864e5);
+  const strategies = [...new Set([...always, ...inRange.map(strategyOf)])].sort();
   const trades: ClosedTrade[] = inRange.filter((t) => strategy === "all" || strategyOf(t) === strategy);
 
   const controls = (
@@ -33,15 +35,6 @@ export function usePerfFilter() {
           { id: "7d", label: "7 days" },
           { id: "30d", label: "30 days" },
           { id: "all", label: "All" },
-        ]}
-      />
-      <Seg
-        label="Symbol"
-        value={sym}
-        onChange={setSym}
-        options={[
-          { id: "XAUUSD", label: "Gold" },
-          { id: "all", label: "All symbols" },
         ]}
       />
       <label className="sr-only" htmlFor="perf-strategy">
@@ -62,5 +55,6 @@ export function usePerfFilter() {
       </select>
     </div>
   );
-  return { trades, all: inRange, controls, settings, now, ready, range };
+  const picked = strategies.includes(strategy) ? strategy : "all";
+  return { trades, all: inRange, gold, controls, settings, now, ready, range, strategy: picked, setStrategy };
 }

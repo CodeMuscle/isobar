@@ -90,6 +90,73 @@ export const BASE_PARAMS: Params = {
   sessions: { asian: false, london: true, newyork: true },
 };
 
+/** The three gold playbook setups, as rulebook entries that backtest through the scanner. */
+export function playbookStrategies(now: number): RuleStrategy[] {
+  const v = (p: Partial<Params>, text: Record<string, string>): Version[] => [
+    {
+      v: 1,
+      savedAt: now,
+      note: "Playbook setup",
+      params: {
+        ...BASE_PARAMS,
+        direction: "both",
+        entry: "scanner",
+        stopType: "structure",
+        stopBuffer: 0,
+        useTrend: false,
+        useRsi: false,
+        ...p,
+      },
+      text,
+    },
+  ];
+  return [
+    {
+      id: "playbook-mss",
+      name: "Liquidity Sweep + MSS",
+      description: "15M setup / 5M entry · Target 1:3",
+      versions: v(
+        { scanner: "Liquidity Sweep + MSS", targetRR: 3 },
+        {
+          entry: "A 15M candle wicks through a swing high or low and closes back inside (the sweep).",
+          confirm: "On 5M, a market structure shift: a close through the last 5M swing the other way.",
+          stop: "Beyond the sweep's extreme, plus a tenth of the 15M ATR.",
+          target: "1:3.",
+        },
+      ),
+    },
+    {
+      id: "playbook-pdhl",
+      name: "Previous Day High/Low Reversal",
+      description: "15M setup / 5M entry · Target 1:2–4",
+      versions: v(
+        { scanner: "Previous Day High/Low Reversal", targetRR: 3 },
+        {
+          entry: "A 15M candle trades through the previous New York day's high or low and closes back inside.",
+          confirm: "On 5M, a structure shift the other way or a close beyond the rejection candle.",
+          stop: "Beyond the run's extreme.",
+          target: "The previous day's middle or the nearest swing, kept between 1:2 and 1:4.",
+        },
+      ),
+    },
+    {
+      id: "playbook-snd",
+      name: "Supply and Demand",
+      description: "4H zones / 1H confirmation · Target 1:2–4",
+      versions: v(
+        { scanner: "Supply and Demand", targetRR: 3 },
+        {
+          entry:
+            "A 4H zone: a base candle followed by an impulse of at least 1.2 ATR. Valid until a 4H close goes through it.",
+          confirm: "A 1H candle taps the zone and closes back out of it.",
+          stop: "Beyond the zone's far edge.",
+          target: "The opposite zone or swing, kept between 1:2 and 1:4.",
+        },
+      ),
+    },
+  ];
+}
+
 /** Starter strategies a new device begins with; the user edits or deletes them. */
 export function starterRulebook(now: number): RuleStrategy[] {
   const v = (n: number, note: string, p: Partial<Params>, at = now): Version => ({
@@ -100,6 +167,7 @@ export function starterRulebook(now: number): RuleStrategy[] {
     text: {},
   });
   return [
+    ...playbookStrategies(now),
     {
       id: "ema-pullback",
       name: "EMA trend pullback",

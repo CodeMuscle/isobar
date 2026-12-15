@@ -5,10 +5,11 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useMarketStream } from "@/hooks/market-stream";
 import { useNow } from "@/hooks/use-now";
+import { usePrevDay } from "@/hooks/use-prev-day";
 import { applyTick } from "@/lib/candles";
 import { formatNumber } from "@/lib/format";
 import { effectiveState, isUsable } from "@/lib/freshness";
-import { INSTRUMENTS, instrumentMeta, isInstrumentId, isTimeframe, TIMEFRAMES, tfSeconds } from "@/lib/instruments";
+import { instrumentMeta, isTimeframe, TIMEFRAMES, tfSeconds } from "@/lib/instruments";
 import { formatAge, formatIstTime } from "@/lib/time";
 import type { Candle, CandlesResponse, FeedState, InstrumentId, Timeframe } from "@/lib/types";
 import { runStrategies } from "@/lib/strategies";
@@ -31,7 +32,8 @@ const REFRESH_MS: Record<Timeframe, number> = {
 };
 
 export function ChartPanel() {
-  const [sym, setSym] = useState<InstrumentId>("XAUUSD");
+  // Gold only: the four price cards cover the other markets.
+  const sym: InstrumentId = "XAUUSD";
   const [tf, setTf] = useState<Timeframe>("5m");
   const key = `${sym}:${tf}`;
   // All series state is tagged with the selection it belongs to; a mismatch reads as "loading".
@@ -99,7 +101,11 @@ export function ChartPanel() {
   );
 
   const [showLevels, setShowLevels] = useState(true);
-  const strat = useMemo(() => runStrategies({ candles, tf, decimals: meta.decimals }), [candles, tf, meta.decimals]);
+  const prevDay = usePrevDay();
+  const strat = useMemo(
+    () => runStrategies({ candles, tf, decimals: meta.decimals, prevDay }),
+    [candles, tf, meta.decimals, prevDay],
+  );
 
   const shown = hover !== null ? candles[hover] : candles[candles.length - 1];
   const prevIdx = hover !== null ? hover - 1 : candles.length - 2;
@@ -124,7 +130,7 @@ export function ChartPanel() {
     <div className="flex flex-col gap-4">
       <Card aria-label="Live chart" className="flex flex-col" data-testid="live-chart">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
-          <CardTitle className="text-foreground text-sm font-semibold">Live chart</CardTitle>
+          <CardTitle className="text-foreground text-sm font-semibold">Live gold chart · XAUUSD</CardTitle>
           <span className="num text-muted-foreground text-[11px]" data-testid="last-tick">
             {lastTick && isUsable(feed)
               ? `Last tick ${formatIstTime(lastTick, true).replace(" ", `.${String(lastTick % 1000).padStart(3, "0")} `)} IST · ${snap?.source ?? ""}`
@@ -132,15 +138,6 @@ export function ChartPanel() {
           </span>
         </div>
         <div className="mb-3 flex flex-wrap items-center gap-2.5">
-          <Tabs value={sym} onValueChange={(v) => isInstrumentId(v) && setSym(v)}>
-            <TabsList aria-label="Symbol">
-              {INSTRUMENTS.map((i) => (
-                <TabsTrigger key={i.id} value={i.id}>
-                  {i.id}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
           <Tabs value={tf} onValueChange={(v) => isTimeframe(v) && setTf(v)}>
             <TabsList aria-label="Timeframe">
               {TIMEFRAMES.map((t) => (

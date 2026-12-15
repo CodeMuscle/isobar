@@ -52,8 +52,8 @@ const ev = (p: Partial<CalendarEvent>): CalendarEvent => ({
 describe("outcomes", () => {
   it("reads a USD beat as dollar up, gold down", () => {
     const [hi, lo] = outcomesFor(ev({}))!;
-    expect(hi).toMatchObject({ label: "Higher than 0.3%", effect: "Dollar up, gold down", currencyUp: true });
-    expect(lo.effect).toBe("Dollar down, gold up");
+    expect(hi).toMatchObject({ label: "Higher than 0.3%", effect: "Dollar up → Gold down", currencyUp: true });
+    expect(lo.effect).toBe("Dollar down → Gold up");
   });
   it("inverts labour-slack releases", () => {
     const [hi] = outcomesFor(ev({ title: "Unemployment Rate" }))!;
@@ -73,6 +73,9 @@ describe("outcomes", () => {
     expect(n.event.time).toBe(300);
     expect(n.group.map((e) => e.title)).toEqual(["CPI", "Core CPI"]);
     expect(nextHighImpact(evs, 400)).toBeNull();
+    const gbp = [ev({ time: 250, currency: "GBP", title: "GDP" }), ...evs];
+    expect(nextHighImpact(gbp, 150)!.event.title).toBe("GDP");
+    expect(nextHighImpact(gbp, 150, "USD")!.event.title).toBe("CPI");
   });
 });
 

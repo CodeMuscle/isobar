@@ -33,7 +33,7 @@ export function outcomesFor(event: CalendarEvent): Outcome[] | null {
   const usd = event.currency === "USD";
   return (["higher", "lower"] as const).map((direction) => {
     const currencyUp = (direction === "higher") !== inverse;
-    const effect = `${name} ${currencyUp ? "up" : "down"}${usd ? `, gold ${currencyUp ? "down" : "up"}` : ""}`;
+    const effect = `${name} ${currencyUp ? "up" : "down"}${usd ? ` → Gold ${currencyUp ? "down" : "up"}` : ""}`;
     return {
       direction,
       label: `${direction === "higher" ? "Higher" : "Lower"} than ${event.forecast}`,
@@ -43,9 +43,17 @@ export function outcomesFor(event: CalendarEvent): Outcome[] | null {
   });
 }
 
-/** Next high-impact release after `now`, plus any other high-impact releases at the same minute. */
-export function nextHighImpact(events: CalendarEvent[], now: number) {
-  const upcoming = events.filter((e) => e.impact === "high" && e.time > now).sort((a, b) => a.time - b.time);
+/** US releases: the ones that move gold. Isobar's news band and home calendar show only these. */
+export const GOLD_CURRENCY = "USD";
+
+/**
+ * Next high-impact release after `now`, plus any other high-impact releases at the same minute.
+ * Pass a currency to keep only its releases (the home page uses USD, since it follows gold).
+ */
+export function nextHighImpact(events: CalendarEvent[], now: number, currency?: string) {
+  const upcoming = events
+    .filter((e) => e.impact === "high" && e.time > now && (!currency || e.currency === currency))
+    .sort((a, b) => a.time - b.time);
   const first = upcoming[0];
   if (!first) return null;
   return { event: first, group: upcoming.filter((e) => e.time === first.time) };

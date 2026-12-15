@@ -120,3 +120,18 @@ describe("rulebook", () => {
     expect(rows.Sessions).toBe("London, New York");
   });
 });
+
+describe("playbook rulebook entries", () => {
+  it("seeds the three gold setups as valid scanner strategies", async () => {
+    const { starterRulebook, rulebookSchema } = await import("@/lib/rulebook");
+    const book = starterRulebook(0);
+    expect(rulebookSchema.safeParse(book).success).toBe(true);
+    const play = book.filter((s) => s.id.startsWith("playbook-"));
+    expect(play.map((s) => s.versions[0].params.scanner)).toEqual([
+      "Liquidity Sweep + MSS",
+      "Previous Day High/Low Reversal",
+      "Supply and Demand",
+    ]);
+    expect(play.every((s) => s.versions[0].params.entry === "scanner")).toBe(true);
+  });
+});

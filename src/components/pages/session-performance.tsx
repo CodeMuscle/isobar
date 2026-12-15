@@ -61,7 +61,7 @@ export function SessionPerformance() {
 
   return (
     <Page>
-      <PageHeader title="Performance by session" subtitle="Closed trades · paper account" />
+      <PageHeader title="Performance by session" subtitle="Gold trades · paper account" />
       <PaperNotice />
       {controls}
       {!ready ? null : trades.length === 0 ? (

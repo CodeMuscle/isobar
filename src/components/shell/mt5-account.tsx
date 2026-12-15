@@ -91,12 +91,12 @@ export function Mt5Account() {
                       <td className={cn(td, p.type === "buy" ? "text-up" : "text-down")}>
                         {p.type === "buy" ? "Buy" : "Sell"}
                       </td>
-                      <td className={cn(td, "font-mono")}>{p.volume}</td>
-                      <td className={cn(td, "font-mono")}>{p.priceOpen}</td>
-                      <td className={cn(td, "font-mono")}>{p.priceCurrent}</td>
-                      <td className={cn(td, "font-mono")}>{p.sl || "—"}</td>
-                      <td className={cn(td, "font-mono")}>{p.tp || "—"}</td>
-                      <td className={cn(td, "font-mono", p.profit + p.swap >= 0 ? "text-up" : "text-down")}>
+                      <td className={cn(td, "num")}>{p.volume}</td>
+                      <td className={cn(td, "num")}>{p.priceOpen}</td>
+                      <td className={cn(td, "num")}>{p.priceCurrent}</td>
+                      <td className={cn(td, "num")}>{p.sl || "—"}</td>
+                      <td className={cn(td, "num")}>{p.tp || "—"}</td>
+                      <td className={cn(td, "num", p.profit + p.swap >= 0 ? "text-up" : "text-down")}>
                         {signed(p.profit + p.swap, 2)}
                       </td>
                       <td className={cn(td, "whitespace-nowrap")}>{when(p.time)}</td>

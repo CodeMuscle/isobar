@@ -10,6 +10,7 @@ import { deskStore } from "@/hooks/use-desk";
 import { entryBlock, guardChecks, LOCKING, SESSION_KEYS, SESSION_LABEL, type Guard } from "@/lib/account";
 import { formatNumber } from "@/lib/format";
 import { formatIstDay, formatIstTime } from "@/lib/time";
+import { GOOD_PROFIT_R, PAPER_LOTS } from "@/lib/sequence";
 import { cn } from "@/lib/utils";
 
 const usd = (v: number) => `$${formatNumber(v, 2)}`;
@@ -173,7 +174,12 @@ export function RiskGuard() {
   );
 }
 
-const FIELDS: { k: Exclude<keyof Guard, "newsBlock" | "sessions">; label: string; hint: string; int?: boolean }[] = [
+const FIELDS: {
+  k: Exclude<keyof Guard, "newsBlock" | "sessions" | "sequenceRule">;
+  label: string;
+  hint: string;
+  int?: boolean;
+}[] = [
   { k: "dailyLossPct", label: "Daily loss limit", hint: "% of day start" },
   { k: "maxDailyDDPct", label: "Max daily drawdown", hint: "% from day high" },
   { k: "maxAccountDDPct", label: "Max account drawdown", hint: "% from peak" },
@@ -218,6 +224,11 @@ function GuardSettings({ guard, onSave }: { guard: Guard; onSave: (g: Guard) => 
           onChange={(b) => onSave({ ...guard, newsBlock: b })}
           label="Block around high-impact US data"
         />
+        <Toggle
+          checked={guard.sequenceRule}
+          onChange={(b) => onSave({ ...guard, sequenceRule: b })}
+          label="Trade sequence rule"
+        />
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-4">
         <span className="text-muted-foreground text-[13px]">Allowed sessions</span>
@@ -250,7 +261,10 @@ function GuardSettings({ guard, onSave }: { guard: Guard; onSave: (g: Guard) => 
       </div>
       <Note>
         When the daily loss limit, a drawdown limit or the losing-streak limit is hit, the guard locks new trades. The
-        lock does not lift when the day changes.
+        lock does not lift when the day changes. The trade sequence rule works per IST day on paper trades, which are
+        all {PAPER_LOTS.toFixed(2)} lot: two wins in a row end the day and close anything open once it is{" "}
+        {GOOD_PROFIT_R}R in profit; two losses in a row allow one more trade, and when it closes every trade closes; one
+        win and one loss allow a third trade whatever the P&amp;L.
       </Note>
     </Panel>
   );

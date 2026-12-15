@@ -9,6 +9,8 @@ export interface Costs {
   balance: number;
   /** Overrides the strategy's own risk when set. */
   riskPct: number | null;
+  /** A fixed size for every trade (the paper account's 0.5 lot); null sizes each trade by risk. */
+  lots?: number | null;
   /** Dollars per ounce, paid once on entry. */
   spread: number;
   /** Dollars per lot, round trip. */
@@ -127,7 +129,7 @@ export async function backtest(
       continue;
     }
     const target = entry + side * dist * p.targetRR;
-    const lots = Math.floor(((equity * risk) / 100 / (dist * OZ_PER_LOT)) * 100) / 100;
+    const lots = costs.lots ? costs.lots : Math.floor(((equity * risk) / 100 / (dist * OZ_PER_LOT)) * 100) / 100;
     if (lots < 0.01) {
       skip("Below the 0.01 minimum lot");
       continue;

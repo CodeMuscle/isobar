@@ -558,7 +558,7 @@ function ManualForm({
     side: "1" as "1" | "-1",
     opened: toIstInput(now - 3_600_000),
     closed: toIstInput(now),
-    lots: "0.10",
+    lots: "0.50",
     entry: "",
     exit: "",
     stop: "",

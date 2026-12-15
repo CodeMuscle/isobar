@@ -51,6 +51,8 @@ export interface StrategyInput {
   candles: Candle[];
   tf: Timeframe;
   decimals: number;
+  /** The previous New York trading day's high and low, from daily history. When missing, the chart's own bars are used if they cover the whole day. */
+  prevDay?: { high: number; low: number } | null;
 }
 
 export interface StrategyResult {

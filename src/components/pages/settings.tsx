@@ -622,7 +622,7 @@ function HistoryPanel({ health, saved }: { health: Health | null; saved: string 
                 {cov.map((c) => (
                   <tr key={c.tf}>
                     <td className={td}>{c.tf}</td>
-                    <td className={cn(td, "font-mono")}>{formatNumber(c.count, 0)}</td>
+                    <td className={cn(td, "num")}>{formatNumber(c.count, 0)}</td>
                     <td className={cn(td, "whitespace-nowrap")}>{formatIstDate(c.first * 1000)}</td>
                     <td className={cn(td, "whitespace-nowrap")}>{formatIstDate(c.last * 1000)}</td>
                     <td className={cn(td, "text-muted-foreground max-w-[160px] truncate")} title={c.source}>

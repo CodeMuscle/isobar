@@ -7,10 +7,22 @@ import { instrumentMeta } from "@/lib/instruments";
 import { pnlAt } from "@/lib/account";
 import type { FeedState, InstrumentSnapshot } from "@/lib/types";
 import { formatNumber } from "@/lib/format";
-import { logOrder, pushAlert } from "./use-account";
-import { closePaper, openPaper } from "./use-desk";
+import { PAPER_LOTS, sequenceState } from "@/lib/sequence";
+import { guardStore, logOrder, pushAlert } from "./use-account";
+import { closePaper, deskStore, openPaper } from "./use-desk";
 
-export type OpenRequest = Omit<Position, "id" | "openedAt" | "entry"> & { requested?: number | null };
+/** `lots` is optional: every paper trade opens at PAPER_LOTS. */
+export type OpenRequest = Omit<Position, "id" | "openedAt" | "entry" | "lots"> & {
+  lots?: number;
+  requested?: number | null;
+};
+
+/** Why the trade sequence rule blocks a new paper trade right now, or null. */
+export function sequenceBlock(now = Date.now()): string | null {
+  if (!guardStore.get().sequenceRule) return null;
+  const s = sequenceState(deskStore.get(), now);
+  return s.allowNew ? null : `Trade sequence rule: ${s.detail}`;
+}
 
 /** Lots for a dollar risk, rounded down to 0.01 (0 when the stop distance is zero). */
 export function lotsFor(riskUsd: number, entry: number, stop: number, symbol: Position["symbol"]): number {
@@ -28,6 +40,7 @@ export function executeOpen(
   state: FeedState,
 ): { ok: true; position: Position } | { ok: false; error: string } {
   const meta = instrumentMeta(req.symbol);
+  req = { ...req, lots: PAPER_LOTS };
   const price = snap?.price ?? null;
   const reject = (error: string) => {
     logOrder({
@@ -35,7 +48,7 @@ export function executeOpen(
       symbol: req.symbol,
       side: req.side,
       kind: "open",
-      lots: req.lots,
+      lots: PAPER_LOTS,
       requested: req.requested ?? price,
       fill: null,
       spread: snap?.spread ?? null,
@@ -47,17 +60,18 @@ export function executeOpen(
   };
   if (price === null || !isUsable(state) || state === "closed")
     return reject("No live price: market closed or feed down");
-  if (!(req.lots > 0)) return reject("Lot size must be above zero");
   const bad = validateLevels(req.side, price, req.stop, req.target);
   if (bad) return reject(bad);
+  const seq = sequenceBlock();
+  if (seq) return reject(seq);
   const { requested, ...rest } = req;
-  const position = openPaper({ ...rest, entry: price });
+  const position = openPaper({ ...rest, lots: PAPER_LOTS, entry: price });
   logOrder({
     ticket: position.id.slice(0, 8),
     symbol: req.symbol,
     side: req.side,
     kind: "open",
-    lots: req.lots,
+    lots: PAPER_LOTS,
     requested: requested ?? price,
     fill: price,
     spread: snap?.spread ?? null,
@@ -67,7 +81,7 @@ export function executeOpen(
   });
   pushAlert(
     "entry",
-    `Entry executed: ${req.side > 0 ? "BUY" : "SELL"} ${req.lots.toFixed(2)} ${req.symbol} at ${formatNumber(price, meta.decimals)}`,
+    `Entry executed: ${req.side > 0 ? "BUY" : "SELL"} ${PAPER_LOTS.toFixed(2)} ${req.symbol} at ${formatNumber(price, meta.decimals)}`,
   );
   return { ok: true, position };
 }
@@ -75,7 +89,7 @@ export function executeOpen(
 export function executeClose(
   p: Position,
   snap: InstrumentSnapshot | undefined,
-  reason: "manual" | "stop" | "target" | "kill",
+  reason: "manual" | "stop" | "target" | "kill" | "rule",
   at?: number,
 ) {
   const price = at ?? snap?.price ?? null;
@@ -102,7 +116,9 @@ export function executeClose(
           ? "Take-profit"
           : reason === "kill"
             ? "Emergency close"
-            : "Manual",
+            : reason === "rule"
+              ? "Sequence rule"
+              : "Manual",
   });
   const sign = pnl >= 0 ? "+" : "−";
   const money = `${sign}$${formatNumber(Math.abs(pnl), 2)}`;
@@ -110,6 +126,11 @@ export function executeClose(
     pushAlert(
       "stop",
       `Stop-loss hit: ${p.symbol} ${p.lots.toFixed(2)} lot closed at ${formatNumber(price, meta.decimals)}, ${money}`,
+    );
+  if (reason === "rule")
+    pushAlert(
+      "rule",
+      `Sequence rule closed ${p.symbol} ${p.lots.toFixed(2)} lot at ${formatNumber(price, meta.decimals)}, ${money}`,
     );
   if (reason === "target")
     pushAlert(

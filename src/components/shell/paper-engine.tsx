@@ -22,8 +22,11 @@ import {
 import { useCalendar } from "@/hooks/use-calendar";
 import { deskStore } from "@/hooks/use-desk";
 import { useHistory } from "@/hooks/use-history";
+import { usePrevDay } from "@/hooks/use-prev-day";
 import { readOwnerKey } from "@/hooks/use-owner";
-import { executeClose, executeOpen, lotsFor } from "@/hooks/use-trading";
+import { executeClose, executeOpen } from "@/hooks/use-trading";
+import { pnlAt, riskAtEntry } from "@/lib/account";
+import { GOOD_PROFIT_R, PAPER_LOTS, sequenceState } from "@/lib/sequence";
 import { cn } from "@/lib/utils";
 
 const TICK_MS = 2_000;
@@ -99,9 +102,10 @@ export function PaperEngine() {
   const cal = useCalendar();
   const [bot] = botStore.use();
   const hist = useHistory("XAUUSD", bot.tf);
-  const latest = useRef({ stream, cal, hist });
+  const prevDay = usePrevDay();
+  const latest = useRef({ stream, cal, hist, prevDay });
   useEffect(() => {
-    latest.current = { stream, cal, hist };
+    latest.current = { stream, cal, hist, prevDay };
   });
 
   // Stops and targets: checked on every price update.
@@ -170,6 +174,26 @@ export function PaperEngine() {
         gs = guardStateStore.get();
       }
 
+      // The trade sequence rule: after two wins, open trades bank a good profit; after two losses and
+      // a third trade, everything still open closes.
+      if (guard.sequenceRule && desk.open.length) {
+        const seq = sequenceState(desk, now);
+        for (const p of desk.open) {
+          if (p.origin === "mt5" || p.origin === "import") continue;
+          const snap = s.instruments[p.symbol];
+          const px = snap?.price ?? null;
+          if (px === null) continue;
+          const pl = pnlAt(p, px);
+          const risk = riskAtEntry(p);
+          const good = risk ? pl >= risk * GOOD_PROFIT_R : pl > 0;
+          if (seq.closeAll || (seq.closeAtProfit && good)) {
+            const done = executeClose(p, snap, "rule");
+            if (done && botStore.get().status === "running")
+              logBot("info", `Sequence rule closed ${p.symbol} at ${formatNumber(done.exit, 2)}: ${seq.label}`);
+          }
+        }
+      }
+
       // Alerts that watch the market.
       const a = alertsStore.get().settings;
       if (spread !== null && spread > a.spreadAbove)
@@ -192,7 +216,7 @@ export function PaperEngine() {
       // Signals and the bot, on gold at the bot's timeframe.
       if (h.candles.length < 60) return;
       const b = botStore.get();
-      const res = runStrategies({ candles: h.candles, tf: b.tf, decimals: 2 });
+      const res = runStrategies({ candles: h.candles, tf: b.tf, decimals: 2, prevDay: latest.current.prevDay });
       const fresh = res.setups.filter(
         (x) =>
           x.status === "active" && x.entry !== null && x.stop !== null && x.target !== null && !b.seen.includes(x.id),
@@ -233,13 +257,11 @@ export function PaperEngine() {
           logBot("warn", `Entry skipped: ${now2.tradesToday} of ${settings.maxTrades} trades used today`);
           continue;
         }
-        const px = xau?.price ?? x.entry!;
-        const lots = lotsFor((now2.equity * settings.riskPct) / 100, px, x.stop!, "XAUUSD");
+        const lots = PAPER_LOTS;
         const r = executeOpen(
           {
             symbol: "XAUUSD",
             side: x.direction === "long" ? 1 : -1,
-            lots,
             stop: x.stop,
             target: x.target,
             strategy: x.strategy,

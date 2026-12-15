@@ -38,6 +38,7 @@ const REASON = {
   target: "Take-profit",
   kill: "Emergency close",
   import: "Imported",
+  rule: "Sequence rule",
 } as const;
 const dur = (ms: number) => {
   const d = splitDuration(Math.max(0, ms));
@@ -52,7 +53,7 @@ export function Positions() {
 
   return (
     <Page>
-      <PageHeader title="Open positions" subtitle="All symbols · paper account" />
+      <PageHeader title="Open positions" subtitle="Gold · paper account" />
       <PaperNotice />
       <StatGrid>
         <Stat

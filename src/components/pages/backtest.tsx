@@ -28,6 +28,8 @@ import { barsFor, coverage, onHistoryChange, type HistTf } from "@/lib/history-d
 import { latest, type Params } from "@/lib/rulebook";
 import { formatIstDate, formatIstDay, formatIstTime } from "@/lib/time";
 import type { Candle } from "@/lib/types";
+import { PAPER_LOTS } from "@/lib/sequence";
+import { ENTRY_TF } from "@/lib/strategies/gold-setups";
 import { cn } from "@/lib/utils";
 import { RuleTable } from "./rulebook";
 import { money, pf, rr } from "./strategy-analytics";
@@ -99,6 +101,7 @@ export function Backtest() {
   const [choice, setChoice] = useState<string | null>(null);
   const [cfg, setCfg] = useState({
     balance: "50000",
+    lots: PAPER_LOTS.toFixed(2),
     risk: "",
     spread: "0.20",
     commission: "7",
@@ -137,7 +140,8 @@ export function Backtest() {
   const costsOk =
     [cfg.balance, cfg.spread, cfg.commission, cfg.slippage].every((v) => Number.isFinite(n(v)) && n(v) >= 0) &&
     n(cfg.balance) > 0 &&
-    (cfg.risk === "" || (n(cfg.risk) > 0 && n(cfg.risk) <= 10));
+    (cfg.risk === "" || (n(cfg.risk) > 0 && n(cfg.risk) <= 10)) &&
+    (cfg.lots === "" || (n(cfg.lots) >= 0.01 && n(cfg.lots) <= 50));
   const canRun = Boolean(opt) && slice.length > 80 && costsOk && busy === null;
 
   const go = async (label: string, params: Params): Promise<Run> => {
@@ -147,6 +151,7 @@ export function Backtest() {
       {
         balance: n(cfg.balance),
         riskPct: cfg.risk === "" ? null : n(cfg.risk),
+        lots: cfg.lots === "" ? null : n(cfg.lots),
         spread: n(cfg.spread),
         commission: n(cfg.commission),
         slippage: n(cfg.slippage),
@@ -261,7 +266,15 @@ export function Backtest() {
                     onChange={(e) => setCfg({ ...cfg, balance: e.target.value })}
                   />
                 </Field>
-                <Field label="Risk per trade (%)" hint="Blank uses the strategy's own">
+                <Field label="Lots per trade" hint="Paper trades use 0.50 · blank sizes by risk">
+                  <input
+                    inputMode="decimal"
+                    className={inputCls}
+                    value={cfg.lots}
+                    onChange={(e) => setCfg({ ...cfg, lots: e.target.value })}
+                  />
+                </Field>
+                <Field label="Risk per trade (%)" hint="Used when lots is blank">
                   <input
                     inputMode="decimal"
                     className={inputCls}
@@ -319,7 +332,8 @@ export function Backtest() {
               </button>
               {!costsOk && (
                 <p className="text-down m-0 text-xs">
-                  Check the numbers: costs can&apos;t be negative and risk must be 10% or less.
+                  Check the numbers: costs can&apos;t be negative, risk must be 10% or less and lots between 0.01 and
+                  50.
                 </p>
               )}
             </div>
@@ -327,6 +341,12 @@ export function Backtest() {
         </Panel>
         <Panel title="Entry and exit rules">
           {opt ? <RuleTable p={opt.params} /> : <Empty>Pick a strategy.</Empty>}
+          {opt?.params.entry === "scanner" && ENTRY_TF[opt.params.scanner] === "5m" && (
+            <p className="border-amber/40 bg-amber/8 m-0 mt-3 rounded-[10px] border px-3 py-2 text-[13px]">
+              {opt.params.scanner} enters on 5M bars, and backtests here run on 1H and higher, so it can&apos;t be
+              tested yet. Its live setups and paper trades are on Signals and Strategy analytics.
+            </p>
+          )}
           <Note>
             The news filter uses the economic calendar the app has, which covers this week only. Edit these rules in the
             Strategy rulebook.
@@ -412,8 +432,8 @@ export function Backtest() {
           </TableWrap>
         )}
         <Note>
-          Both run on the settings above: same dates, timeframe, balance and costs. Each version uses its own risk per
-          trade unless you set one above.
+          Both run on the settings above: same dates, timeframe, balance, costs and lot size. With lots blank, each
+          version sizes trades by its own risk per trade unless you set one above.
         </Note>
       </Panel>
     </Page>

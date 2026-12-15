@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { nyClock, nyTime } from "@/lib/strategies/clock";
 import { aggregate, crtSignals } from "@/lib/strategies/crt";
 import { atr, ema, rsi } from "@/lib/strategies/indicators";
-import { runStrategies } from "@/lib/strategies";
+import { runStrategies, STRATEGY_NAMES } from "@/lib/strategies";
+import { liquiditySweepMss, prevDayReversal, supplyDemand, zones4h } from "@/lib/strategies/gold-setups";
 import { equalLevels, fvgs, structure, sweeps, swings } from "@/lib/strategies/structure";
 import type { Candle } from "@/lib/types";
 
@@ -153,5 +154,129 @@ describe("runStrategies", () => {
       }
     }
     expect(new Set(r.setups.map((s) => s.id)).size).toBe(r.setups.length);
+  });
+});
+
+describe("gold playbook setups", () => {
+  type Row = [number, number, number, number];
+  /** Splits each higher timeframe bar into `n` chart bars whose aggregate keeps its open, high, low and close. */
+  const split = (rows: Row[], start: number, size: number, n: number): Candle[] =>
+    rows.flatMap(([o, h, l, c], i) => {
+      const path = c >= o ? [o, l, h, c] : [o, h, l, c];
+      const pts = n === 3 ? path : [path[0], path[1], (path[1] + path[2]) / 2, path[2], path[3]];
+      return Array.from({ length: n }, (_, k) => ({
+        time: start + i * size + k * (size / n),
+        open: pts[k],
+        close: pts[k + 1],
+        high: Math.max(pts[k], pts[k + 1]),
+        low: Math.min(pts[k], pts[k + 1]),
+      }));
+    });
+  const start = Date.UTC(2026, 11, 14, 4) / 1000; // 4H aligned, 11 PM New York
+
+  /** 15M bars drifting around 2000, then a bar that wicks under the recent low and closes back above. */
+  const sweepSeries = (rally: number) => {
+    const rows: Row[] = Array.from({ length: 30 }, (_, i) => {
+      const x = 2000 + 6 * Math.sin(i / 2.2) - i * 0.2;
+      return [x - 0.5, x + 1, x - 1, x];
+    });
+    const low = Math.min(...rows.slice(-12).map((r) => r[2]));
+    const last = rows[rows.length - 1][3];
+    rows.push([last, last + 0.5, low - 3, last + 1]);
+    const c = split(rows, start, 900, 3);
+    let p = c[c.length - 1].close;
+    for (let k = 0; k < rally; k++) {
+      const o = p;
+      p += 2.5;
+      c.push({ time: c[c.length - 1].time + 300, open: o, high: p, low: o - 0.3, close: p });
+    }
+    return { c, low };
+  };
+
+  it("Liquidity Sweep + MSS: a 15M sweep and a fresh 5M shift is an active long at 1:3", () => {
+    const { c, low } = sweepSeries(3);
+    const s = liquiditySweepMss(c, "5m")[0];
+    expect(s).toMatchObject({ key: "mss", direction: "long", status: "active" });
+    expect(s.stop).toBeLessThan(low - 3);
+    expect((s.target! - s.entry!) / (s.entry! - s.stop)).toBeCloseTo(3);
+    const r = runStrategies({ candles: c, tf: "5m", decimals: 2 });
+    expect(r.setups.find((x) => x.strategy === "Liquidity Sweep + MSS")?.rr).toBeCloseTo(3);
+  });
+
+  it("Liquidity Sweep + MSS: an old shift is only a watch, and a 15M chart waits for the 5M entry", () => {
+    expect(liquiditySweepMss(sweepSeries(12).c, "5m")[0]?.status).toBe("watch");
+    const { c } = sweepSeries(0);
+    const c15 = aggregate(c, 900).map(({ time, open, high, low, close }) => ({ time, open, high, low, close }));
+    const s = liquiditySweepMss(c15, "15m")[0];
+    expect(s).toMatchObject({ status: "watch", entry: null, target: null });
+  });
+
+  it("Previous Day High/Low Reversal: a 15M rejection of PDH and a 5M break is an active short at 1:2 to 1:4", () => {
+    const rows: Row[] = Array.from({ length: 20 }, (_, i) => {
+      const x = 2035 + i * 0.6;
+      return [x - 0.4, x + 0.8, x - 0.8, x];
+    });
+    rows.push([2047, 2053, 2045.5, 2046]);
+    const c = split(rows, start, 900, 3);
+    let p = c[c.length - 1].close;
+    for (let k = 0; k < 3; k++) {
+      const o = p;
+      p -= 1.5;
+      c.push({ time: c[c.length - 1].time + 300, open: o, high: o + 0.2, low: p, close: p });
+    }
+    const s = prevDayReversal(c, "5m", { high: 2050, low: 2000 })[0];
+    expect(s).toMatchObject({ key: "pdhl", direction: "short", status: "active" });
+    expect(s.stop).toBeGreaterThan(2053);
+    const r = (s.entry! - s.target!) / (s.stop - s.entry!);
+    expect(r).toBeGreaterThanOrEqual(2 - 1e-9);
+    expect(r).toBeLessThanOrEqual(4 + 1e-9);
+    expect(prevDayReversal(c, "5m", null)).toEqual([]);
+  });
+
+  it("Supply and Demand: a 4H demand zone and a 1H rejection inside it is an active long", () => {
+    const rows: Row[] = [];
+    for (let i = 0; i < 22; i++) {
+      const x = 2000 + (i % 2 ? 1.5 : -1.5);
+      rows.push([x, x + 2, x - 2, x + (i % 2 ? -0.5 : 0.5)]);
+    }
+    rows.push([2001, 2003, 1998, 2000]); // base
+    rows.push([2000, 2016, 1999.5, 2015]); // impulse up
+    for (const x of [2020, 2026, 2030, 2026, 2021, 2016, 2011, 2007]) rows.push([x - 2, x + 1.5, x - 3, x]);
+    const c = split(rows, start, 14400, 4);
+    let p = c[c.length - 1].close;
+    for (const step of [-1.5, -1.5, -1]) {
+      const o = p;
+      p += step;
+      c.push({ time: c[c.length - 1].time + 3600, open: o, high: o + 0.3, low: p - 0.3, close: p });
+    }
+    c.push({ time: c[c.length - 1].time + 3600, open: p, high: p + 0.5, low: 2000.5, close: 2003.5 });
+    const z = zones4h(
+      aggregate(c, 14400).map(({ time, open, high, low, close }) => ({ time, open, high, low, close })),
+    );
+    expect(z.some((x) => x.kind === "demand" && x.proximal === 2001 && x.distal === 1998)).toBe(true);
+    const s = supplyDemand(c, "1h").find((x) => x.direction === "long");
+    expect(s).toMatchObject({ key: "snd", status: "active" });
+    expect(s!.stop).toBeLessThan(1998);
+    const r = (s!.target! - s!.entry!) / (s!.entry! - s!.stop);
+    expect(r).toBeGreaterThanOrEqual(2 - 1e-9);
+    expect(r).toBeLessThanOrEqual(4 + 1e-9);
+  });
+
+  it("Supply and Demand needs enough 4H history", () => {
+    expect(
+      supplyDemand(
+        bars(
+          Array.from({ length: 50 }, () => at(2000)),
+          start,
+          3600,
+        ),
+        "1h",
+      ),
+    ).toEqual([]);
+  });
+
+  it("lists the three setups for pickers and analytics", () => {
+    for (const n of ["Liquidity Sweep + MSS", "Previous Day High/Low Reversal", "Supply and Demand"])
+      expect(STRATEGY_NAMES).toContain(n);
   });
 });

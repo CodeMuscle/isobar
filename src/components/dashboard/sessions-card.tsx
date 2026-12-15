@@ -1,98 +1,94 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
+import Link from "next/link";
 import { Card, CardTitle } from "@/components/ui/card";
 import { useNow } from "@/hooks/use-now";
 import { fxWeek, overlapToday, sessionStates } from "@/lib/sessions";
 import { formatIstTime, pad2, splitDuration } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
-const pct = (ms: number, dayStart: number) => ((ms - dayStart) / 864e5) * 100;
-
 function inTime(ms: number) {
   const d = splitDuration(ms);
-  return d.days
-    ? `${d.days}d ${d.hours}h`
-    : d.hours
-      ? `${d.hours}h ${pad2(d.minutes)}m`
-      : `${d.minutes}m ${pad2(d.seconds)}s`;
+  return d.days ? `${d.days}d ${d.hours}h` : `${d.hours}h ${pad2(d.minutes)}m`;
 }
 
-/** Live session clock. Computed from each city's own time zone, so it stays right across DST changes. */
+/** The three sessions that move gold: Tokyo (Asia), London and New York. */
+const GOLD_SESSIONS = ["tokyo", "london", "newyork"];
+
+/** Live session cards. Each city's hours come from its own time zone, so they stay right across DST changes. */
 export function SessionsCard() {
   const now = useNow();
   if (!now) return <Card aria-label="Market sessions" className="min-h-[220px]" />;
 
-  const { dayStart, sessions } = sessionStates(now);
+  const { sessions } = sessionStates(now);
   const week = fxWeek(now);
   const byId = Object.fromEntries(sessions.map((s) => [s.def.id, s]));
+  const shown = GOLD_SESSIONS.map((id) => byId[id]).filter(Boolean);
+  const openNames = shown.filter((s) => s.open).map((s) => s.def.name);
   const overlap = overlapToday(byId.london, byId.newyork);
-  const nowPct = pct(now, dayStart);
+  const status = !week.open
+    ? `Market closed · opens in ${inTime(week.next - now)}`
+    : openNames.length
+      ? `${openNames.join(" and ")} open`
+      : "Between sessions";
 
   return (
     <Card aria-label="Market sessions" data-testid="sessions">
-      <div className="flex items-center justify-between gap-2.5">
-        <CardTitle>Market sessions · IST</CardTitle>
-        <Badge variant={week.open ? "up" : "default"} data-state={week.open ? "live" : "closed"}>
-          {week.open
-            ? `Forex open · closes in ${inTime(week.next - now)}`
-            : `Forex closed · opens in ${inTime(week.next - now)}`}
-        </Badge>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-baseline gap-2.5">
+          <CardTitle>Market sessions</CardTitle>
+          <span className="text-muted-foreground text-xs" data-state={week.open ? "live" : "closed"}>
+            {status}
+          </span>
+        </div>
+        <Link href="/session-clock" className="text-primary text-[13px] no-underline hover:underline">
+          Session clock ›
+        </Link>
       </div>
-      <div className="mt-3 grid gap-2.5">
-        {sessions.map((s) => (
-          <div key={s.def.id}>
-            <div className="flex items-center justify-between gap-2 text-[13px]">
-              <span className="flex min-w-0 items-center gap-2">
-                <b className="font-medium whitespace-nowrap">{s.def.name}</b>
-                <Badge variant={s.open ? "up" : "default"}>{s.open ? "Open" : "Closed"}</Badge>
-                {s.focus && (
-                  <span className="num text-muted-foreground truncate text-[11px]">
-                    {formatIstTime(s.focus.start)}–{formatIstTime(s.focus.end)}
-                  </span>
-                )}
-              </span>
+      <div className="mt-3.5 grid grid-cols-3 gap-3 @max-[700px]:grid-cols-1">
+        {shown.map((s) => {
+          const w = s.focus;
+          const elapsed = s.open && w ? Math.min(100, ((now - w.start) / (w.end - w.start)) * 100) : 0;
+          return (
+            <div
+              key={s.def.id}
+              className={cn("bg-muted rounded-xl border px-4 py-3.5", s.open && "border-up/45 bg-up/5")}
+              data-session={s.def.id}
+            >
+              <div className="flex items-center gap-2 text-[13px] font-medium">
+                <span className={cn("size-2 rounded-full", s.open ? "bg-up" : "bg-faint")} />
+                {s.def.name}
+              </div>
+              <div className={cn("mt-1.5 text-xl font-semibold", s.open ? "text-up" : "text-foreground")}>
+                {s.open ? "Open" : "Closed"}
+              </div>
               {s.next && (
-                <span className="num text-muted-foreground text-[11px] whitespace-nowrap">
+                <div className="num text-[13px]">
                   {s.open ? "closes" : "opens"} in {inTime(s.next - now)}
-                </span>
+                </div>
+              )}
+              {w && (
+                <div className="num text-muted-foreground text-xs">
+                  {formatIstTime(w.start)}–{formatIstTime(w.end)} IST
+                </div>
+              )}
+              {s.open && (
+                <div
+                  className="bg-border mt-2.5 h-0.5 overflow-hidden rounded-sm"
+                  title="How much of the session has passed"
+                >
+                  <i className="bg-up block h-full" style={{ width: `${elapsed}%` }} />
+                </div>
               )}
             </div>
-            <div className="bg-muted relative mt-1 h-2.5 overflow-hidden rounded-[5px]">
-              {s.today.map((w) => (
-                <i
-                  key={w.start}
-                  className={cn(
-                    "absolute inset-y-0 rounded-[5px]",
-                    s.open && now >= w.start && now < w.end ? "bg-up" : "bg-accent",
-                  )}
-                  style={{
-                    left: `${pct(w.start, dayStart)}%`,
-                    width: `${pct(w.end, dayStart) - pct(w.start, dayStart)}%`,
-                  }}
-                />
-              ))}
-              <em className="bg-foreground absolute inset-y-0 z-10 w-0.5" style={{ left: `${nowPct}%` }} />
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
-      <div className="num text-muted-foreground mt-1.5 flex justify-between text-[10px]">
-        <span>12 AM</span>
-        <span>6 AM</span>
-        <span>12 PM</span>
-        <span>6 PM</span>
-        <span>12 AM</span>
-      </div>
-      {overlap && (
-        <p className="text-muted-foreground mt-2 mb-0 text-xs">
-          London–New York overlap today:{" "}
-          <b className="num text-foreground font-medium">
-            {formatIstTime(overlap.start)}–{formatIstTime(overlap.end)}
-          </b>
-          , usually the busiest hours for gold and indices.
-        </p>
-      )}
+      <p className="text-muted-foreground mt-3 mb-0 text-[11px]">
+        Live from your device clock, shown in IST. Weekdays only, with daylight saving applied.
+        {overlap &&
+          ` London–New York overlap today ${formatIstTime(overlap.start)}–${formatIstTime(overlap.end)}, usually gold's busiest hours.`}
+      </p>
     </Card>
   );
 }

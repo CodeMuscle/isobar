@@ -115,6 +115,7 @@ export function SessionClock() {
     ? (cal.data?.events ?? []).find(
         (e) =>
           e.impact === "high" &&
+          e.currency === "USD" &&
           e.time >= nextWindow.start &&
           e.time < nextWindow.end + 3 * 864e5 &&
           inDailyWindow(e.time, best!.start, best!.len),

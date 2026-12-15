@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ClosedTrade, Desk, Position } from "./desk";
 import { instrumentMeta } from "./instruments";
+import { sequenceState, type SequenceState } from "./sequence";
 import { SESSIONS, sessionWindows } from "./sessions";
 import { istDayStart } from "./time";
 import type { CalendarEvent, InstrumentId } from "./types";
@@ -38,6 +39,8 @@ export const guardSchema = z.object({
   newsAfter: z.number().int().nonnegative(),
   newsBlock: z.boolean(),
   sessions: z.object({ asian: z.boolean(), london: z.boolean(), newyork: z.boolean(), between: z.boolean() }),
+  /** The trade sequence rule (two wins stop the day, two losses allow one more, then close all). */
+  sequenceRule: z.boolean().default(true),
 });
 export type Guard = z.infer<typeof guardSchema>;
 export const DEFAULT_GUARD: Guard = {
@@ -52,6 +55,7 @@ export const DEFAULT_GUARD: Guard = {
   newsAfter: 15,
   newsBlock: true,
   sessions: { asian: true, london: true, newyork: true, between: false },
+  sequenceRule: true,
 };
 
 export const guardStateSchema = z.object({
@@ -95,6 +99,8 @@ export interface Summary {
   consecutiveLosses: number;
   dayStartBalance: number;
   peakEquity: number;
+  /** Today's trade sequence (two wins, two losses, or one of each). */
+  sequence: SequenceState;
 }
 
 export function summarize(
@@ -147,6 +153,7 @@ export function summarize(
     consecutiveLosses,
     dayStartBalance: balance - bookedToday,
     peakEquity: peak,
+    sequence: sequenceState(desk, now),
   };
 }
 
@@ -269,6 +276,18 @@ export function guardChecks(
       value: `${s.consecutiveLosses} of ${guard.maxConsecLosses}`,
       detail: "Counted from the latest closed trade",
     },
+    ...(guard.sequenceRule
+      ? [
+          {
+            id: "sequence",
+            label: "Trade sequence rule",
+            ok: s.sequence.allowNew,
+            warn: s.sequence.closeAtProfit,
+            value: `${s.sequence.label} · ${s.sequence.taken} of 3 today`,
+            detail: s.sequence.detail,
+          },
+        ]
+      : []),
     {
       id: "spread",
       label: "Spread limit",

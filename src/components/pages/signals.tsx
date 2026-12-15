@@ -6,8 +6,10 @@ import { Chip, Empty, Note, Page, PageHeader, Panel, Seg, Stat, StatGrid } from 
 import { StatusChip } from "@/components/dashboard/status-chip";
 import { useAccount } from "@/hooks/use-account";
 import { useHistory, useLive } from "@/hooks/use-history";
+import { usePrevDay } from "@/hooks/use-prev-day";
 import { localStore } from "@/hooks/use-local";
-import { executeOpen, lotsFor } from "@/hooks/use-trading";
+import { executeOpen } from "@/hooks/use-trading";
+import { PAPER_LOTS } from "@/lib/sequence";
 import { confirmations, type Check } from "@/lib/confirm";
 import { formatNumber, signed } from "@/lib/format";
 import { runStrategies, type Setup } from "@/lib/strategies";
@@ -55,10 +57,11 @@ const left = (ms: number) => {
 
 export function Signals() {
   const live = useLive("XAUUSD");
-  const { summary, settings, now } = useAccount();
+  const { settings, now } = useAccount();
   const m5 = useHistory("XAUUSD", "5m");
   const m15 = useHistory("XAUUSD", "15m");
   const h1 = useHistory("XAUUSD", "1h");
+  const prevDay = usePrevDay();
   const [decisions, setDecisions] = decisionsStore.use();
   const [side, setSide] = useState<"all" | "long" | "short">("all");
   const [show, setShow] = useState<"active" | "open" | "all">("active");
@@ -74,7 +77,7 @@ export function Signals() {
     for (const t of TFS) {
       const c = by[t.tf];
       if (c.length < 60) continue;
-      for (const s of runStrategies({ candles: c, tf: t.tf, decimals: 2 }).setups) {
+      for (const s of runStrategies({ candles: c, tf: t.tf, decimals: 2, prevDay }).setups) {
         if (s.entry === null || s.stop === null) continue;
         out.push({
           s,
@@ -87,7 +90,7 @@ export function Signals() {
       }
     }
     return out.sort((a, b) => b.s.time - a.s.time);
-  }, [c5, c15, c1]);
+  }, [c5, c15, c1, prevDay]);
 
   const price = live.price;
   const fresh = rows.filter((r) => r.until > now);
@@ -101,7 +104,7 @@ export function Signals() {
   const decide = (r: Row, d: "accept" | "reject") => setDecisions((x) => ({ ...x, [r.s.id]: { d, at: now } }));
   const trade = (r: Row) => {
     const px = live.price ?? r.s.entry!;
-    const lots = lotsFor((summary.equity * settings.riskPct) / 100, px, r.s.stop!, "XAUUSD");
+    const lots = PAPER_LOTS;
     const target =
       r.s.target ??
       (r.s.direction === "long"
@@ -111,7 +114,6 @@ export function Signals() {
       {
         symbol: "XAUUSD",
         side: r.s.direction === "long" ? 1 : -1,
-        lots,
         stop: r.s.stop,
         target,
         strategy: r.s.strategy,

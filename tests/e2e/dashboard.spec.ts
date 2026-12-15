@@ -14,14 +14,17 @@ test.describe("with live upstreams (mocked)", () => {
     await expect(page.getByTestId("news-band")).toContainText("CPI m/m");
     await expect(page.getByTestId("news-band")).toContainText("Higher than 0.3%");
     await expect(page.getByTestId("ohlc")).toContainText(/O \d/);
-    await expect(page.getByTestId("calendar")).toContainText("Claimant Count Change");
+    // Gold only: the home calendar keeps US releases.
+    await expect(page.getByTestId("calendar")).toContainText("Core CPI m/m");
+    await expect(page.getByTestId("calendar")).not.toContainText("Claimant Count Change");
+    await expect(page.getByTestId("news-band")).toContainText("Dollar up → Gold down");
     await expect(page.getByTestId("ticker-WTOIL")).toHaveAttribute("title", "biquote");
   });
 
   test("live chart, strategy scanner and news", async ({ page }) => {
     await page.goto(LIVE);
     const chart = page.getByTestId("live-chart");
-    await expect(chart).toContainText("Live chart");
+    await expect(chart).toContainText("Live gold chart");
     await expect(page.getByTestId("last-tick")).toContainText(
       /Last tick \d{1,2}:\d{2}:\d{2}\.\d{3} [AP]M IST · biquote/,
       {
@@ -36,9 +39,11 @@ test.describe("with live upstreams (mocked)", () => {
     const news = page.getByTestId("news");
     await expect(news.locator("[data-state]").first()).toHaveAttribute("data-state", "live");
     await expect(news).toContainText("Gold climbs as traders price in a Fed rate cut");
-    await news.getByRole("tab", { name: "Oil" }).click();
-    await expect(news).toContainText("OPEC+");
+    // Gold only: oil and Nasdaq stories stay off the home page.
+    await expect(news).not.toContainText("OPEC+");
     await expect(news).not.toContainText("Nvidia");
+    await news.getByRole("tab", { name: "Gold", exact: true }).click();
+    await expect(news).toContainText("Gold climbs");
   });
 
   test("planned stream rotation reconnects without a gap", async ({ page }) => {
@@ -65,6 +70,7 @@ test.describe("with live upstreams (mocked)", () => {
     await page.getByLabel("Stop").fill("4000");
     await page.getByRole("button", { name: "Buy XAUUSD" }).click();
     await expect(page.getByTestId("position")).toHaveCount(1);
+    await expect(page.getByTestId("position")).toContainText("0.50 lot");
     await page.getByRole("button", { name: "Close XAUUSD position" }).click();
     await expect(page.getByTestId("position")).toHaveCount(0);
   });

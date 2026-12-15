@@ -20,43 +20,107 @@ import type { ClosedTrade } from "@/lib/desk";
 import { formatNumber, signed } from "@/lib/format";
 import { formatIstDay } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { PAPER_LOTS } from "@/lib/sequence";
+import { GOLD_SETUPS, PLAN_BY_NAME } from "@/lib/strategies/gold-setups";
 import { usePerfFilter } from "./perf-filter";
+import { StrategyChart } from "./strategy-chart";
 
 export const money = (v: number) => signed(v, 2, "$");
 export const pf = (v: number | null) => (v === null ? "—" : v === Infinity ? "∞" : v.toFixed(2));
 export const rr = (v: number | null) => (v === null ? "—" : `1:${v.toFixed(1)}`);
 const MIN_RANKED = 5;
 
-export function StrategyAnalytics() {
-  const { trades, all, controls, settings, ready } = usePerfFilter();
-  const s = stats(trades, settings.startBalance);
-  const curve = equityCurve(trades, settings.startBalance);
+/** What each strategy trades on, shown under its name. The playbook setups always appear, even before a trade. */
+const PLAYBOOK = Object.values(GOLD_SETUPS).map((g) => g.name);
+function planOf(name: string, ts: ClosedTrade[]): string {
+  if (PLAN_BY_NAME[name]) return PLAN_BY_NAME[name];
+  if (name === "Manual") return "Your own entries";
+  const tfs = [...new Set(ts.map((t) => t.tf).filter(Boolean))].map((t) => t!.toUpperCase());
+  const avg = stats(ts, 0).avgRR;
+  return [tfs.length ? `${tfs.join(", ")} setup` : "Scanner setup", avg !== null ? `Avg target ${rr(avg)}` : null]
+    .filter(Boolean)
+    .join(" · ");
+}
 
-  const by = [...new Set(all.map(strategyOf))].map((name) => {
+export function StrategyAnalytics() {
+  const { trades, all, gold, controls, settings, ready, strategy, setStrategy } = usePerfFilter(PLAYBOOK);
+  const picked = strategy === "all" ? null : strategy;
+  const s = stats(trades, settings.startBalance);
+  // A single strategy's curve is its running P/L from $0; all strategies show account equity.
+  const base = picked ? 0 : settings.startBalance;
+  const curve = equityCurve(trades, base);
+
+  const names = [...new Set([...PLAYBOOK, ...all.map(strategyOf)])];
+  const by = names.map((name) => {
     const ts = all.filter((t) => strategyOf(t) === name);
-    return { name, ts, s: stats(ts, settings.startBalance) };
+    return { name, ts, s: stats(ts, settings.startBalance), plan: planOf(name, ts) };
   });
   const ranked = by
     .filter((x) => x.s.trades >= MIN_RANKED)
     .sort((a, b) => (b.s.expectancy ?? 0) - (a.s.expectancy ?? 0));
   const best = ranked[0];
   const worst = ranked.length > 1 ? ranked[ranked.length - 1] : null;
+  const pickedRow = picked ? by.find((x) => x.name === picked) : null;
+  const toggle = (name: string) => setStrategy(picked === name ? "all" : name);
 
   return (
     <Page>
-      <PageHeader title="Strategy analytics" subtitle="Closed trades · paper account" />
+      <PageHeader title="Strategy analytics" subtitle="Gold trades · paper account" />
       <PaperNotice />
-      {controls}
+      <Panel>{controls}</Panel>
+
+      <Panel
+        title="Strategies"
+        right={
+          picked ? (
+            <a href="#strategy-chart" className="text-primary text-[13px] no-underline hover:underline">
+              {picked} chart ↓
+            </a>
+          ) : (
+            <span className="text-muted-foreground text-xs">Pick one to filter and chart it</span>
+          )
+        }
+      >
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3" data-testid="strategy-cards">
+          {by.map((x) => (
+            <button
+              key={x.name}
+              type="button"
+              aria-pressed={picked === x.name}
+              onClick={() => toggle(x.name)}
+              className={cn(
+                "bg-muted hover:border-primary/60 flex min-h-11 flex-col items-start gap-0.5 rounded-xl border px-4 py-3 text-left",
+                picked === x.name && "border-primary",
+              )}
+            >
+              <b className="text-[15px] font-semibold">{x.name}</b>
+              <span className="text-muted-foreground text-[12.5px]">{x.plan}</span>
+              <span className="text-muted-foreground mt-1 text-[12.5px]">
+                {x.s.trades ? (
+                  <>
+                    {x.s.trades} trade{x.s.trades === 1 ? "" : "s"} · {Math.round(x.s.winRate ?? 0)}% won ·{" "}
+                    <b className={cn("num font-semibold", x.s.net >= 0 ? "text-up" : "text-down")}>{money(x.s.net)}</b>
+                  </>
+                ) : (
+                  "No closed trades in this range"
+                )}
+              </span>
+            </button>
+          ))}
+        </div>
+      </Panel>
+
       {!ready ? null : trades.length === 0 ? (
         <Panel>
           <Empty>
-            No closed trades in this range. Trades appear here as the bot, signals or you close paper positions. You can
-            also import a CSV in the Journal.
+            {picked
+              ? `No closed ${picked} trades in this range. They appear as the bot, a signal or you close paper trades on this setup.`
+              : "No closed gold trades in this range. Trades appear here as the bot, signals or you close paper positions. You can also import a CSV in the Journal."}
           </Empty>
         </Panel>
       ) : (
         <>
-          <div className="grid grid-cols-5 gap-3 @max-[1200px]:grid-cols-3 @max-[560px]:grid-cols-2">
+          <div className="grid grid-cols-6 gap-3 @max-[1300px]:grid-cols-4 @max-[900px]:grid-cols-3 @max-[560px]:grid-cols-2">
             <Stat label="Total trades" value={s.trades} sub="Closed in range" />
             <Stat
               label="Winning trades"
@@ -75,19 +139,21 @@ export function StrategyAnalytics() {
               value={s.winRate !== null ? `${Math.round(s.winRate)}%` : "—"}
               sub={`${s.wins} of ${s.trades}`}
             />
+            <Stat label="Net profit" value={money(s.net)} tone={s.net >= 0 ? "up" : "down"} />
+            <Stat label="Gross profit" value={`$${formatNumber(s.grossProfit, 2)}`} tone="up" />
+            <Stat label="Gross loss" value={money(-s.grossLoss)} tone={s.grossLoss > 0 ? "down" : undefined} />
             <Stat
-              label="Net profit"
-              value={money(s.net)}
-              tone={s.net >= 0 ? "up" : "down"}
-              sub={`Gross ${money(s.grossProfit)} / ${money(-s.grossLoss)}`}
+              label="Profit factor"
+              value={pf(s.profitFactor)}
+              tone={s.profitFactor === null ? undefined : s.profitFactor >= 1 ? "up" : "down"}
+              sub="Gross profit ÷ gross loss"
             />
-            <Stat label="Profit factor" value={pf(s.profitFactor)} sub="Gross profit ÷ gross loss" />
             <Stat label="Average R:R" value={rr(s.avgRR)} sub="Planned at entry" />
             <Stat
               label="Maximum drawdown"
               value={money(-s.maxDD)}
               tone={s.maxDD > 0 ? "down" : undefined}
-              sub={`${s.maxDDPct.toFixed(1)}% from peak equity`}
+              sub={picked ? "From peak closed P/L" : `${s.maxDDPct.toFixed(1)}% from peak equity`}
             />
             <Stat
               label="Expectancy per trade"
@@ -95,6 +161,7 @@ export function StrategyAnalytics() {
               tone={(s.expectancy ?? 0) >= 0 ? "up" : "down"}
               sub={s.expectancyR !== null ? `${signed(s.expectancyR, 2)}R per trade` : "Needs stops to measure R"}
             />
+            <Stat label="Lot size" value={`${formatNumber(PAPER_LOTS, 2)} lot`} sub="Every paper trade" />
           </div>
 
           <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4 @max-[1000px]:grid-cols-1">
@@ -109,7 +176,7 @@ export function StrategyAnalytics() {
               }
             >
               <LineChart
-                label="Equity after each closed trade"
+                label={picked ? `Running P/L of ${picked}` : "Equity after each closed trade"}
                 height={240}
                 times={[
                   trades.length ? Math.min(...trades.map((t) => t.closedAt)) / 1000 - 1 : 0,
@@ -118,28 +185,63 @@ export function StrategyAnalytics() {
                 fmt={(v) => `$${Math.round(v).toLocaleString("en-US")}`}
                 series={[
                   {
-                    label: "Equity",
-                    values: [settings.startBalance, ...curve.map((c) => c.equity)],
-                    color: "var(--color-primary)",
+                    label: picked ? "P/L" : "Equity",
+                    values: [base, ...curve.map((c) => c.equity)],
+                    color: s.net >= 0 ? "var(--color-up)" : "var(--color-down)",
                     width: 2,
                   },
                 ]}
-                hlines={[{ value: settings.startBalance, label: "Start", tone: "muted" }]}
+                hlines={[{ value: base, label: picked ? "$0" : "Start", tone: "muted" }]}
               />
-              <Note>Account equity after each closed trade, from the starting balance.</Note>
+              <Note>
+                {picked
+                  ? `Running profit and loss of ${picked} after each closed trade.`
+                  : "Account equity after each closed trade, from the starting balance."}
+              </Note>
             </Panel>
-            <Panel title="Which strategy works best">
-              {best ? (
-                <div className="grid gap-4 text-[13px]">
+            <Panel title={picked ? "This strategy" : "Which strategy works best"}>
+              {pickedRow ? (
+                <div className="grid gap-3 text-[13px]">
                   <div>
+                    <b
+                      className={cn(
+                        "block text-[22px] font-bold",
+                        (pickedRow.s.expectancy ?? 0) >= 0 ? "text-up" : "text-down",
+                      )}
+                    >
+                      {pickedRow.name}
+                    </b>
+                    <span className="text-muted-foreground block text-xs">{pickedRow.plan}</span>
+                    <span className="text-muted-foreground text-xs">
+                      {line(pickedRow.s)}
+                      {pickedRow.s.trades < MIN_RANKED ? ` · only ${pickedRow.s.trades} trades, so a rough read` : ""}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground text-xs">Where it can improve</span>
+                    <ul className="m-0 mt-1 grid gap-1 pl-4">
+                      {advice(pickedRow.ts, pickedRow.s).map((a) => (
+                        <li key={a}>{a}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <Link href="/rulebook" className="text-primary text-[13px] hover:underline">
+                    Open the strategy rulebook
+                  </Link>
+                </div>
+              ) : best ? (
+                <div className="grid gap-3 text-[13px]">
+                  <div className="bg-muted rounded-xl border px-3.5 py-3">
                     <span className="text-muted-foreground text-xs">Best performer</span>
-                    <b className="text-up block text-[15px] font-semibold">{best.name}</b>
+                    <b className="text-up block text-[22px] font-bold">{best.name}</b>
+                    <span className="text-muted-foreground block text-xs">{best.plan}</span>
                     <span className="text-muted-foreground text-xs">{line(best.s)}</span>
                   </div>
                   {worst && (worst.s.expectancy ?? 0) < (best.s.expectancy ?? 0) && (
-                    <div>
+                    <div className="bg-muted rounded-xl border px-3.5 py-3">
                       <span className="text-muted-foreground text-xs">Needs improvement</span>
-                      <b className="text-down block text-[15px] font-semibold">{worst.name}</b>
+                      <b className="text-down block text-[22px] font-bold">{worst.name}</b>
+                      <span className="text-muted-foreground block text-xs">{worst.plan}</span>
                       <span className="text-muted-foreground text-xs">{line(worst.s)}</span>
                       <ul className="m-0 mt-2 grid gap-1 pl-4">
                         {advice(worst.ts, worst.s).map((a) => (
@@ -154,7 +256,7 @@ export function StrategyAnalytics() {
                 </div>
               ) : (
                 <p className="text-muted-foreground m-0 text-[13px]">
-                  A strategy needs at least {MIN_RANKED} closed trades in the range to be ranked.
+                  A strategy needs at least {MIN_RANKED} closed trades in the range to be ranked. Try a longer range.
                 </p>
               )}
             </Panel>
@@ -183,15 +285,30 @@ export function StrategyAnalytics() {
                   </tr>
                 </thead>
                 <tbody>
-                  {[...by]
+                  {by
+                    .filter((x) => x.s.trades && (!picked || x.name === picked))
                     .sort(
                       (a, b) =>
                         (b.s.trades >= MIN_RANKED ? 1 : 0) - (a.s.trades >= MIN_RANKED ? 1 : 0) ||
                         (b.s.expectancy ?? 0) - (a.s.expectancy ?? 0),
                     )
                     .map((x) => (
-                      <tr key={x.name}>
-                        <td className={cn(td, "font-sans")}>{x.name}</td>
+                      <tr
+                        key={x.name}
+                        onClick={() => toggle(x.name)}
+                        className={cn("hover:bg-muted/60 cursor-pointer", picked === x.name && "bg-primary/7")}
+                      >
+                        <td className={cn(td, "min-w-[190px] font-sans")}>
+                          <button
+                            type="button"
+                            className="text-left"
+                            onClick={(e) => (e.stopPropagation(), toggle(x.name))}
+                            aria-pressed={picked === x.name}
+                          >
+                            <span className="block">{x.name}</span>
+                            <span className="text-muted-foreground block text-xs">{x.plan}</span>
+                          </button>
+                        </td>
                         <td className={cn(td, "text-right")}>{x.s.trades}</td>
                         <td className={cn(td, "text-right")}>
                           {x.s.winRate !== null ? `${Math.round(x.s.winRate)}%` : "—"}
@@ -206,12 +323,14 @@ export function StrategyAnalytics() {
                         </td>
                         <td className={cn(td, "text-right")}>{money(-x.s.maxDD)}</td>
                         <td className={td}>
-                          {x.s.trades < MIN_RANKED ? (
-                            <Chip>Too few</Chip>
-                          ) : x === best ? (
+                          {x === best ? (
                             <Chip tone="up">Best</Chip>
-                          ) : (x.s.expectancy ?? 0) > 0 ? (
-                            <Chip tone="blue">Profitable</Chip>
+                          ) : x === worst && (x.s.expectancy ?? 0) < (best?.s.expectancy ?? 0) ? (
+                            <Chip tone="down">Needs work</Chip>
+                          ) : x.s.trades < MIN_RANKED ? (
+                            <Chip>Too few trades</Chip>
+                          ) : x.s.net >= 0 ? (
+                            <Chip tone="up">Profitable</Chip>
                           ) : (
                             <Chip tone="down">Losing</Chip>
                           )}
@@ -223,9 +342,18 @@ export function StrategyAnalytics() {
             </TableWrap>
             <Note>
               Ranked by expectancy per trade. Strategies need at least {MIN_RANKED} trades in the range to be ranked.
+              Click a strategy to filter the page and chart its trades below.
             </Note>
           </Panel>
         </>
+      )}
+
+      {picked ? (
+        <StrategyChart strategy={picked} trades={gold.filter((t) => strategyOf(t) === picked)} />
+      ) : (
+        <Panel title="Strategy chart">
+          <Empty>Pick a strategy above to see its live setup and its paper trades on the gold chart.</Empty>
+        </Panel>
       )}
     </Page>
   );

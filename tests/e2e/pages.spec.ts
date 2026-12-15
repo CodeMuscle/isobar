@@ -113,10 +113,34 @@ test("journal imports an MT5 CSV, adds a manual trade and exports", async ({ pag
   await expect(page.locator("p[role=alert]")).toHaveText("Stop must be above entry for a short");
   await page.getByLabel("Stop loss").fill("4175");
   await page.getByRole("button", { name: "Add to journal" }).click();
-  await expect(page.getByText(/^2 trades · net/)).toContainText("+$700.00");
+  // The manual form defaults to 0.50 lot: $600 imported plus $500 on this short.
+  await expect(page.getByText(/^2 trades · net/)).toContainText("+$1,100.00");
 
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export CSV report" }).click();
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/^isobar-journal-\d{4}-\d{2}-\d{2}\.csv$/);
+});
+
+test("clicking a strategy shows its gold chart with timeframe tabs on the chart", async ({ page }) => {
+  await page.goto(`${LIVE}/strategy-analytics`);
+  const cards = page.getByTestId("strategy-cards");
+  for (const name of ["Liquidity Sweep + MSS", "Previous Day High/Low Reversal", "Supply and Demand"])
+    await expect(cards).toContainText(name);
+  await expect(page.getByTestId("strategy-chart")).toHaveCount(0);
+  await cards.getByRole("button", { name: /Supply and Demand/ }).click();
+  const chart = page.getByTestId("strategy-chart");
+  await expect(chart).toBeVisible();
+  // The tabs sit inside the chart's own box; Supply and Demand opens on its 1H confirmation timeframe.
+  const tabs = chart.getByRole("group", { name: "Chart timeframe" });
+  await expect(tabs.getByRole("button", { name: "1H" })).toHaveAttribute("aria-pressed", "true");
+  await tabs.getByRole("button", { name: "4H" }).click();
+  await expect(tabs.getByRole("button", { name: "4H" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("risk guard shows the trade sequence rule and paper trades are 0.50 lot", async ({ page }) => {
+  await page.goto(`${LIVE}/risk-guard`);
+  await expect(page.getByText("Trade sequence rule").first()).toBeVisible();
+  await page.goto(`${LIVE}/risk-sizing`);
+  await expect(page.getByRole("button", { name: /Open 0\.50 lot paper trade/ })).toBeVisible();
 });

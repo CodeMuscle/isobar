@@ -1,5 +1,6 @@
 "use client";
 
+import { PAPER_LOTS, SEQUENCE_MAX } from "@/lib/sequence";
 import Link from "next/link";
 import { useState } from "react";
 import {
@@ -228,13 +229,13 @@ export function AlgoBot() {
           <dl className="num m-0 mt-3 grid grid-cols-3 gap-3 border-t pt-3 text-xs">
             <div>
               <dt className="text-muted-foreground">Trades today</dt>
-              <dd className="m-0 mt-0.5 text-base">
-                {summary.tradesToday} of {settings.maxTrades}
+              <dd className="m-0 mt-0.5 text-base" title={summary.sequence.detail}>
+                {summary.tradesToday} of {Math.min(settings.maxTrades, SEQUENCE_MAX)}
               </dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">Risk per trade</dt>
-              <dd className="m-0 mt-0.5 text-base">{settings.riskPct}%</dd>
+              <dt className="text-muted-foreground">Lot size</dt>
+              <dd className="m-0 mt-0.5 text-base">{PAPER_LOTS.toFixed(2)} lot</dd>
             </div>
             <div>
               <dt className="text-muted-foreground">Target</dt>

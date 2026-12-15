@@ -2,6 +2,7 @@ import { hm, inWindow, KILL_ZONES, nyClock, nyTime, SILVER_BULLETS } from "./clo
 import { aggregate, CRT_TF, crtSignals } from "./crt";
 import { atr, bollinger, ema, quantile, rsi } from "./indicators";
 import { equalLevels, fvgs, orderBlocks, structure, sweeps, swings, type Fvg } from "./structure";
+import { GOLD_SETUPS, goldSetups } from "./gold-setups";
 import type { Context, Direction, Level, Setup, StrategyInput, StrategyResult } from "./types";
 
 export type { Context, Level, Setup, StrategyResult } from "./types";
@@ -27,6 +28,9 @@ export const STRATEGY_NAMES = [
   "Bollinger squeeze breakout",
   "RSI bullish divergence",
   "RSI bearish divergence",
+  GOLD_SETUPS.mss.name,
+  GOLD_SETUPS.pdhl.name,
+  GOLD_SETUPS.snd.name,
 ] as const;
 
 const rr = (dir: Direction, entry: number, stop: number, target: number) => {
@@ -46,7 +50,7 @@ function make(s: Omit<Setup, "rr" | "id"> & { id?: string }): Setup {
 
 const MIN_BARS = 30;
 
-export function runStrategies({ candles: c, tf }: StrategyInput): StrategyResult {
+export function runStrategies({ candles: c, tf, prevDay }: StrategyInput): StrategyResult {
   const empty: StrategyResult = {
     setups: [],
     levels: [],
@@ -568,6 +572,26 @@ export function runStrategies({ candles: c, tf }: StrategyInput): StrategyResult
         confirmations: ["Wait for a break of structure up before acting"],
       }),
     );
+
+  // The user's own gold playbook: each reads a higher timeframe for the setup and a lower one for the entry.
+  const FAMILY = { mss: "SMC", pdhl: "Reversal", snd: "SMC" } as const;
+  for (const g of goldSetups(c, tf, prevDay)) {
+    setups.push(
+      make({
+        strategy: GOLD_SETUPS[g.key].name,
+        family: FAMILY[g.key],
+        direction: g.direction,
+        status: g.status,
+        time: g.time,
+        entry: g.entry,
+        stop: g.stop,
+        target: g.target,
+        reason: g.reason,
+        confirmations: g.confirmations,
+      }),
+    );
+    for (const l of g.levels) if (!levels.some((x) => x.label === l.label && x.price === l.price)) levels.push(l);
+  }
 
   // Active first, then by how recently they formed.
   setups.sort((x, y) => (x.status === y.status ? y.time - x.time : x.status === "active" ? -1 : 1));

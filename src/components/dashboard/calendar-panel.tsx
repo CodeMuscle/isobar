@@ -6,7 +6,8 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useNow } from "@/hooks/use-now";
-import { nextHighImpact } from "@/lib/outcomes";
+import Link from "next/link";
+import { GOLD_CURRENCY, nextHighImpact } from "@/lib/outcomes";
 import { formatAge, formatIstDay, formatIstTime, istDayStart } from "@/lib/time";
 import type { CalendarResponse, Impact } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -32,13 +33,14 @@ export function CalendarPanel({
   const [tab, setTab] = useState<"up" | "past">("up");
   const now = useNow();
   const state = calendarState(data, unreachable, loading);
-  const events = data?.events ?? [];
+  // Gold only: the home calendar keeps US releases; the full calendar page has every currency.
+  const events = (data?.events ?? []).filter((e) => e.currency === GOLD_CURRENCY);
   const list = now
     ? tab === "up"
       ? events.filter((e) => e.time > now)
       : events.filter((e) => e.time <= now).reverse()
     : [];
-  const next = now ? nextHighImpact(events, now) : null;
+  const next = now ? nextHighImpact(events, now, GOLD_CURRENCY) : null;
   const today = now ? istDayStart(now) : 0;
 
   const rows = list.map((e, i) => {
@@ -53,21 +55,27 @@ export function CalendarPanel({
     <Card aria-label="Economic calendar" className="flex flex-col" data-testid="calendar">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <CardTitle>Today and upcoming{now ? ` · ${formatIstDay(now)}` : ""}</CardTitle>
-        <Tabs value={tab} onValueChange={(v) => setTab(v as "up" | "past")}>
-          <TabsList>
-            <TabsTrigger value="up">Upcoming</TabsTrigger>
-            <TabsTrigger value="past">Past</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div className="flex items-center gap-3">
+          <Link href="/economic-calendar" className="text-primary text-[13px] no-underline hover:underline">
+            Full calendar ›
+          </Link>
+          <Tabs value={tab} onValueChange={(v) => setTab(v as "up" | "past")}>
+            <TabsList>
+              <TabsTrigger value="up">Upcoming</TabsTrigger>
+              <TabsTrigger value="past">Past</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
       </div>
-      <div className="mt-2.5 max-h-[340px] overflow-y-auto max-lg:max-h-none">
+      <div className="mt-2.5 max-h-[460px] overflow-y-auto max-lg:max-h-none">
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Time IST</TableHead>
               <TableHead>Event</TableHead>
               <TableHead className="text-right">Forecast</TableHead>
-              <TableHead className="text-right">{tab === "past" ? "Actual" : "Previous"}</TableHead>
+              <TableHead className="text-right @max-[560px]:hidden">Previous</TableHead>
+              <TableHead className="text-right">Actual</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -77,7 +85,7 @@ export function CalendarPanel({
                 <Fragment key={e.id}>
                   {header && (
                     <TableRow>
-                      <TableCell colSpan={4} className="text-primary border-0 px-1.5 pt-3 pb-1 text-[11px]">
+                      <TableCell colSpan={5} className="text-primary border-0 px-1.5 pt-3 pb-1 text-[11px]">
                         {isToday ? "Today · " : ""}
                         {day}
                       </TableCell>
@@ -92,10 +100,11 @@ export function CalendarPanel({
                       <Badge>{e.currency}</Badge> {e.title}
                     </TableCell>
                     <TableCell className="num text-right">{e.forecast ?? "–"}</TableCell>
+                    <TableCell className="num text-right @max-[560px]:hidden">{e.previous ?? "–"}</TableCell>
                     <TableCell className="num text-right">
-                      {tab === "past"
-                        ? (e.actual ?? <span title="Source has no actuals">–</span>)
-                        : (e.previous ?? "–")}
+                      {e.actual ?? (
+                        <span title={data?.hasActuals ? "Not released yet" : "Source has no actuals"}>–</span>
+                      )}
                     </TableCell>
                   </TableRow>
                 </Fragment>
@@ -103,14 +112,14 @@ export function CalendarPanel({
             })}
             {list.length === 0 && (
               <TableRow>
-                <TableCell colSpan={4} className="text-muted-foreground">
+                <TableCell colSpan={5} className="text-muted-foreground">
                   {state === "disconnected"
                     ? "Calendar unavailable. Retrying automatically."
                     : state === "connecting"
                       ? "Loading…"
                       : tab === "past"
                         ? "Nothing released yet in this feed."
-                        : "No more events in this feed."}
+                        : "No more US events in this feed."}
                 </TableCell>
               </TableRow>
             )}
@@ -130,6 +139,7 @@ export function CalendarPanel({
           <span className="bg-faint mr-1 inline-block size-2 rounded-full" />
           low impact
         </span>
+        <span>US releases, the ones that move gold</span>
         <span className="ml-auto flex items-center gap-1.5">
           <StatusChip
             state={state}

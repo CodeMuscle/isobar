@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -10,12 +11,11 @@ import { formatAge, formatIstTime } from "@/lib/time";
 import type { FeedState, NewsTag } from "@/lib/types";
 import { StatusChip } from "./status-chip";
 
+/** Gold only: headlines tagged gold, or macro (rates, the dollar, inflation), which moves gold. */
+const GOLD_TAGS: NewsTag[] = ["XAUUSD", "macro"];
 const FILTERS: { id: "all" | NewsTag; label: string }[] = [
-  { id: "all", label: "All" },
+  { id: "all", label: "Gold and macro" },
   { id: "XAUUSD", label: "Gold" },
-  { id: "BTCUSD", label: "Bitcoin" },
-  { id: "WTOIL", label: "Oil" },
-  { id: "USTEC", label: "Nasdaq" },
   { id: "macro", label: "Macro" },
 ];
 
@@ -51,7 +51,10 @@ export function NewsPanel({ data, unreachable }: NewsState) {
     label = now ? `Updated ${formatAge(now - data.fetchedAt)} ago` : undefined;
   } else state = "live";
 
-  const items = (data?.items ?? []).filter((n) => filter === "all" || n.tags.includes(filter)).slice(0, 25);
+  const items = (data?.items ?? [])
+    .filter((n) => n.tags.some((t) => GOLD_TAGS.includes(t)))
+    .filter((n) => filter === "all" || n.tags.includes(filter))
+    .slice(0, 25);
 
   return (
     <Card aria-label="Market news" className="flex flex-col" data-testid="news">
@@ -84,9 +87,11 @@ export function NewsPanel({ data, unreachable }: NewsState) {
               <span className="num">{formatIstTime(n.time)} IST</span>
               {now > 0 && <span>· {formatAge(Math.max(0, now - n.time))} ago</span>}
               {n.source && <span>· {n.source}</span>}
-              {n.tags.map((t) => (
-                <Badge key={t}>{TAG_LABEL[t]}</Badge>
-              ))}
+              {n.tags
+                .filter((t) => GOLD_TAGS.includes(t))
+                .map((t) => (
+                  <Badge key={t}>{TAG_LABEL[t]}</Badge>
+                ))}
             </div>
           </li>
         ))}
@@ -103,7 +108,10 @@ export function NewsPanel({ data, unreachable }: NewsState) {
         )}
       </ul>
       <p className="text-muted-foreground m-0 mt-2 text-[11px]">
-        Headlines from Finnhub, refreshed every minute. Tags are matched by keyword.
+        Headlines from Finnhub, refreshed every minute: gold and macro stories, matched by keyword. More on{" "}
+        <Link href="/fed-watch" className="text-primary no-underline hover:underline">
+          News and Fed watch ›
+        </Link>
       </p>
     </Card>
   );

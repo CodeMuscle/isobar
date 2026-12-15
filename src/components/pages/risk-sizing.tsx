@@ -19,22 +19,24 @@ import { useHistory, useLive } from "@/hooks/use-history";
 import { executeOpen } from "@/hooks/use-trading";
 import { entryBlock, guardChecks, type Settings } from "@/lib/account";
 import { formatNumber, signed } from "@/lib/format";
-import { INSTRUMENTS, instrumentMeta } from "@/lib/instruments";
+import { instrumentMeta } from "@/lib/instruments";
 import { lastFinite } from "@/lib/analysis";
 import { atr } from "@/lib/strategies/indicators";
 import type { InstrumentId } from "@/lib/types";
+import { PAPER_LOTS, sequenceState } from "@/lib/sequence";
 import { cn } from "@/lib/utils";
 
 const usd = (v: number) => `$${formatNumber(v, 2)}`;
 const MAX_LOTS = 50;
 
 export function RiskSizing() {
-  const { summary, settings, now } = useAccount();
+  const { summary, settings, now, desk } = useAccount();
   const [, setSettings] = settingsStore.use();
   const [guard] = guardStore.use();
   const [gs] = guardStateStore.use();
   const cal = useCalendar();
-  const [sym, setSym] = useState<InstrumentId>("XAUUSD");
+  // Gold only, like the rest of the app below the price cards.
+  const sym: InstrumentId = "XAUUSD";
   const live = useLive(sym);
   const d1 = useHistory(sym, "1d", false);
   const meta = instrumentMeta(sym);
@@ -67,6 +69,8 @@ export function RiskSizing() {
   const exact = perLot > 0 ? riskUsd / perLot : 0;
   const lots = Math.min(MAX_LOTS, Math.floor(exact * 100) / 100);
   const loss = lots * perLot;
+  const paperLoss = PAPER_LOTS * perLot;
+  const seq = sequenceState(desk, now);
   const target = entry + side * dist * rr;
   const profit = loss * rr;
   const spread = live.snap?.spread ?? null;
@@ -115,6 +119,16 @@ export function RiskSizing() {
               },
             ]
           : []),
+        ...(guard.sequenceRule
+          ? [
+              {
+                ok: seq.allowNew,
+                text: seq.allowNew
+                  ? `Trade sequence rule: ${seq.detail}`
+                  : `Trade sequence rule blocks this: ${seq.detail}`,
+              },
+            ]
+          : []),
         { ok: !block, text: block ? `Risk guard blocks entries: ${block}` : "Risk guard allows new entries" },
       ]
     : [];
@@ -126,7 +140,7 @@ export function RiskSizing() {
 
   const open = () => {
     const r = executeOpen(
-      { symbol: sym, side, lots, stop, target, origin: "sizing", requested: entry },
+      { symbol: sym, side, stop, target, origin: "sizing", requested: entry },
       live.snap,
       live.state,
     );
@@ -134,7 +148,7 @@ export function RiskSizing() {
       r.ok
         ? {
             ok: true,
-            text: `Opened ${side === 1 ? "BUY" : "SELL"} ${lots.toFixed(2)} ${sym} at ${formatNumber(r.position.entry, meta.decimals)}. Manage it in Open positions.`,
+            text: `Opened ${side === 1 ? "BUY" : "SELL"} ${PAPER_LOTS.toFixed(2)} ${sym} at ${formatNumber(r.position.entry, meta.decimals)}. Manage it in Open positions.`,
           }
         : { ok: false, text: r.error },
     );
@@ -142,7 +156,7 @@ export function RiskSizing() {
 
   return (
     <Page>
-      <PageHeader title="Risk and position sizing" subtitle="Lot size calculator · paper account" />
+      <PageHeader title="Risk and position sizing" subtitle="XAUUSD lot size calculator · paper account" />
       <PaperNotice />
       <StatGrid>
         <Stat
@@ -167,16 +181,6 @@ export function RiskSizing() {
       <div className="grid grid-cols-2 gap-4 @max-[900px]:grid-cols-1">
         <Panel title="Trade details">
           <div className="flex flex-wrap gap-2">
-            <Seg
-              label="Symbol"
-              value={sym}
-              onChange={(v) => {
-                setSym(v);
-                setForm(null);
-                setMsg(null);
-              }}
-              options={INSTRUMENTS.map((i) => ({ id: i.id, label: i.id }))}
-            />
             <Seg
               label="Side"
               value={side === 1 ? "buy" : "sell"}
@@ -286,19 +290,27 @@ export function RiskSizing() {
             <ul className="m-0 mt-2 grid gap-1 p-0 text-xs">
               {rules.map((r) => (
                 <li key={r.text} className="flex list-none gap-1.5">
-                  <span className={r.ok ? "text-up" : "text-down"}>{r.ok ? "✓" : "✕"}</span>
+                  <span className={`shrink-0 ${r.ok ? "text-up" : "text-down"}`}>{r.ok ? "✓" : "✕"}</span>
                   {r.text}
                 </li>
               ))}
             </ul>
           </div>
+          {okNums && (
+            <p className="m-0 mt-3 text-[13px]" data-testid="paper-lots">
+              Paper trades are a fixed <b className="num">{PAPER_LOTS.toFixed(2)} lot</b>. At this stop that risks{" "}
+              <b className={cn("num", paperLoss > riskUsd ? "text-down" : "text-up")}>{usd(paperLoss)}</b> (
+              {summary.equity > 0 ? ((paperLoss / summary.equity) * 100).toFixed(2) : "0"}% of equity)
+              {paperLoss > riskUsd ? ", more than your risk setting: widen the trade only if you accept that." : "."}
+            </p>
+          )}
           <button
             type="button"
-            disabled={!okNums || lots < 0.01 || px === null}
+            disabled={!okNums || px === null}
             onClick={open}
             className="bg-primary text-primary-foreground mt-3 min-h-10 rounded-[10px] px-4 text-sm font-medium disabled:opacity-40"
           >
-            Open paper trade at price now
+            Open {PAPER_LOTS.toFixed(2)} lot paper trade at price now
           </button>
           {msg && (
             <p role="status" className={cn("m-0 mt-2 text-[13px]", msg.ok ? "text-up" : "text-down")}>

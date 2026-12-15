@@ -22,7 +22,7 @@ export const closedSchema = positionSchema.extend({
   exit: z.number(),
   pnl: z.number(),
   closedAt: z.number(),
-  reason: z.enum(["manual", "stop", "target", "kill", "import"]).optional(),
+  reason: z.enum(["manual", "stop", "target", "kill", "import", "rule"]).optional(),
 });
 export type ClosedTrade = z.infer<typeof closedSchema>;
 

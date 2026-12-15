@@ -343,7 +343,7 @@ function Chart({
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
         textColor: "#8d939c",
-        fontFamily: "var(--font-jetbrains), monospace",
+        fontFamily: "var(--font-inter), system-ui, sans-serif",
         fontSize: 11,
         attributionLogo: true,
         panes: { separatorColor: "#23272e" },

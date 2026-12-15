@@ -5,9 +5,12 @@ import {
   CandlestickSeries,
   ColorType,
   createChart,
+  createSeriesMarkers,
   CrosshairMode,
   LineStyle,
   type IChartApi,
+  type ISeriesMarkersPluginApi,
+  type Time,
   type IPriceLine,
   type ISeriesApi,
   type UTCTimestamp,
@@ -25,6 +28,14 @@ const TONE: Record<Level["tone"], string> = {
 
 const IST_SHIFT = 19_800; // lightweight-charts renders UTC; shift so axis labels read as IST
 
+/** A trade entry or exit drawn on its bar. `time` is a bar open time in epoch seconds. */
+export interface ChartMarker {
+  time: number;
+  side: "buy" | "sell" | "exit";
+  text: string;
+  win?: boolean;
+}
+
 interface Props {
   candles: Candle[];
   decimals: number;
@@ -34,9 +45,24 @@ interface Props {
   dimmed: boolean;
   /** Strategy levels drawn as labelled horizontal lines. */
   levels?: Level[];
+  /** Trade entries and exits, drawn as arrows and dots on their bars. */
+  markers?: ChartMarker[];
+  /** Tailwind height classes; defaults to the dashboard chart's height. */
+  heightClass?: string;
+  label?: string;
 }
 
-export function CandleChart({ candles, decimals, seriesKey, onHover, dimmed, levels = [] }: Props) {
+export function CandleChart({
+  candles,
+  decimals,
+  seriesKey,
+  onHover,
+  dimmed,
+  levels = [],
+  markers = [],
+  heightClass = "h-[460px] @max-[640px]:h-[320px]",
+  label = "Candlestick chart",
+}: Props) {
   const el = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -46,10 +72,13 @@ export function CandleChart({ candles, decimals, seriesKey, onHover, dimmed, lev
   const data = useRef(candles);
   const lines = useRef<IPriceLine[]>([]);
   const levelsRef = useRef(levels);
+  const markersRef = useRef(markers);
+  const markerApi = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   useEffect(() => {
     hover.current = onHover;
     data.current = candles;
     levelsRef.current = levels;
+    markersRef.current = markers;
   });
   // Redraw only when a level actually moves (not on every tick).
   const levelsKey = levels.map((l) => `${l.label}@${l.price.toFixed(decimals)}`).join("|");
@@ -61,7 +90,7 @@ export function CandleChart({ candles, decimals, seriesKey, onHover, dimmed, lev
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
         textColor: "#8d939c",
-        fontFamily: "var(--font-jetbrains), monospace",
+        fontFamily: "var(--font-inter), system-ui, sans-serif",
         fontSize: 11,
         attributionLogo: true,
       },
@@ -107,7 +136,10 @@ export function CandleChart({ candles, decimals, seriesKey, onHover, dimmed, lev
     });
     chart.current = c;
     series.current = s;
+    markerApi.current = createSeriesMarkers(s, []);
     return () => {
+      markerApi.current?.detach();
+      markerApi.current = null;
       c.remove();
       chart.current = null;
       series.current = null;
@@ -166,12 +198,38 @@ export function CandleChart({ candles, decimals, seriesKey, onHover, dimmed, lev
     );
   }, [levelsKey]);
 
+  // Markers redraw only when the set of trades or the bars they sit on change.
+  const markersKey = markers.map((m) => `${m.time}:${m.side}:${m.text}:${m.win}`).join("|");
+  useEffect(() => {
+    markerApi.current?.setMarkers(
+      [...markersRef.current]
+        .sort((a, b) => a.time - b.time)
+        .map((m) => ({
+          time: (m.time + IST_SHIFT) as UTCTimestamp,
+          position: m.side === "buy" ? ("belowBar" as const) : ("aboveBar" as const),
+          shape:
+            m.side === "buy" ? ("arrowUp" as const) : m.side === "sell" ? ("arrowDown" as const) : ("circle" as const),
+          color:
+            m.side === "buy"
+              ? TONE.up
+              : m.side === "sell"
+                ? TONE.down
+                : m.win === undefined
+                  ? TONE.muted
+                  : m.win
+                    ? TONE.up
+                    : TONE.down,
+          text: m.text,
+        })),
+    );
+  }, [markersKey, seriesKey]);
+
   return (
     <div
       ref={el}
-      className={`h-[460px] w-full flex-1 transition-opacity @max-[640px]:h-[320px] ${dimmed ? "opacity-45" : ""}`}
+      className={`${heightClass} w-full flex-1 transition-opacity ${dimmed ? "opacity-45" : ""}`}
       role="img"
-      aria-label="Candlestick chart"
+      aria-label={label}
     />
   );
 }

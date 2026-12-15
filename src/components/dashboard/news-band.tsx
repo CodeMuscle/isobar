@@ -1,11 +1,11 @@
 "use client";
 
 import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { useNow } from "@/hooks/use-now";
-import { nextHighImpact, outcomesFor } from "@/lib/outcomes";
+import { GOLD_CURRENCY, nextHighImpact, outcomesFor } from "@/lib/outcomes";
 import { formatAge, formatIstDay, formatIstTime, istWeekday, pad2, splitDuration } from "@/lib/time";
 import type { CalendarResponse, FeedState } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { StatusChip } from "./status-chip";
 
 export function calendarState(data: CalendarResponse | null, unreachable: boolean, loading: boolean): FeedState {
@@ -16,11 +16,12 @@ export function calendarState(data: CalendarResponse | null, unreachable: boolea
 }
 
 const Tri = ({ up }: { up: boolean }) => (
-  <svg viewBox="0 0 16 16" className="size-4 flex-none" aria-hidden>
+  <svg viewBox="0 0 16 16" className="size-[18px] flex-none" aria-hidden>
     {up ? <path d="M2 12h12L8 3z" fill="#3ecf8e" /> : <path d="M2 4h12L8 13z" fill="#f0626e" />}
   </svg>
 );
 
+/** The next high-impact US release (the news that moves gold), with a countdown and the usual reaction. */
 export function NewsBand({
   data,
   unreachable,
@@ -32,7 +33,7 @@ export function NewsBand({
 }) {
   const now = useNow();
   const state = calendarState(data, unreachable, loading);
-  const next = data && now ? nextHighImpact(data.events, now) : null;
+  const next = data && now ? nextHighImpact(data.events, now, GOLD_CURRENCY) : null;
   const ev = next?.event;
   const d = splitDuration(ev && now ? ev.time - now : 0);
   const outcomes = ev ? outcomesFor(ev) : null;
@@ -42,38 +43,44 @@ export function NewsBand({
   return (
     <Card
       aria-label="Next high-impact release"
-      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-8 gap-y-[18px] @max-[768px]:grid-cols-1 @max-[640px]:p-4"
+      className={cn(
+        "border-l-primary grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-7 gap-y-4 border-l-[3px] py-5 pr-6 pl-[22px]",
+        "@min-[1500px]:grid-cols-[minmax(230px,1.25fr)_minmax(0,1.7fr)_minmax(220px,1fr)_minmax(200px,.8fr)]",
+        "@max-[820px]:grid-cols-1 @max-[640px]:p-4",
+      )}
       data-testid="news-band"
     >
       <div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-muted-foreground text-[13px]">
-            {ev ? `Next release · ${istWeekday(ev.time)}` : "Next release"}
+          <span className="text-primary text-xs font-semibold tracking-[.14em] uppercase">
+            {ev ? `Next news · ${istWeekday(ev.time)}` : "Next news"}
           </span>
-          <Badge variant="down">High impact</Badge>
+          <span className="border-down/45 bg-down/10 rounded-md border px-[9px] py-[3px] text-[11px] font-semibold tracking-[.1em] text-[#ff8a94] uppercase">
+            High impact
+          </span>
           {state !== "live" && <StatusChip state={state} label={freshness ?? undefined} />}
         </div>
-        <h2 className="mt-2 mb-1 text-[28px] leading-[1.15] font-semibold tracking-[-0.01em] @max-[640px]:text-[22px]">
+        <h2 className="mt-2.5 mb-1.5 text-[30px] leading-[1.1] font-bold tracking-[-0.01em] @max-[640px]:text-2xl">
           {ev
             ? ev.title
             : state === "disconnected"
               ? "Economic calendar unavailable"
               : state === "connecting"
                 ? "Loading calendar…"
-                : "No high-impact news left in this feed"}
+                : "No high-impact US news left in this feed"}
         </h2>
         {ev && next ? (
           <>
-            <div className="text-muted-foreground">
-              {ev.currency}
-              {next.group.length > 1 &&
-                ` · with ${next.group
+            {next.group.length > 1 && (
+              <div className="text-muted-foreground">
+                {next.group
                   .slice(1)
-                  .map((e) => e.title)
-                  .join(", ")}`}
-            </div>
+                  .map((e) => `+ ${e.title}`)
+                  .join(" ")}
+              </div>
+            )}
             <div>
-              {formatIstDay(ev.time)} · <b className="font-medium">{formatIstTime(ev.time)}</b>{" "}
+              {formatIstDay(ev.time)} · <b className="font-semibold">{formatIstTime(ev.time)}</b>{" "}
               <span className="text-muted-foreground">IST</span>
             </div>
           </>
@@ -81,71 +88,116 @@ export function NewsBand({
           <div className="text-muted-foreground text-sm">
             {state === "disconnected"
               ? `Couldn't reach the calendar source${data?.error ? ` (${data.error})` : ""}. Retrying automatically.`
-              : null}
+              : "US releases move gold most, so this band follows them."}
           </div>
         )}
       </div>
 
       <div
-        className="num flex items-start gap-1 @max-[640px]:justify-between"
+        className="num flex items-start justify-center gap-2.5 @max-[820px]:justify-between @max-[820px]:gap-1"
         role="timer"
         aria-live="off"
         data-testid="countdown"
       >
         {(
           [
-            [d.days, "days"],
-            [d.hours, "hours"],
-            [d.minutes, "min"],
-            [d.seconds, "sec"],
+            [d.days, "Days"],
+            [d.hours, "Hrs"],
+            [d.minutes, "Min"],
+            [d.seconds, "Sec"],
           ] as const
         ).map(([v, label], i) => (
-          <div key={label} className="flex items-start gap-1 @max-[640px]:flex-1">
-            {i > 0 && <i className="text-muted-foreground pt-1 text-[28px] not-italic">:</i>}
-            <div className="w-[82px] text-center @max-[640px]:w-auto @max-[640px]:flex-1">
+          <div key={label} className="contents">
+            {i > 0 && (
+              <i
+                aria-hidden
+                className="flex h-12 w-1.5 flex-none flex-col justify-center gap-3 @max-[640px]:h-9 @max-[640px]:w-1 @max-[640px]:gap-2 @min-[1500px]:h-[60px]"
+              >
+                <span className="size-1.5 rounded-full bg-[#3a414b] @max-[640px]:size-1" />
+                <span className="size-1.5 rounded-full bg-[#3a414b] @max-[640px]:size-1" />
+              </i>
+            )}
+            <div className="min-w-[72px] text-center @max-[820px]:min-w-0 @max-[820px]:flex-1">
               <b
-                className={`block text-[40px] leading-[1.1] font-medium @max-[640px]:text-[34px] ${ev ? "" : "text-muted-foreground"}`}
+                className={cn(
+                  "block text-5xl leading-none font-semibold tracking-[-0.03em] @max-[640px]:text-4xl @min-[1500px]:text-6xl",
+                  !ev && "text-muted-foreground",
+                )}
               >
                 {ev ? pad2(v) : "--"}
               </b>
-              <span className="text-muted-foreground text-[11px]">{label}</span>
+              <span className="text-muted-foreground mt-3 block font-sans text-[11px] font-medium tracking-[.2em] uppercase @max-[640px]:mt-2 @max-[640px]:tracking-[.1em]">
+                {label}
+              </span>
             </div>
           </div>
         ))}
       </div>
 
       {ev && next && (
-        <div className="col-span-full grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)] gap-3 @max-[1240px]:grid-cols-2 @max-[640px]:grid-cols-1">
-          {next.group.slice(0, 2).map((e) => (
-            <div key={e.id} className="bg-muted rounded-[10px] px-3.5 py-2.5">
-              <b className="mb-1 block text-[13px] font-medium">{e.title}</b>
-              <div className="flex gap-6">
-                <span>
-                  <small className="text-muted-foreground block text-[11px]">Forecast</small>
-                  <i className="num text-lg font-medium not-italic">{e.forecast ?? "–"}</i>
-                </span>
-                <span>
-                  <small className="text-muted-foreground block text-[11px]">Previous</small>
-                  <i className="num text-muted-foreground text-lg font-medium not-italic">{e.previous ?? "–"}</i>
+        <>
+          <div className="grid gap-2">
+            {next.group.slice(0, 3).map((e) => (
+              <div key={e.id} className="bg-muted rounded-xl border px-4 py-2">
+                <b className="block text-[13px] font-semibold">{e.title}</b>
+                {e.forecast || e.previous ? (
+                  <div className="flex gap-9">
+                    <span>
+                      <small className="text-muted-foreground mt-0.5 block text-[10px] font-semibold tracking-[.14em] uppercase">
+                        Forecast
+                      </small>
+                      <i className="num block text-[19px] leading-tight font-semibold not-italic">
+                        {e.forecast ?? "–"}
+                      </i>
+                    </span>
+                    <span>
+                      <small className="text-muted-foreground mt-0.5 block text-[10px] font-semibold tracking-[.14em] uppercase">
+                        Previous
+                      </small>
+                      <i className="num text-muted-foreground block text-[19px] leading-tight font-semibold not-italic">
+                        {e.previous ?? "–"}
+                      </i>
+                    </span>
+                  </div>
+                ) : (
+                  <span className="text-muted-foreground mt-1 block text-xs">
+                    No figures. Markets react to the tone.
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="grid gap-2.5">
+            {outcomes ? (
+              outcomes.map((o) => {
+                const goldUp = !o.currencyUp;
+                return (
+                  <div
+                    key={o.direction}
+                    className={cn(
+                      "flex items-center gap-3.5 rounded-xl border px-4 py-2.5",
+                      goldUp ? "border-up/40 bg-up/8" : "border-down/40 bg-down/8",
+                    )}
+                  >
+                    <Tri up={goldUp} />
+                    <span>
+                      <b className="block text-[15px] leading-tight font-bold">{o.label}</b>
+                      <span className="block text-xs text-[#aab0b8]">{o.effect}</span>
+                    </span>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="bg-muted rounded-xl border px-4 py-2.5 text-[13px]">
+                <b className="block font-semibold">No forecast published</b>
+                <span className="text-muted-foreground text-xs">
+                  So there is no higher or lower read yet. Gold usually moves on the surprise.
                 </span>
               </div>
-            </div>
-          ))}
-          <div className="bg-muted flex flex-col gap-1.5 rounded-[10px] px-3.5 py-2.5 text-[13px]">
-            {outcomes ? (
-              outcomes.map((o) => (
-                <p key={o.direction} className="m-0 flex items-baseline gap-2">
-                  <Tri up={o.currencyUp} />
-                  <b className="flex-none font-medium">{o.label}</b>
-                  <span className="text-muted-foreground">{o.effect}</span>
-                </p>
-              ))
-            ) : (
-              <p className="text-muted-foreground m-0">No forecast published, so there is no higher/lower read yet.</p>
             )}
             <span className="text-faint text-[11px]">Typical reaction, not a prediction.</span>
           </div>
-        </div>
+        </>
       )}
     </Card>
   );

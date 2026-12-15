@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { XIcon, PlusIcon } from "lucide-react";
+import Link from "next/link";
+import { ChevronRightIcon, PlusIcon, ShieldCheckIcon, SparklesIcon, XIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -15,192 +16,360 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useMarketStream } from "@/hooks/market-stream";
-import { useDesk } from "@/hooks/use-desk";
-import { useNow } from "@/hooks/use-now";
-import { bookedToday, pnl, progress, validateLevels } from "@/lib/desk";
+import { Seg } from "@/components/shell/page";
+import { guardStateStore, guardStore, useAccount } from "@/hooks/use-account";
+import { useLive } from "@/hooks/use-history";
+import { executeClose, executeOpen } from "@/hooks/use-trading";
+import { entryBlock, guardChecks, pnlAt, plannedRR, stats } from "@/lib/account";
+import { progress, type Position } from "@/lib/desk";
 import { formatNumber, signed } from "@/lib/format";
-import { effectiveState, isUsable } from "@/lib/freshness";
-import { INSTRUMENTS, instrumentMeta, isInstrumentId } from "@/lib/instruments";
-import { nextHighImpact } from "@/lib/outcomes";
-import type { CalendarEvent, InstrumentId } from "@/lib/types";
+import { isUsable } from "@/lib/freshness";
+import { instrumentMeta } from "@/lib/instruments";
+import { GOLD_CURRENCY, nextHighImpact } from "@/lib/outcomes";
+import { PAPER_LOTS, SEQUENCE_MAX } from "@/lib/sequence";
+import { istDayStart } from "@/lib/time";
+import type { CalendarEvent, InstrumentSnapshot } from "@/lib/types";
+import { useMarketStream } from "@/hooks/market-stream";
 import { cn } from "@/lib/utils";
 
 const money = (v: number) => signed(v, 2, "$");
+const usd = (v: number) => `$${formatNumber(v, 2)}`;
 
-export function PaperDesk({ events }: { events: CalendarEvent[] }) {
-  const { desk, ready, openPosition, closePosition } = useDesk();
-  const { instruments, connected, clockSkewMs } = useMarketStream();
-  const now = useNow();
-
-  const live = (id: InstrumentId) => {
-    const s = instruments[id];
-    const st = effectiveState(s, connected, now + clockSkewMs);
-    return isUsable(st) && s?.price != null ? s.price : null;
+/** Live price for a position's symbol, or null while its feed can't be used. */
+function useLivePrices() {
+  const { instruments } = useMarketStream();
+  return (p: Position): { price: number | null; snap: InstrumentSnapshot | undefined } => {
+    const snap = instruments[p.symbol];
+    return { price: snap?.price ?? null, snap };
   };
+}
 
+/** Open paper positions with their live P&L and how far each is from stop to target. */
+export function OpenPositionsCard() {
+  const { desk, ready, summary } = useAccount();
+  const live = useLivePrices();
   const rows = desk.open.map((p) => {
+    const { price, snap } = live(p);
     const meta = instrumentMeta(p.symbol);
-    const price = live(p.symbol);
-    const pl = price === null ? null : pnl(p, price, meta.lotMultiplier);
     return {
       p,
       meta,
       price,
-      pl,
+      snap,
+      pl: price === null ? null : pnlAt(p, price),
       prog: price === null ? null : progress(p, price),
     };
   });
-  const floating = rows.reduce((a, r) => a + (r.pl ?? 0), 0);
   const missing = rows.filter((r) => r.pl === null).length;
-  const booked = now ? bookedToday(desk.closed, now) : 0;
-  const total = booked + floating;
-
-  const note = deskNote(rows, events, now);
+  const cols = "grid grid-cols-[minmax(120px,1.5fr)_.8fr_1fr_1fr_1fr_minmax(96px,1fr)_32px] items-center gap-3";
 
   return (
-    <Card aria-label="Paper desk" data-testid="paper-desk">
-      <div className="flex items-center justify-between gap-2.5">
-        <CardTitle>Paper desk today</CardTitle>
+    <Card aria-label="Open positions" className="flex flex-col" data-testid="open-positions">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Badge variant={desk.open.length ? "up" : "default"}>{desk.open.length} open</Badge>
-          <NewTrade live={live} onOpen={openPosition} />
+          <CardTitle>Open positions</CardTitle>
+          <span className="bg-muted text-muted-foreground num rounded-full px-2 py-px text-[11px]">
+            {desk.open.length}
+          </span>
+        </div>
+        <div className="flex items-center gap-2.5 text-[13px]">
+          <span className="text-muted-foreground">Floating</span>
+          <b
+            className={cn(
+              "num text-[15px] font-semibold",
+              missing ? "" : summary.floating >= 0 ? "text-up" : "text-down",
+            )}
+          >
+            {money(summary.floating)}
+          </b>
+          <Badge>Paper</Badge>
         </div>
       </div>
-      <div
-        className={cn(
-          "num mt-2.5 mb-0.5 text-[34px] leading-[1.1] font-medium",
-          missing ? "text-muted-foreground" : total >= 0 ? "text-up" : "text-down",
-        )}
-      >
-        {ready ? money(total) : "—"}
-      </div>
-      <div className="text-muted-foreground text-xs">
-        booked <b className={cn("num", booked >= 0 ? "text-up" : "text-down")}>{money(booked)}</b> · floating{" "}
-        <b className={cn("num", missing ? "" : floating >= 0 ? "text-up" : "text-down")}>
-          {missing ? `${money(floating)} + ${missing} without live price` : money(floating)}
-        </b>
-      </div>
-
-      {rows.map(({ p, meta, price, pl, prog }) => (
-        <div key={p.id} className="mt-2.5 border-t pt-2.5" data-testid="position">
-          <div className="flex items-center justify-between gap-2.5">
-            <span>
-              <b>{p.symbol}</b> <Badge variant={p.side > 0 ? "up" : "down"}>{p.side > 0 ? "Long" : "Short"}</Badge>
-            </span>
-            <span className="flex items-center gap-1.5">
-              <b className={cn("num", pl === null ? "text-muted-foreground" : pl >= 0 ? "text-up" : "text-down")}>
+      <div className="mt-3.5" role="table" aria-label="Open paper positions">
+        <div
+          role="row"
+          className={cn(cols, "text-muted-foreground border-b px-1 pb-2.5 text-[11px] font-medium @max-[700px]:hidden")}
+        >
+          <span role="columnheader">Market</span>
+          <span role="columnheader">Size</span>
+          <span role="columnheader">Entry</span>
+          <span role="columnheader">Now</span>
+          <span role="columnheader">Stop</span>
+          <span role="columnheader" className="text-right">
+            P&amp;L
+          </span>
+          <span role="columnheader">
+            <span className="sr-only">Close</span>
+          </span>
+        </div>
+        {rows.map(({ p, meta, price, snap, pl, prog }) => (
+          <div key={p.id} role="row" className="border-b px-1 py-3 last:border-b-0" data-testid="position">
+            <div className={cn(cols, "@max-[700px]:grid-cols-[minmax(0,1fr)_auto_32px] @max-[700px]:gap-y-1")}>
+              <span role="cell" className={cn("border-l-2 pl-3", p.side > 0 ? "border-up" : "border-down")}>
+                <b className="block font-semibold">{p.symbol}</b>
+                <span className={cn("text-[13px]", p.side > 0 ? "text-up" : "text-down")}>
+                  {p.side > 0 ? "Long" : "Short"}
+                  {p.strategy ? <span className="text-muted-foreground"> · {p.strategy}</span> : null}
+                </span>
+              </span>
+              <span role="cell" className="num text-[13px] text-[#c5c9cf] @max-[700px]:hidden">
+                {p.lots.toFixed(2)} lot
+              </span>
+              <span role="cell" className="num text-[13px] text-[#c5c9cf] @max-[700px]:hidden">
+                {formatNumber(p.entry, meta.decimals)}
+              </span>
+              <span role="cell" className="num text-[13px] text-[#c5c9cf] @max-[700px]:hidden">
+                {price === null ? "—" : formatNumber(price, meta.decimals)}
+              </span>
+              <span role="cell" className="num text-[13px] text-[#c5c9cf] @max-[700px]:hidden">
+                {p.stop === null ? "None" : formatNumber(p.stop, meta.decimals)}
+              </span>
+              <b
+                role="cell"
+                className={cn(
+                  "num text-right font-semibold",
+                  pl === null ? "text-muted-foreground" : pl >= 0 ? "text-up" : "text-down",
+                )}
+              >
                 {pl === null ? "No live price" : money(pl)}
               </b>
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-7"
+                className="size-8"
                 disabled={price === null}
                 title={
                   price === null ? "Needs a live price to close" : `Close at ${formatNumber(price, meta.decimals)}`
                 }
                 aria-label={`Close ${p.symbol} position`}
-                onClick={() => price !== null && pl !== null && closePosition(p.id, price, pl)}
+                onClick={() => executeClose(p, snap, "manual")}
               >
                 <XIcon />
               </Button>
-            </span>
-          </div>
-          <div className="num text-muted-foreground text-xs">
-            {p.lots} lot · in {formatNumber(p.entry, meta.decimals)}
-            {p.stop !== null && ` · stop ${formatNumber(p.stop, meta.decimals)}`}
-            {p.target !== null && ` · target ${formatNumber(p.target, meta.decimals)}`}
-          </div>
-          {prog !== null && (
-            <div className="bg-muted relative mt-2 h-1 rounded-[3px]" title="Distance from stop to target">
-              <i
-                className={cn("absolute inset-y-0 left-0 rounded-[3px]", (pl ?? 0) >= 0 ? "bg-up" : "bg-down")}
-                style={{ width: `${prog}%` }}
-              />
+              <span className="num text-muted-foreground col-span-full hidden text-xs @max-[700px]:block">
+                {p.lots.toFixed(2)} lot · in {formatNumber(p.entry, meta.decimals)}
+                {price !== null && ` · now ${formatNumber(price, meta.decimals)}`}
+                {p.stop !== null && ` · stop ${formatNumber(p.stop, meta.decimals)}`}
+              </span>
             </div>
-          )}
-        </div>
-      ))}
-      {ready && rows.length === 0 && (
-        <p className="text-muted-foreground mt-3 mb-0 text-[13px]">
-          No open paper trades. Use + to open one at the live price.
-        </p>
-      )}
-
-      {note && (
-        <div className="mt-3 flex items-start gap-2.5 text-[13px] text-[#c5c9cf]">
-          <span className="bg-primary/12 text-primary mt-0.5 flex-none rounded-[5px] px-1.5 py-px text-[10px] font-semibold">
-            NOTE
-          </span>
-          <span>{note}</span>
-        </div>
-      )}
-      <a
-        className="text-primary mt-3 inline-block text-[13px] no-underline hover:underline"
-        href="https://claude.ai/artifact/GbaQBxUbBj8cFPKm2ihSBj"
-      >
-        Open the full trading dashboard ›
-      </a>
+            {prog !== null && (
+              <div
+                className="bg-border mt-2.5 h-0.5 w-full max-w-[min(100%,260px)] overflow-hidden rounded-sm"
+                title="Progress from entry to target"
+              >
+                <i className={cn("block h-full", (pl ?? 0) >= 0 ? "bg-up" : "bg-down")} style={{ width: `${prog}%` }} />
+              </div>
+            )}
+          </div>
+        ))}
+        {ready && rows.length === 0 && (
+          <p className="text-muted-foreground m-0 py-6 text-center text-[13px]">
+            No open paper trades. Use + on the paper desk, a signal or the bot to open one.
+          </p>
+        )}
+      </div>
+      <p className="text-muted-foreground mt-auto mb-0 pt-3 text-[11px]">
+        Bar shows progress from stop to target. Prices are live; every paper trade is {PAPER_LOTS.toFixed(2)} lot.{" "}
+        <Link href="/positions" className="text-primary no-underline hover:underline">
+          All positions ›
+        </Link>
+      </p>
     </Card>
   );
 }
 
-/** Rule-based reminder (not AI, not advice): flags imminent high-impact news or a trade past halfway. */
-function deskNote(
-  rows: {
-    p: { symbol: string; side: number };
-    prog: number | null;
-    pl: number | null;
-  }[],
+type Range = "today" | "week" | "all";
+
+/** Today's paper result, performance, a rule-based insight and the risk monitor. */
+export function PaperDesk({ events }: { events: CalendarEvent[] }) {
+  const { desk, ready, summary, settings, now } = useAccount();
+  const [guard] = guardStore.use();
+  const [gs] = guardStateStore.use();
+  const xau = useLive("XAUUSD");
+  const [range, setRange] = useState<Range>("today");
+  const live = useLivePrices();
+
+  const total = summary.bookedToday + summary.floating;
+  const pct = summary.dayStartBalance > 0 ? (total / summary.dayStartBalance) * 100 : 0;
+  const from = range === "today" ? istDayStart(now) : range === "week" ? istDayStart(now) - 6 * 864e5 : 0;
+  const inRange = desk.closed.filter((t) => t.closedAt >= from);
+  const st = stats(inRange, settings.startBalance);
+  const rrs = [...desk.open.filter((p) => p.openedAt >= from), ...inRange]
+    .map(plannedRR)
+    .filter((x): x is number => x !== null);
+  const avgRR = rrs.length ? rrs.reduce((a, b) => a + b, 0) / rrs.length : null;
+
+  const checks = guardChecks(summary, guard, gs, xau.snap?.spread ?? null, events, now, money);
+  const block = gs.stopped ? "Automated trading is stopped" : entryBlock(checks, gs);
+  const lossLimit = (summary.dayStartBalance * guard.dailyLossPct) / 100;
+  const insight = deskInsight(desk.open, live, events, now);
+
+  return (
+    <Card aria-label="Paper desk" className="flex flex-col" data-testid="paper-desk">
+      <div className="flex items-center justify-between gap-2.5">
+        <CardTitle className="text-foreground text-base font-semibold">Paper desk</CardTitle>
+        <div className="flex items-center gap-2">
+          <Badge variant={desk.open.length ? "up" : "default"}>{desk.open.length} open</Badge>
+          <NewTrade />
+        </div>
+      </div>
+      <div className="mt-2.5 flex flex-wrap items-end gap-x-3 gap-y-1">
+        <div
+          className={cn(
+            "num text-[40px] leading-[1.05] font-semibold tracking-[-0.02em] @max-[640px]:text-[34px]",
+            total >= 0 ? "text-up" : "text-down",
+          )}
+        >
+          {ready ? money(total) : "—"}
+        </div>
+        <Badge variant={total >= 0 ? "up" : "down"} className="mb-1.5">
+          {signed(pct, 2)}%
+        </Badge>
+      </div>
+      <div className="text-muted-foreground text-[13px]">Today&apos;s total P&amp;L</div>
+
+      <div className="mt-3.5 grid grid-cols-2 gap-3">
+        {(
+          [
+            ["Realized P&L", summary.bookedToday, `${summary.closedToday} closed today`],
+            ["Unrealized P&L", summary.floating, `${summary.openCount} open`],
+          ] as const
+        ).map(([label, v, sub]) => (
+          <div key={label} className="bg-muted rounded-xl border px-4 py-3">
+            <div className="text-muted-foreground text-[13px]">{label}</div>
+            <div className={cn("num text-2xl font-semibold @max-[400px]:text-xl", v >= 0 ? "text-up" : "text-down")}>
+              {money(v)}
+            </div>
+            <div className="text-muted-foreground text-[11px]">{sub}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-4 border-t pt-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <b className="text-[15px] font-semibold">Trading performance</b>
+          <Seg
+            label="Performance range"
+            value={range}
+            onChange={setRange}
+            options={[
+              { id: "today", label: "Today" },
+              { id: "week", label: "7 days" },
+              { id: "all", label: "All" },
+            ]}
+          />
+        </div>
+        <div className="mt-3 grid grid-cols-3 divide-x @max-[380px]:grid-cols-1 @max-[380px]:divide-x-0">
+          <div className="pr-3">
+            <div className="num text-[28px] leading-tight font-semibold">
+              {st.winRate === null ? "—" : `${Math.round(st.winRate)}%`}
+            </div>
+            <div className="text-muted-foreground text-[13px]">Win rate</div>
+            <div className="text-faint text-[11px]">
+              {st.trades ? `${st.wins} of ${st.trades} closed` : "No closed trades"}
+            </div>
+          </div>
+          <div className="px-3 @max-[380px]:px-0">
+            <div className="num text-[28px] leading-tight font-semibold">
+              {avgRR === null ? "—" : `1:${avgRR.toFixed(1)}`}
+            </div>
+            <div className="text-muted-foreground text-[13px]">Avg. R:R</div>
+            <div className="text-faint text-[11px]">Planned, per trade</div>
+          </div>
+          <div className="pl-3 @max-[380px]:pl-0">
+            <div className="num text-[28px] leading-tight font-semibold">{summary.sequence.taken}</div>
+            <div className="text-muted-foreground text-[13px]">Trades today</div>
+            <div className="text-faint text-[11px]" title={summary.sequence.detail}>
+              Max {SEQUENCE_MAX} a day · {summary.sequence.label}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <Link
+        href="/ai-brief"
+        className="border-primary/35 bg-primary/7 hover:bg-primary/12 mt-4 flex items-center gap-3.5 rounded-xl border px-4 py-3 no-underline"
+      >
+        <SparklesIcon className="text-primary size-5 flex-none" aria-hidden />
+        <span className="min-w-0 flex-1">
+          <b className="text-primary block text-sm font-semibold">Trading insight</b>
+          <span className="text-foreground text-[13px]">{insight}</span>
+        </span>
+        <ChevronRightIcon className="text-primary size-4 flex-none" aria-hidden />
+      </Link>
+
+      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3.5 text-[13px]">
+        <span className="flex items-center gap-2 font-medium">
+          <ShieldCheckIcon className={cn("size-4", block ? "text-down" : "text-up")} aria-hidden />
+          Risk monitor
+        </span>
+        <span className="text-muted-foreground">
+          Open risk <b className="num text-foreground font-semibold">{usd(summary.openRisk)}</b>
+        </span>
+        <span className="text-muted-foreground">
+          Daily loss limit <b className="num text-foreground font-semibold">{usd(lossLimit)}</b>
+        </span>
+        <Link href="/risk-guard" className="ml-auto no-underline" title={block ?? "Every limit passes"}>
+          <Badge variant={block ? "down" : "up"}>{block ? "New trades blocked" : "Within limits"}</Badge>
+        </Link>
+      </div>
+      <p className="text-faint mt-2.5 mb-0 text-[11px]">
+        Paper account in this browser, on live prices. Open risk is the loss if every stop is hit from here.
+      </p>
+    </Card>
+  );
+}
+
+/** A rule-based line (not AI, not advice): news soon, the trade closest to target, or the sequence rule. */
+function deskInsight(
+  open: Position[],
+  live: (p: Position) => { price: number | null },
   events: CalendarEvent[],
   now: number,
-): string | null {
-  if (!now || rows.length === 0) return null;
-  const next = nextHighImpact(events, now);
-  if (next) {
+): string {
+  if (!now) return "Loading…";
+  const next = nextHighImpact(events, now, GOLD_CURRENCY);
+  if (next && open.length) {
     const hrs = (next.event.time - now) / 36e5;
     if (hrs <= 24) {
       const when = hrs < 1 ? `in ${Math.max(1, Math.round(hrs * 60))} minutes` : `in about ${Math.round(hrs)} hours`;
-      return `${next.event.currency} ${next.event.title} lands ${when}. Consider tightening stops or trimming before it.`;
+      return `${next.event.title} lands ${when}. Consider tightening stops before it.`;
     }
   }
-  const far = rows.find((r) => r.prog !== null && r.prog >= 50 && (r.pl ?? 0) > 0);
-  if (far)
-    return `The ${far.p.symbol} ${far.p.side > 0 ? "long" : "short"} is past halfway to target. Moving its stop to entry would make it risk-free.`;
-  return null;
+  const prog = open
+    .map((p) => {
+      const { price } = live(p);
+      return { p, v: price === null ? null : progress(p, price) };
+    })
+    .filter((x): x is { p: Position; v: number } => x.v !== null)
+    .sort((a, b) => b.v - a.v)[0];
+  if (prog) {
+    const name = prog.p.symbol === "XAUUSD" ? "Gold" : prog.p.symbol;
+    return `${name} ${prog.p.side > 0 ? "long" : "short"} is ${Math.round(prog.v)}% of the way from stop to target.`;
+  }
+  if (next) return `Next high-impact US release: ${next.event.title}. The AI market brief has today's read.`;
+  return "No open trades. The AI market brief has today's read on gold.";
 }
 
-function NewTrade({
-  live,
-  onOpen,
-}: {
-  live: (id: InstrumentId) => number | null;
-  onOpen: ReturnType<typeof useDesk>["openPosition"];
-}) {
+/** A gold paper trade at the live price: always PAPER_LOTS, through the same checks as the bot. */
+function NewTrade() {
   const [open, setOpen] = useState(false);
-  const [sym, setSym] = useState<InstrumentId>("XAUUSD");
   const [side, setSide] = useState<1 | -1>(1);
-  const [lots, setLots] = useState("0.1");
   const [stop, setStop] = useState("");
   const [target, setTarget] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const price = live(sym);
-  const meta = instrumentMeta(sym);
+  const live = useLive("XAUUSD");
+  const price = isUsable(live.state) ? live.price : null;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (price === null) return setError("No live price for this symbol right now.");
-    const l = Number(lots);
-    if (!(l > 0)) return setError("Lots must be above zero.");
+    if (price === null) return setError("No live gold price right now.");
     const s = stop ? Number(stop) : null;
     const t = target ? Number(target) : null;
     if ((s !== null && !(s > 0)) || (t !== null && !(t > 0)))
       return setError("Stop and target must be positive prices.");
-    const err = validateLevels(side, price, s, t);
-    if (err) return setError(err);
-    onOpen({ symbol: sym, side, lots: l, entry: price, stop: s, target: t });
+    const r = executeOpen({ symbol: "XAUUSD", side, stop: s, target: t, origin: "desk" }, live.snap, live.state);
+    if (!r.ok) return setError(r.error);
     setOpen(false);
     setStop("");
     setTarget("");
@@ -210,28 +379,21 @@ function NewTrade({
   return (
     <Dialog open={open} onOpenChange={(o) => (setOpen(o), setError(null))}>
       <DialogTrigger asChild>
-        <Button variant="secondary" size="icon" className="size-7" aria-label="New paper trade">
+        <Button variant="secondary" size="icon" className="size-8" aria-label="New paper trade">
           <PlusIcon />
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>New paper trade</DialogTitle>
-          <DialogDescription>Fills at the current live price. Stored only in this browser.</DialogDescription>
+          <DialogTitle>New gold paper trade</DialogTitle>
+          <DialogDescription>
+            {PAPER_LOTS.toFixed(2)} lot XAUUSD at the live price. The risk guard and the trade sequence rule apply.
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-3">
-          <Tabs value={sym} onValueChange={(v) => isInstrumentId(v) && setSym(v)}>
-            <TabsList className="w-full">
-              {INSTRUMENTS.map((i) => (
-                <TabsTrigger key={i.id} value={i.id} className="flex-1 px-1 text-xs">
-                  {i.id}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
           <div className="flex items-center justify-between text-sm">
             <span className="text-muted-foreground">Live price</span>
-            <b className="num">{price === null ? "Unavailable" : formatNumber(price, meta.decimals)}</b>
+            <b className="num">{price === null ? "Unavailable" : formatNumber(price, 2)}</b>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <Button type="button" variant={side === 1 ? "up" : "secondary"} onClick={() => setSide(1)}>
@@ -241,11 +403,7 @@ function NewTrade({
               Short
             </Button>
           </div>
-          <div className="grid grid-cols-3 gap-2">
-            <div className="grid gap-1">
-              <Label htmlFor="lots">Lots ({meta.lotLabel})</Label>
-              <Input id="lots" inputMode="decimal" value={lots} onChange={(e) => setLots(e.target.value)} />
-            </div>
+          <div className="grid grid-cols-2 gap-2">
             <div className="grid gap-1">
               <Label htmlFor="stop">Stop</Label>
               <Input
@@ -273,7 +431,7 @@ function NewTrade({
             </p>
           )}
           <Button type="submit" disabled={price === null}>
-            {side === 1 ? "Buy" : "Sell"} {sym}
+            {side === 1 ? "Buy" : "Sell"} XAUUSD
           </Button>
         </form>
       </DialogContent>
