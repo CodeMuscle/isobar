@@ -3,10 +3,18 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { z } from "zod";
 import { localStore } from "@/hooks/use-local";
-import { CHART_COLORS, resolveTheme, THEME_COLOR, THEME_KEY, type Theme, type ThemePref } from "@/lib/theme";
+import {
+  CHART_COLORS,
+  DEFAULT_THEME_PREF,
+  resolveTheme,
+  THEME_COLOR,
+  THEME_KEY,
+  type Theme,
+  type ThemePref,
+} from "@/lib/theme";
 
-/** Kept on this device only: each screen can follow its own system setting. */
-export const themeStore = localStore(THEME_KEY, z.enum(["system", "dark", "light"]), "system" as ThemePref);
+/** Kept on this device only. Dark until the person picks System or Light. */
+export const themeStore = localStore(THEME_KEY, z.enum(["system", "dark", "light"]), DEFAULT_THEME_PREF);
 
 const LIGHT_QUERY = "(prefers-color-scheme: light)";
 const subscribeSystem = (cb: () => void) => {

@@ -174,6 +174,14 @@ test("the theme switch picks dark or light, and the choice holds from the first 
   await expect(html).toHaveClass(/\blight\b/);
 });
 
+test("a first visit is dark, even on a device set to light", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto(`${LIVE}/settings`, { waitUntil: "commit" });
+  await page.waitForFunction(() => document.body !== null);
+  expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(true);
+  await expect(page.getByRole("button", { name: /^Theme: / })).toHaveAccessibleName("Theme: Dark");
+});
+
 for (const [name, size] of [
   ["desktop", { width: 1280, height: 800 }],
   ["phone", { width: 390, height: 844 }],
@@ -185,10 +193,10 @@ for (const [name, size] of [
     const html = page.locator("html");
     const button = page.getByRole("button", { name: /^Theme: / });
     await expect(button).toHaveCount(1);
-    await expect(button).toHaveAccessibleName("Theme: System");
+    await expect(button).toHaveAccessibleName("Theme: Dark");
     await button.click();
     const menu = page.getByRole("menu", { name: "Theme" });
-    await expect(menu.getByRole("menuitemradio", { name: "System" })).toHaveAttribute("aria-checked", "true");
+    await expect(menu.getByRole("menuitemradio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
     await menu.getByRole("menuitemradio", { name: "Light" }).click();
     await expect(menu).toBeHidden();
     await expect(html).toHaveClass(/\blight\b/);
