@@ -261,6 +261,22 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    label: "Reports",
+    items: [
+      {
+        href: "/strategy-report",
+        label: "Strategy report",
+        icon: (
+          <>
+            <rect x="4" y="5" width="16" height="15" rx="2" />
+            <path d="M4 9.5h16M8.5 3v4M15.5 3v4" />
+            <path d="M7.5 16.5l2.5-2.5 2 1.5 4-4" />
+          </>
+        ),
+      },
+    ],
+  },
+  {
     label: "Setup",
     items: [
       {

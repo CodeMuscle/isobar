@@ -13,6 +13,8 @@ export const settingsSchema = z.object({
   riskPct: z.number().positive().max(10),
   targetRR: z.number().positive().max(20),
   maxTrades: z.number().int().positive().max(50),
+  /** The account's P&L counts trades closed from this moment (IST midnight) once it has passed. */
+  pnlFrom: z.number().optional(),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 export const DEFAULT_SETTINGS: Settings = { startBalance: 50_000, riskPct: 0.5, targetRR: 3, maxTrades: 3 };
@@ -110,7 +112,10 @@ export function summarize(
   now: number,
   guardState?: GuardState,
 ): Summary {
-  const closed = [...desk.closed].sort((a, b) => a.closedAt - b.closedAt);
+  const from = settings.pnlFrom !== undefined && now >= settings.pnlFrom ? settings.pnlFrom : null;
+  const closed = [...desk.closed]
+    .filter((c) => from === null || c.closedAt >= from)
+    .sort((a, b) => a.closedAt - b.closedAt);
   const balance = settings.startBalance + closed.reduce((a, c) => a + c.pnl, 0);
   let floating = 0;
   let openRisk = 0;
