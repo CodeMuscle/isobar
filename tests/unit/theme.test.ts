@@ -33,6 +33,9 @@ describe("theme", () => {
     expect(runScript(JSON.stringify("dark"), true)).toEqual(["dark", "font"]);
     expect(runScript(JSON.stringify("system"), true)).toEqual(["font", "light"]);
     expect(runScript(null, false)).toEqual(["dark", "font"]);
+    // No saved choice is dark even on a light device: dark is the default.
+    expect(runScript(null, true)).toEqual(["dark", "font"]);
+    expect(runScript(JSON.stringify("system"), false)).toEqual(["dark", "font"]);
     expect(runScript("not json", true)).toEqual(["dark", "font"]);
   });
 });

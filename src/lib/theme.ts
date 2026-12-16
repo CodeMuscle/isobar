@@ -8,13 +8,17 @@ export const resolveTheme = (pref: ThemePref, systemDark: boolean): Theme =>
   pref === "system" ? (systemDark ? "dark" : "light") : pref;
 
 /** Browser toolbar colour for each theme (the page background). */
-export const THEME_COLOR: Record<Theme, string> = { dark: "#141518", light: "#ecebe7" };
+export const THEME_COLOR: Record<Theme, string> = { dark: "#0e0f12", light: "#e9e8e3" };
+
+/** A first visit, or a device with no saved choice, gets the dark theme. */
+export const DEFAULT_THEME_PREF: ThemePref = "dark";
 
 /**
  * Runs before the first paint, so the page never flashes the wrong theme: reads the saved choice
- * (JSON, as the local store writes it) and sets the class on <html>.
+ * (JSON, as the local store writes it) and sets the class on <html>. No saved choice means dark;
+ * System follows the device.
  */
-export const THEME_SCRIPT = `(function(){try{var p=JSON.parse(localStorage.getItem(${JSON.stringify(THEME_KEY)})||"null");if(p!=="dark"&&p!=="light")p=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";var c=document.documentElement.classList;c.remove("dark","light");c.add(p);}catch(e){}})();`;
+export const THEME_SCRIPT = `(function(){try{var p=JSON.parse(localStorage.getItem(${JSON.stringify(THEME_KEY)})||"null");if(p==="system")p=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";else if(p!=="light")p="dark";var c=document.documentElement.classList;c.remove("dark","light");c.add(p);}catch(e){}})();`;
 
 /** Colours the canvas charts draw with; CSS variables can't reach a canvas, so each theme has its own. */
 export interface ChartColors {
