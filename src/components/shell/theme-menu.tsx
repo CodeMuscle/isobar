@@ -114,7 +114,7 @@ export function ThemeMenu({ className }: { className?: string }) {
           role="menu"
           aria-label="Theme"
           onKeyDown={onMenuKey}
-          className="bg-card absolute top-[calc(100%+6px)] right-0 z-50 grid w-40 gap-0.5 rounded-xl border p-1 shadow-lg shadow-black/25"
+          className="bg-popover shadow-pop absolute top-[calc(100%+6px)] right-0 z-50 grid w-40 gap-0.5 rounded-xl border p-1"
         >
           {OPTIONS.map((o, i) => (
             <button

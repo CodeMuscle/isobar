@@ -70,7 +70,7 @@ export function SessionPerformance() {
         </Panel>
       ) : (
         <>
-          <div className="grid grid-cols-4 gap-3 @max-[1000px]:grid-cols-2 @max-[380px]:grid-cols-1">
+          <div className="grid grid-cols-4 gap-6 @max-[1000px]:grid-cols-2 @max-[380px]:grid-cols-1">
             {(["asian", "london", "newyork", "overlap"] as const).map((k) => {
               const s = stats(bucket[k], settings.startBalance);
               return (
@@ -131,7 +131,7 @@ export function SessionPerformance() {
             </Note>
           </Panel>
 
-          <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4 @max-[1000px]:grid-cols-1">
+          <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-6 @max-[1000px]:grid-cols-1">
             <Panel title="Profit and loss by hour opened (IST)">
               <div className="relative h-[220px]">
                 <div className="border-muted-foreground/50 absolute top-1/2 right-0 left-0 border-t" />
@@ -158,14 +158,14 @@ export function SessionPerformance() {
                     );
                   })}
                 </div>
-                <span className="num text-muted-foreground absolute top-0 left-0 text-[10px]">
+                <span className="num text-muted-foreground absolute top-0 left-0 text-[11px]">
                   +${formatNumber(maxAbs, 0)}
                 </span>
-                <span className="num text-muted-foreground absolute bottom-0 left-0 text-[10px]">
+                <span className="num text-muted-foreground absolute bottom-0 left-0 text-[11px]">
                   −${formatNumber(maxAbs, 0)}
                 </span>
               </div>
-              <div className="text-muted-foreground mt-1 flex justify-between text-[10px]">
+              <div className="text-muted-foreground mt-1 flex justify-between text-[11px]">
                 {[0, 4, 8, 12, 16, 20].map((h) => (
                   <span key={h}>{hourLabel(h).replace(" ", "")}</span>
                 ))}

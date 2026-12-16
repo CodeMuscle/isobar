@@ -133,7 +133,7 @@ export function SessionClock() {
         chip={<Chip tone={open ? "up" : "muted"}>{open ? "Gold market open" : "Gold market closed"}</Chip>}
       />
       <section
-        className="grid grid-cols-5 gap-3 @max-[900px]:grid-cols-3 @max-[560px]:grid-cols-2"
+        className="grid grid-cols-5 gap-6 @max-[900px]:grid-cols-3 @max-[560px]:grid-cols-2"
         aria-label="Current time in UTC, India and the main trading cities"
       >
         {CLOCKS.map((k) => {
@@ -252,7 +252,7 @@ export function SessionClock() {
         <p className="text-muted-foreground m-0 mt-2 text-xs">Shaded band: preferred window. Vertical line: now.</p>
       </Panel>
 
-      <div className="grid grid-cols-4 gap-3 @max-[1100px]:grid-cols-2 @max-[560px]:grid-cols-1">
+      <div className="grid grid-cols-4 gap-6 @max-[1100px]:grid-cols-2 @max-[560px]:grid-cols-1">
         {IDS.map((id) => {
           const s = stats[id];
           const isOpen = Boolean(s?.current) && open;
@@ -265,7 +265,7 @@ export function SessionClock() {
                 <Chip tone={isOpen ? "up" : "muted"}>{isOpen ? "Open" : "Closed"}</Chip>
               </div>
               {ref && (
-                <p className="text-muted-foreground num m-0 mt-1.5 flex flex-wrap gap-x-3 text-[11px]">
+                <p className="text-muted-foreground num m-0 mt-1.5 flex flex-wrap gap-x-3 text-xs">
                   <span className="whitespace-nowrap">
                     IST {hm(ref.start, "Asia/Kolkata")}–{hm(ref.end, "Asia/Kolkata")}
                   </span>
@@ -290,7 +290,7 @@ export function SessionClock() {
                   </div>
                 )}
               </div>
-              <div className="text-muted-foreground mt-2.5 text-[11px]">
+              <div className="text-muted-foreground mt-2.5 text-xs">
                 {isOpen
                   ? "This session so far"
                   : s?.last
@@ -416,7 +416,7 @@ function Timeline({
     <div className="relative">
       <div className="grid gap-2">
         {rows.map((r) => (
-          <div key={r.id} className="grid grid-cols-[96px_1fr] items-center gap-3 @max-[560px]:grid-cols-[64px_1fr]">
+          <div key={r.id} className="grid grid-cols-[96px_1fr] items-center gap-6 @max-[560px]:grid-cols-[64px_1fr]">
             <span className="text-muted-foreground truncate text-xs">
               {SESSION_NAMES[r.id].replace(" session", "").replace("London–New York ", "")}
             </span>
@@ -449,7 +449,7 @@ function Timeline({
           <div className="bg-foreground absolute inset-y-0 w-0.5" style={{ left: `${nowPct}%` }} />
         )}
       </div>
-      <div className="num text-muted-foreground mt-1.5 ml-[108px] flex justify-between text-[10px] @max-[560px]:ml-[76px]">
+      <div className="num text-muted-foreground mt-1.5 ml-[108px] flex justify-between text-[11px] @max-[560px]:ml-[76px]">
         {[0, 6, 12, 18, 24].map((h) => (
           <span key={h}>{pad2(h)}:00</span>
         ))}
@@ -473,7 +473,7 @@ function HourBars({ values, band }: { values: (number | null)[]; band: { start: 
           </div>
         ))}
       </div>
-      <div className="num text-muted-foreground mt-1 flex justify-between text-[10px]">
+      <div className="num text-muted-foreground mt-1 flex justify-between text-[11px]">
         {[0, 6, 12, 18, 23].map((h) => (
           <span key={h}>{pad2(h)}:00</span>
         ))}

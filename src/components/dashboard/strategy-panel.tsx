@@ -115,8 +115,8 @@ export function StrategyPanel({ sym, tf, decimals, setups, context, usable, enou
               <Badge variant={s.status === "active" ? "info" : "default"}>
                 {s.status === "active" ? "Active" : "Watch"}
               </Badge>
-              <span className="text-muted-foreground text-[11px]">{s.family}</span>
-              <span className="num text-muted-foreground ml-auto text-[11px]">{formatIstTime(s.time * 1000)} IST</span>
+              <span className="text-muted-foreground text-xs">{s.family}</span>
+              <span className="num text-muted-foreground ml-auto text-xs">{formatIstTime(s.time * 1000)} IST</span>
             </div>
             <div className="num mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs">
               <span>
@@ -152,7 +152,7 @@ export function StrategyPanel({ sym, tf, decimals, setups, context, usable, enou
           </li>
         )}
       </ul>
-      <p className="text-muted-foreground m-0 mt-2 text-[11px] leading-snug">
+      <p className="text-muted-foreground m-0 mt-2 text-xs leading-snug">
         Read from the chart&apos;s candles as they update. These are pattern detections, not trade advice: backtest and
         forward-test a strategy before risking money on it.
       </p>

@@ -217,7 +217,7 @@ export function KeyLevels() {
         />
       </StatGrid>
 
-      <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-4 @max-[1100px]:grid-cols-1">
+      <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-6 @max-[1100px]:grid-cols-1">
         <Panel title="All levels, nearest to price in blue">
           <TableWrap>
             <table className="w-full border-collapse text-[13px]">
@@ -252,7 +252,7 @@ export function KeyLevels() {
         </Panel>
       </div>
 
-      <div className="grid grid-cols-3 gap-4 @max-[1100px]:grid-cols-2 @max-[720px]:grid-cols-1">
+      <div className="grid grid-cols-3 gap-6 @max-[1100px]:grid-cols-2 @max-[720px]:grid-cols-1">
         <Panel title="Pivot points · classic">
           <table className="num w-full border-collapse text-[13px]">
             <thead>
@@ -320,7 +320,7 @@ export function KeyLevels() {
           </div>
         </Panel>
         <Panel title="Day and week" className="@min-[720px]:@max-[1100px]:col-span-full">
-          <div className="num grid grid-cols-2 gap-3 text-xs @min-[720px]:@max-[1100px]:grid-cols-4">
+          <div className="num grid grid-cols-2 gap-6 text-xs @min-[720px]:@max-[1100px]:grid-cols-4">
             {[
               ["PDH", prev.high, formatIstDay(prev.time * 1000)],
               ["PDL", prev.low, `Range $${f2(prev.high - prev.low)}`],
@@ -371,7 +371,7 @@ export function KeyLevels() {
           Suggested from the table: entry at the nearest level on the pullback side, stop just past the next level, and
           targets at the next two levels the other way. Change any figure, then save to mark them on the ladder.
         </p>
-        <div className="grid grid-cols-4 gap-3 @max-[900px]:grid-cols-2">
+        <div className="grid grid-cols-4 gap-6 @max-[900px]:grid-cols-2">
           {(
             [
               ["entry", "Entry", sug?.entry],
@@ -612,13 +612,13 @@ function Ladder({
         {ticks.map((t) => (
           <span
             key={t}
-            className="num text-muted-foreground bg-card/80 absolute left-1 -translate-y-1/2 rounded px-0.5 text-[10px]"
+            className="num text-muted-foreground bg-card/80 absolute left-1 -translate-y-1/2 rounded px-0.5 text-[11px]"
             style={{ top: `${y(t)}%` }}
           >
             {f2(t)}
           </span>
         ))}
-        <div className="text-muted-foreground absolute right-0 -bottom-5 left-0 flex justify-between text-[10px]">
+        <div className="text-muted-foreground absolute right-0 -bottom-5 left-0 flex justify-between text-[11px]">
           {times.map((i) => (
             <span key={i}>
               {formatIstDay(candles[i].time * 1000).replace(/^\w+ /, "")} {formatIstTime(candles[i].time * 1000)}
@@ -630,7 +630,7 @@ function Ladder({
         {labels.map((l, i) => (
           <span
             key={l.label + l.p}
-            className={cn("num absolute left-0 -translate-y-1/2 text-[10px] font-medium whitespace-nowrap", l.cls)}
+            className={cn("num absolute left-0 -translate-y-1/2 text-[11px] font-medium whitespace-nowrap", l.cls)}
             style={{ top: `${Math.min(placed[i], 99)}%` }}
           >
             {l.label}

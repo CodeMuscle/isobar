@@ -169,7 +169,7 @@ export function Alerts() {
         )}
       </Panel>
 
-      <div className="grid grid-cols-3 gap-4 @max-[1100px]:grid-cols-2 @max-[720px]:grid-cols-1">
+      <div className="grid grid-cols-3 gap-6 @max-[1100px]:grid-cols-2 @max-[720px]:grid-cols-1">
         <Panel title="Alert types">
           <ul className="m-0 grid list-none gap-1.5 p-0 text-[13px]">
             {(Object.keys(ALERT_TYPES) as AlertType[]).map((t) => (

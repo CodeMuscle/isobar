@@ -87,7 +87,7 @@ export function Settings() {
     <Page>
       <PageHeader title="Sync & connections" subtitle="Passphrase, devices, MT5, price history and the AI brief" />
       {healthErr && <Message msg={{ tone: "down", text: "Can't reach the app server, so its setup is unknown." }} />}
-      <div className="grid grid-cols-2 items-start gap-4 @max-[1100px]:grid-cols-1">
+      <div className="grid grid-cols-2 items-start gap-6 @max-[1100px]:grid-cols-1">
         <div className="grid gap-4">
           <OwnerPanel health={health} saved={key} />
           <SyncPanel health={health} saved={key} />

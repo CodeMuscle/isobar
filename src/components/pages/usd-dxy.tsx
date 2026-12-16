@@ -196,7 +196,7 @@ export function UsdDxy() {
         />
       </StatGrid>
 
-      <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4 @max-[1000px]:grid-cols-1">
+      <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-6 @max-[1000px]:grid-cols-1">
         <Panel
           title="DXY chart"
           right={
@@ -237,7 +237,7 @@ export function UsdDxy() {
             ]}
           />
         </Panel>
-        <div className="grid content-start gap-4 @min-[640px]:@max-[1000px]:grid-cols-2">
+        <div className="grid content-start gap-6 @min-[640px]:@max-[1000px]:grid-cols-2">
           <Panel title="EMA 20 / 50 / 200">
             <table className="num w-full border-collapse text-[13px]">
               <thead>
@@ -270,7 +270,7 @@ export function UsdDxy() {
             {dxy.daily.length < 200 && <Note>EMA 200 uses the {dxy.daily.length} daily bars available.</Note>}
           </Panel>
           <Panel title="RSI and momentum">
-            <dl className="num m-0 grid grid-cols-2 gap-3 text-xs">
+            <dl className="num m-0 grid grid-cols-2 gap-6 text-xs">
               {(
                 [
                   ["RSI daily", Number.isFinite(calc.rD) ? calc.rD.toFixed(1) : "—"],
@@ -294,7 +294,7 @@ export function UsdDxy() {
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-4 @max-[1100px]:grid-cols-2 @max-[720px]:grid-cols-1">
+      <div className="grid grid-cols-3 gap-6 @max-[1100px]:grid-cols-2 @max-[720px]:grid-cols-1">
         <Panel title="Support and resistance">
           {calc.sr.length ? (
             <TableWrap>

@@ -45,7 +45,7 @@ export function SessionsCard() {
           Session clock ›
         </Link>
       </div>
-      <div className="mt-3.5 grid grid-cols-3 gap-3 @max-[700px]:grid-cols-1">
+      <div className="mt-3.5 grid grid-cols-3 gap-6 @max-[700px]:grid-cols-1">
         {shown.map((s) => {
           const w = s.focus;
           const elapsed = s.open && w ? Math.min(100, ((now - w.start) / (w.end - w.start)) * 100) : 0;
@@ -84,7 +84,7 @@ export function SessionsCard() {
           );
         })}
       </div>
-      <p className="text-muted-foreground mt-3 mb-0 text-[11px]">
+      <p className="text-muted-foreground mt-3 mb-0 text-xs">
         Live from your device clock, shown in IST. Weekdays only, with daylight saving applied.
         {overlap &&
           ` London–New York overlap today ${formatIstTime(overlap.start)}–${formatIstTime(overlap.end)}, usually gold's busiest hours.`}

@@ -211,7 +211,7 @@ export function Signals() {
             <Loading label="Loading candles…" rows={4} />
           )
         ) : (
-          <div className="grid grid-cols-2 gap-3 @max-[900px]:grid-cols-1">
+          <div className="grid grid-cols-2 gap-6 @max-[900px]:grid-cols-1">
             {list.map((r) => {
               const s = r.s;
               const L = s.direction === "long";

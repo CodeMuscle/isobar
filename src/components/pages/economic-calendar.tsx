@@ -91,7 +91,7 @@ export function EconomicCalendar() {
         subtitle={now ? `${formatIstDay(now)} · ${formatIstTime(now)} IST` : undefined}
         chip={<StatusChip state={state} label={state === "live" ? cal.data?.source : undefined} />}
       />
-      <div className="grid grid-cols-4 gap-3 @max-[1100px]:grid-cols-2 @max-[560px]:grid-cols-1">
+      <div className="grid grid-cols-4 gap-6 @max-[1100px]:grid-cols-2 @max-[560px]:grid-cols-1">
         <Panel title="Next high impact">
           {nh ? (
             <>
@@ -296,7 +296,7 @@ function Row({
       <tr className={cn(past && "text-muted-foreground")}>
         <td className={cn(td, "num whitespace-nowrap")}>{formatIstTime(e.time)}</td>
         <td className={td}>
-          <span className="text-muted-foreground mr-1.5 text-[11px]">{e.currency}</span>
+          <span className="text-muted-foreground mr-1.5 text-xs">{e.currency}</span>
           {e.title}
           {c !== "other" && <Chip className="ml-2">{CAT_LABEL[c]}</Chip>}
         </td>

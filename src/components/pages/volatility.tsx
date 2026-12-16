@@ -209,7 +209,7 @@ export function Volatility() {
         />
       </StatGrid>
 
-      <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4 @max-[1000px]:grid-cols-1">
+      <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-6 @max-[1000px]:grid-cols-1">
         <Panel title="Daily range against ADR · last 30 days">
           {daily ? (
             <RangeBars bars={daily.bars} adr={daily.adr} />
@@ -219,7 +219,7 @@ export function Volatility() {
             <Loading label="Loading daily candles…" rows={5} />
           )}
         </Panel>
-        <div className="grid content-start gap-4 @min-[640px]:@max-[1000px]:grid-cols-2">
+        <div className="grid content-start gap-6 @min-[640px]:@max-[1000px]:grid-cols-2">
           <Panel title="Volatility level">
             <b
               className={cn(
@@ -229,7 +229,7 @@ export function Volatility() {
             >
               {level ? `${level} volatility` : "—"}
             </b>
-            <div className="mt-2 grid grid-cols-3 gap-1 text-center text-[11px]">
+            <div className="mt-2 grid grid-cols-3 gap-1 text-center text-xs">
               {(["Low", "Normal", "High"] as const).map((l) => (
                 <span
                   key={l}
@@ -278,7 +278,7 @@ export function Volatility() {
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-4 @max-[1100px]:grid-cols-2 @max-[720px]:grid-cols-1">
+      <div className="grid grid-cols-3 gap-6 @max-[1100px]:grid-cols-2 @max-[720px]:grid-cols-1">
         <Panel title="Spread monitor">
           <div className="num grid grid-cols-3 gap-2 text-xs">
             <div>
@@ -347,7 +347,7 @@ export function Volatility() {
           <p className="text-muted-foreground m-0 mb-3 text-[13px]">
             Set the conditions you want to avoid. The check updates every second and stays on this device.
           </p>
-          <div className="grid grid-cols-3 gap-3 @max-[480px]:grid-cols-1">
+          <div className="grid grid-cols-3 gap-6 @max-[480px]:grid-cols-1">
             <Field label="Max spread" hint="Dollars per ounce">
               <input
                 type="number"
@@ -419,7 +419,7 @@ function RangeBars({ bars, adr }: { bars: Candle[]; adr: number }) {
         {ticks.map((t) => (
           <span
             key={t}
-            className="num text-muted-foreground absolute left-0 translate-y-1/2 text-[10px]"
+            className="num text-muted-foreground absolute left-0 translate-y-1/2 text-[11px]"
             style={{ bottom: `${(t / max) * 100}%` }}
           >
             ${Math.round(t)}
@@ -441,9 +441,9 @@ function RangeBars({ bars, adr }: { bars: Candle[]; adr: number }) {
             className="border-foreground/60 absolute right-0 left-0 border-t border-dashed"
             style={{ bottom: `${(adr / max) * 100}%` }}
           >
-            <span className="text-muted-foreground absolute right-0 -translate-y-full text-[10px]">ADR</span>
+            <span className="text-muted-foreground absolute right-0 -translate-y-full text-[11px]">ADR</span>
           </div>
-          <div className="text-muted-foreground absolute right-0 -bottom-5 left-0 h-4 text-[10px]">
+          <div className="text-muted-foreground absolute right-0 -bottom-5 left-0 h-4 text-[11px]">
             {bars.map((b, i) =>
               i % step === 0 ? (
                 <span
@@ -458,7 +458,7 @@ function RangeBars({ bars, adr }: { bars: Candle[]; adr: number }) {
           </div>
         </div>
       </div>
-      <div className="text-muted-foreground mt-6 flex flex-wrap gap-x-4 text-[11px]">
+      <div className="text-muted-foreground mt-6 flex flex-wrap gap-x-4 text-xs">
         <span>
           <i className="bg-primary/70 mr-1 inline-block size-2" />
           Range up to ADR

@@ -55,7 +55,7 @@ export function NewsBand({
           <span className="text-primary text-[13px] font-medium">
             {ev ? `Next news, ${istWeekday(ev.time)}` : "Next news"}
           </span>
-          <span className="border-down/45 bg-down/10 text-down-soft rounded-md border px-2 py-0.5 text-[11px] font-medium">
+          <span className="border-down/45 bg-down/10 text-down-soft rounded-md border px-2 py-0.5 text-xs font-medium">
             High impact
           </span>
           {state !== "live" && <StatusChip state={state} label={freshness ?? undefined} />}
@@ -126,7 +126,7 @@ export function NewsBand({
               >
                 {ev ? pad2(v) : "--"}
               </b>
-              <span className="text-muted-foreground mt-2.5 block font-sans text-xs @max-[640px]:mt-1.5 @max-[640px]:text-[11px]">
+              <span className="text-muted-foreground mt-2.5 block font-sans text-xs @max-[640px]:mt-1.5 @max-[640px]:text-xs">
                 {label}
               </span>
             </div>
@@ -143,13 +143,13 @@ export function NewsBand({
                 {e.forecast || e.previous ? (
                   <div className="flex gap-9">
                     <span>
-                      <small className="text-muted-foreground mt-0.5 block text-[11px]">Forecast</small>
+                      <small className="text-muted-foreground mt-0.5 block text-xs">Forecast</small>
                       <i className="num block text-[19px] leading-tight font-semibold not-italic">
                         {e.forecast ?? "–"}
                       </i>
                     </span>
                     <span>
-                      <small className="text-muted-foreground mt-0.5 block text-[11px]">Previous</small>
+                      <small className="text-muted-foreground mt-0.5 block text-xs">Previous</small>
                       <i className="num text-muted-foreground block text-[19px] leading-tight font-semibold not-italic">
                         {e.previous ?? "–"}
                       </i>
@@ -191,7 +191,7 @@ export function NewsBand({
                 </span>
               </div>
             )}
-            <span className="text-faint text-[11px]">Typical reaction, not a prediction.</span>
+            <span className="text-faint text-xs">Typical reaction, not a prediction.</span>
           </div>
         </>
       )}

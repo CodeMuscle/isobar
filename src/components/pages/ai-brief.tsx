@@ -53,7 +53,7 @@ export function AiBrief() {
         chip={<Chip tone="blue">Live inputs</Chip>}
         aside={<LivePrice />}
       />
-      <section className="bg-card flex flex-wrap items-center gap-3 rounded-xl border px-5 py-4 @max-[640px]:p-3.5">
+      <section className="bg-card shadow-card flex flex-wrap items-center gap-3 rounded-xl border px-5 py-4 @max-[640px]:p-3.5">
         <Chip>Rule-based draft</Chip>
         <p className="text-muted-foreground m-0 min-w-0 flex-1 text-[13px]" role="status" aria-live="polite">
           {brief
@@ -73,7 +73,7 @@ export function AiBrief() {
       <WrittenBrief />
 
       {brief && (
-        <div className="grid grid-cols-2 gap-4 @max-[900px]:grid-cols-1">
+        <div className="grid grid-cols-2 gap-6 @max-[900px]:grid-cols-1">
           <Panel title="Current market direction">
             <div className={cn("text-2xl font-semibold", dirCls)}>{brief.direction}</div>
             <div className="mt-0.5 text-sm">{brief.headline}</div>
@@ -288,7 +288,7 @@ function WrittenBrief() {
   }
   if (!data.provider) {
     return (
-      <section className="bg-card rounded-xl border px-5 py-4 text-[13px] @max-[640px]:p-3.5">
+      <section className="bg-card shadow-card rounded-xl border px-5 py-4 text-[13px] @max-[640px]:p-3.5">
         <b className="font-medium">Written brief is off.</b>{" "}
         <span className="text-muted-foreground">
           Add a free Groq or Gemini API key (GROQ_API_KEY or GEMINI_API_KEY) on the server for a written read of these
@@ -314,7 +314,7 @@ function WrittenBrief() {
             <div className="text-base font-medium">{n.headline}</div>
             <p className="text-muted-foreground m-0 mt-1.5 leading-relaxed">{n.summary}</p>
           </div>
-          <div className="grid grid-cols-2 gap-3 @max-[700px]:grid-cols-1">
+          <div className="grid grid-cols-2 gap-6 @max-[700px]:grid-cols-1">
             <div className="border-up/30 rounded-lg border p-3">
               <b className="text-up text-xs font-medium">If gold rises</b>
               <p className="m-0 mt-1">{n.bullCase}</p>
@@ -324,7 +324,7 @@ function WrittenBrief() {
               <p className="m-0 mt-1">{n.bearCase}</p>
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-3 @max-[900px]:grid-cols-1">
+          <div className="grid grid-cols-3 gap-6 @max-[900px]:grid-cols-1">
             {n.levels.length > 0 && (
               <div>
                 <h4 className="text-muted-foreground m-0 mb-1 text-xs font-medium">Levels it mentions</h4>

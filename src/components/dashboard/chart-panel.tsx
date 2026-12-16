@@ -137,7 +137,7 @@ export function ChartPanel() {
       <Card aria-label="Live chart" className="flex flex-col" data-testid="live-chart">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
           <CardTitle className="text-foreground text-sm font-semibold">Live gold chart · XAUUSD</CardTitle>
-          <span className="num text-muted-foreground text-[11px]" data-testid="last-tick">
+          <span className="num text-muted-foreground text-xs" data-testid="last-tick">
             {lastTick && isUsable(feed)
               ? `Last tick ${formatIstTime(lastTick, true).replace(" ", `.${String(lastTick % 1000).padStart(3, "0")} `)} IST · ${snap?.source ?? ""}`
               : ""}

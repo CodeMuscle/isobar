@@ -145,8 +145,8 @@ export function GoldCharts() {
         chip={<StatusChip state={hist.state} label={hist.source ? `${hist.source}` : undefined} />}
         aside={<LivePrice />}
       />
-      <div className="grid grid-cols-[minmax(0,1fr)_320px] gap-4 @max-[1100px]:grid-cols-1">
-        <section className="bg-card min-w-0 rounded-xl border px-5 py-[18px] @max-[640px]:p-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_320px] gap-6 @max-[1100px]:grid-cols-1">
+        <section className="bg-card shadow-card min-w-0 rounded-xl border px-5 py-[18px] @max-[640px]:p-3">
           <div className="flex flex-wrap items-center gap-2">
             <Seg label="Timeframe" value={tf} options={TFS} onChange={(v) => setP((x) => ({ ...x, tf: v }))} />
             <Seg
@@ -243,7 +243,7 @@ export function GoldCharts() {
           </p>
         </section>
 
-        <aside className="grid content-start gap-4 @min-[700px]:@max-[1100px]:grid-cols-2" aria-label="Chart details">
+        <aside className="grid content-start gap-6 @min-[700px]:@max-[1100px]:grid-cols-2" aria-label="Chart details">
           <Panel title="Readings">
             <dl className="num m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px]">
               {(

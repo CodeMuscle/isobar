@@ -140,7 +140,7 @@ export function Positions() {
                         </td>
                         <td className={cn(td, "font-sans")}>
                           {p.symbol}
-                          {p.strategy && <div className="text-muted-foreground text-[11px]">{p.strategy}</div>}
+                          {p.strategy && <div className="text-muted-foreground text-xs">{p.strategy}</div>}
                         </td>
                         <td className={cn(td, "text-right")}>{formatNumber(p.entry, d)}</td>
                         <td className={cn(td, "text-right")}>{px !== null ? formatNumber(px, d) : "—"}</td>

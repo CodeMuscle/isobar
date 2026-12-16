@@ -199,7 +199,7 @@ export function MarketStructure() {
           bsl={highs}
           ssl={lows}
         />
-        <div className="text-muted-foreground mt-6 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+        <div className="text-muted-foreground mt-6 flex flex-wrap gap-x-4 gap-y-1 text-xs">
           <span>
             <i className="bg-up mr-1 inline-block size-2 rounded-full" />
             BOS and CHoCH up
@@ -222,7 +222,7 @@ export function MarketStructure() {
         </div>
       </Panel>
 
-      <div className="grid grid-cols-2 gap-4 @max-[1000px]:grid-cols-1">
+      <div className="grid grid-cols-2 gap-6 @max-[1000px]:grid-cols-1">
         <Panel title="Structure breaks and sweeps">
           {events.length ? (
             <TableWrap>
@@ -611,7 +611,7 @@ function StructureMap({
           .map((s) => (
             <span
               key={`s${s.i}`}
-              className="text-amber absolute -translate-x-1/2 -translate-y-1/2 text-[10px]"
+              className="text-amber absolute -translate-x-1/2 -translate-y-1/2 text-[11px]"
               style={{ left: `${x(s.i)}%`, top: `${y(s.extreme)}%` }}
             >
               ✕
@@ -619,11 +619,11 @@ function StructureMap({
           ))}
       {layers.has("pd") && r.hi > r.lo && (
         <>
-          <span className="text-down/80 absolute right-1 text-[10px]" style={{ top: `${y(r.hi) + 0.5}%` }}>
+          <span className="text-down/80 absolute right-1 text-[11px]" style={{ top: `${y(r.hi) + 0.5}%` }}>
             Premium
           </span>
           <span
-            className="text-up/80 absolute right-1 -translate-y-full text-[10px]"
+            className="text-up/80 absolute right-1 -translate-y-full text-[11px]"
             style={{ top: `${y(r.lo) - 0.5}%` }}
           >
             Discount
@@ -633,19 +633,19 @@ function StructureMap({
       {ticks.map((t) => (
         <span
           key={t}
-          className="num text-muted-foreground absolute left-1 -translate-y-1/2 text-[10px]"
+          className="num text-muted-foreground absolute left-1 -translate-y-1/2 text-[11px]"
           style={{ top: `${y(t)}%` }}
         >
           {f2(t)}
         </span>
       ))}
       <span
-        className="num bg-primary text-primary-foreground absolute right-0 -translate-y-1/2 rounded px-1 text-[10px]"
+        className="num bg-primary text-primary-foreground absolute right-0 -translate-y-1/2 rounded px-1 text-[11px]"
         style={{ top: `${y(price)}%` }}
       >
         {f2(price)}
       </span>
-      <div className="text-muted-foreground absolute right-0 -bottom-5 left-0 h-4 text-[10px]">
+      <div className="text-muted-foreground absolute right-0 -bottom-5 left-0 h-4 text-[11px]">
         {dayTicks.map((d) => (
           <span key={d.i} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${d.i * w}%` }}>
             {d.label}

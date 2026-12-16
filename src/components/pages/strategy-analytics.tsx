@@ -161,7 +161,7 @@ export function StrategyAnalytics() {
         </Panel>
       ) : (
         <>
-          <div className="grid grid-cols-6 gap-3 @max-[1300px]:grid-cols-4 @max-[900px]:grid-cols-3 @max-[560px]:grid-cols-2">
+          <div className="grid grid-cols-6 gap-6 @max-[1300px]:grid-cols-4 @max-[900px]:grid-cols-3 @max-[560px]:grid-cols-2">
             <Stat label="Total trades" value={s.trades} sub="Closed in range" />
             <Stat
               label="Winning trades"
@@ -205,7 +205,7 @@ export function StrategyAnalytics() {
             <Stat label="Lot size" value={`${formatNumber(PAPER_LOTS, 2)} lot`} sub="Every paper trade" />
           </div>
 
-          <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4 @max-[1000px]:grid-cols-1">
+          <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-6 @max-[1000px]:grid-cols-1">
             <Panel
               title="Equity curve"
               right={
