@@ -61,16 +61,14 @@ export function OpenPositionsCard() {
     };
   });
   const missing = rows.filter((r) => r.pl === null).length;
-  const cols = "grid grid-cols-[minmax(120px,1.5fr)_.8fr_1fr_1fr_1fr_minmax(96px,1fr)_32px] items-center gap-3";
+  const cols = "grid grid-cols-[minmax(120px,1.5fr)_.8fr_1fr_1fr_1fr_minmax(96px,1fr)_32px] items-center gap-4";
 
   return (
     <Card aria-label="Open positions" className="flex flex-col" data-testid="open-positions">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <CardTitle>Open positions</CardTitle>
-          <span className="bg-muted text-muted-foreground num rounded-lg px-2 py-px text-[11px]">
-            {desk.open.length}
-          </span>
+          <span className="bg-muted text-muted-foreground num rounded-lg px-2 py-px text-xs">{desk.open.length}</span>
         </div>
         <div className="flex items-center gap-2.5 text-[13px]">
           <span className="text-muted-foreground">Floating</span>
@@ -88,7 +86,7 @@ export function OpenPositionsCard() {
       <div className="mt-3.5" role="table" aria-label="Open paper positions">
         <div
           role="row"
-          className={cn(cols, "text-muted-foreground border-b px-1 pb-2.5 text-[11px] font-medium @max-[700px]:hidden")}
+          className={cn(cols, "text-muted-foreground border-b px-1 pb-2.5 text-xs font-medium @max-[700px]:hidden")}
         >
           <span role="columnheader">Market</span>
           <span role="columnheader">Size</span>
@@ -168,7 +166,7 @@ export function OpenPositionsCard() {
           </p>
         )}
       </div>
-      <p className="text-muted-foreground mt-auto mb-0 pt-3 text-[11px]">
+      <p className="text-muted-foreground mt-auto mb-0 pt-3 text-xs">
         Bar shows progress from stop to target. Prices are live; every paper trade is {PAPER_LOTS.toFixed(2)} lot.{" "}
         <Link href="/positions" className="text-primary no-underline hover:underline">
           All positions ›
@@ -228,7 +226,7 @@ export function PaperDesk({ events }: { events: CalendarEvent[] }) {
       </div>
       <div className="text-muted-foreground text-[13px]">Today&apos;s total P&amp;L</div>
 
-      <div className="mt-3.5 grid grid-cols-2 gap-3">
+      <div className="mt-3.5 grid grid-cols-2 gap-6">
         {(
           [
             ["Realized P&L", summary.bookedToday, `${summary.closedToday} closed today`],
@@ -240,7 +238,7 @@ export function PaperDesk({ events }: { events: CalendarEvent[] }) {
             <div className={cn("num text-2xl font-semibold @max-[400px]:text-xl", v >= 0 ? "text-up" : "text-down")}>
               {money(v)}
             </div>
-            <div className="text-muted-foreground text-[11px]">{sub}</div>
+            <div className="text-muted-foreground text-xs">{sub}</div>
           </div>
         ))}
       </div>
@@ -265,7 +263,7 @@ export function PaperDesk({ events }: { events: CalendarEvent[] }) {
               {st.winRate === null ? "—" : `${Math.round(st.winRate)}%`}
             </div>
             <div className="text-muted-foreground text-[13px]">Win rate</div>
-            <div className="text-faint text-[11px]">
+            <div className="text-faint text-xs">
               {st.trades ? `${st.wins} of ${st.trades} closed` : "No closed trades"}
             </div>
           </div>
@@ -274,12 +272,12 @@ export function PaperDesk({ events }: { events: CalendarEvent[] }) {
               {avgRR === null ? "—" : `1:${avgRR.toFixed(1)}`}
             </div>
             <div className="text-muted-foreground text-[13px]">Avg. R:R</div>
-            <div className="text-faint text-[11px]">Planned, per trade</div>
+            <div className="text-faint text-xs">Planned, per trade</div>
           </div>
           <div className="pl-3 @max-[380px]:pl-0">
             <div className="num text-[28px] leading-tight font-semibold">{summary.sequence.taken}</div>
             <div className="text-muted-foreground text-[13px]">Trades today</div>
-            <div className="text-faint text-[11px]" title={summary.sequence.detail}>
+            <div className="text-faint text-xs" title={summary.sequence.detail}>
               Max {SEQUENCE_MAX} a day · {summary.sequence.label}
             </div>
           </div>
@@ -313,7 +311,7 @@ export function PaperDesk({ events }: { events: CalendarEvent[] }) {
           <Badge variant={block ? "down" : "up"}>{block ? "New trades blocked" : "Within limits"}</Badge>
         </Link>
       </div>
-      <p className="text-faint mt-2.5 mb-0 text-[11px]">
+      <p className="text-faint mt-2.5 mb-0 text-xs">
         Paper account in this browser, on live prices. Open risk is the loss if every stop is hit from here.
       </p>
     </Card>

@@ -150,7 +150,7 @@ export function FedWatch() {
         )}
       </Panel>
 
-      <div className="grid grid-cols-4 gap-3 @max-[1000px]:grid-cols-2 @max-[420px]:grid-cols-1">
+      <div className="grid grid-cols-4 gap-6 @max-[1000px]:grid-cols-2 @max-[420px]:grid-cols-1">
         <Metric
           m={m("DXY")}
           fmt={(v) => formatNumber(v, 2)}
@@ -175,7 +175,7 @@ export function FedWatch() {
         />
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_340px] gap-4 @max-[1000px]:grid-cols-1">
+      <div className="grid grid-cols-[minmax(0,1fr)_340px] gap-6 @max-[1000px]:grid-cols-1">
         <Panel
           title="Headlines"
           right={
@@ -220,7 +220,7 @@ export function FedWatch() {
             <ul className="m-0 grid list-none gap-0 p-0">
               {shown.slice(0, 40).map((n) => (
                 <li key={n.id} className="border-b py-3 last:border-b-0">
-                  <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+                  <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                     <span>{n.topics.map((t) => TOPIC_LABEL[t]).join(" · ") || "Gold"}</span>
                     <span>
                       {now ? `${formatAge(now - n.time)} ago` : ""} · {formatIstTime(n.time)} IST · {n.source}
@@ -244,7 +244,7 @@ export function FedWatch() {
             Live headlines from Finnhub. Sentiment for gold is a keyword rule of thumb, not a forecast.
           </p>
         </Panel>
-        <div className="grid content-start gap-4 @min-[700px]:@max-[1000px]:grid-cols-2">
+        <div className="grid content-start gap-6 @min-[700px]:@max-[1000px]:grid-cols-2">
           <Panel title="News sentiment for gold">
             <b
               className={cn(
@@ -296,7 +296,7 @@ export function FedWatch() {
                 No Fed rate decision on this week&apos;s calendar.
               </p>
             )}
-            <p className="text-muted-foreground m-0 mt-2.5 text-[11px]">
+            <p className="text-muted-foreground m-0 mt-2.5 text-xs">
               Market-implied odds (CME FedWatch) have no free feed, so they are not shown.
             </p>
           </Panel>
@@ -319,7 +319,7 @@ function Metric({
 }) {
   const ch = m?.price != null && m.reference ? m.price - m.reference : null;
   return (
-    <div className="bg-card rounded-xl border px-4 py-3.5">
+    <div className="bg-card shadow-card rounded-xl border px-4 py-3.5">
       <div className="text-muted-foreground text-[13px]">{m?.name ?? "…"}</div>
       {m?.price != null ? (
         <>

@@ -86,7 +86,7 @@ export function CalendarPanel({
                 <Fragment key={e.id}>
                   {header && (
                     <TableRow>
-                      <TableCell colSpan={5} className="text-primary border-0 px-1.5 pt-3 pb-1 text-[11px]">
+                      <TableCell colSpan={5} className="text-primary border-0 px-1.5 pt-3 pb-1 text-xs">
                         {isToday ? "Today · " : ""}
                         {day}
                       </TableCell>
@@ -129,7 +129,7 @@ export function CalendarPanel({
           </TableBody>
         </Table>
       </div>
-      <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+      <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         <span>
           <span className="bg-down mr-1 inline-block size-2 rounded-full" />
           high
@@ -157,7 +157,7 @@ export function CalendarPanel({
         </span>
       </div>
       {data && !data.hasActuals && tab === "past" && (
-        <p className="text-faint mt-1.5 mb-0 text-[11px]">This source doesn&apos;t publish actual figures.</p>
+        <p className="text-faint mt-1.5 mb-0 text-xs">This source doesn&apos;t publish actual figures.</p>
       )}
     </Card>
   );

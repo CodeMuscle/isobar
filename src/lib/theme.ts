@@ -75,10 +75,10 @@ export const CHART_COLORS: Record<Theme, ChartColors> = {
   },
 };
 
-/** The figures font for chart canvases, which cannot read CSS variables: the resolved DM Mono family. */
+/** The figures font for chart canvases, which cannot read CSS variables: DM Mono digits over the resolved Mona Sans. */
 export function chartFont(): string {
-  const fallback = "ui-monospace, SFMono-Regular, Menlo, monospace";
-  if (typeof document === "undefined") return fallback;
-  const family = getComputedStyle(document.documentElement).getPropertyValue("--font-dm-mono").trim();
-  return family ? `${family}, ${fallback}` : fallback;
+  const fallback = "ui-sans-serif, system-ui, sans-serif";
+  if (typeof document === "undefined") return `"Isobar Figures", ${fallback}`;
+  const mona = getComputedStyle(document.documentElement).getPropertyValue("--font-mona").trim();
+  return `"Isobar Figures", ${mona ? `${mona}, ` : ""}${fallback}`;
 }

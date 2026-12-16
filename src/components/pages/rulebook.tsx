@@ -136,7 +136,7 @@ export function Rulebook() {
           <Loading label="Loading the rulebook…" />
         </Panel>
       ) : (
-        <div className="grid grid-cols-[280px_minmax(0,1fr)] gap-4 @max-[900px]:grid-cols-1">
+        <div className="grid grid-cols-[280px_minmax(0,1fr)] gap-6 @max-[900px]:grid-cols-1">
           <Panel title="Strategies">
             <ul className="m-0 grid list-none gap-1.5 p-0">
               {book.map((x) => (
@@ -176,7 +176,7 @@ export function Rulebook() {
                   <Chip tone={dirty ? "amber" : "muted"}>{dirty ? "Unsaved changes" : `Saved as v${latest(s).v}`}</Chip>
                 }
               >
-                <div className="grid grid-cols-2 gap-3 @max-[640px]:grid-cols-1">
+                <div className="grid grid-cols-2 gap-6 @max-[640px]:grid-cols-1">
                   <Field label="Name">
                     <input
                       className={cn(inputCls, "font-sans")}
@@ -198,7 +198,7 @@ export function Rulebook() {
                 <RuleTable p={d.params} />
 
                 <h3 className="text-muted-foreground mt-5 mb-2 text-xs font-medium">Rules in your words</h3>
-                <div className="grid grid-cols-2 gap-3 @max-[640px]:grid-cols-1">
+                <div className="grid grid-cols-2 gap-6 @max-[640px]:grid-cols-1">
                   {(Object.keys(TEXT_FIELDS) as TextKey[]).map((k) => (
                     <Field key={k} label={TEXT_FIELDS[k]}>
                       <textarea
@@ -225,7 +225,7 @@ export function Rulebook() {
                       { id: "both", label: "Buys and sells" },
                     ]}
                   />
-                  <div className="grid grid-cols-3 gap-3 @max-[900px]:grid-cols-2 @max-[420px]:grid-cols-1">
+                  <div className="grid grid-cols-3 gap-6 @max-[900px]:grid-cols-2 @max-[420px]:grid-cols-1">
                     <Field label="Entry type">
                       <select
                         className={cn(inputCls, "font-sans")}

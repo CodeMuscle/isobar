@@ -178,7 +178,7 @@ export function RiskSizing() {
         />
       </StatGrid>
 
-      <div className="grid grid-cols-2 gap-4 @max-[900px]:grid-cols-1">
+      <div className="grid grid-cols-2 gap-6 @max-[900px]:grid-cols-1">
         <Panel title="Trade details">
           <div className="flex flex-wrap gap-2">
             <Seg
@@ -195,7 +195,7 @@ export function RiskSizing() {
               ]}
             />
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-3 @max-[420px]:grid-cols-1">
+          <div className="mt-4 grid grid-cols-2 gap-6 @max-[420px]:grid-cols-1">
             <Field
               label="Entry price"
               hint={px !== null ? `Price now ${formatNumber(px, meta.decimals)}` : "No live price"}
@@ -350,7 +350,7 @@ function SettingsPanel({ settings, onSave }: { settings: Settings; onSave: (s: S
     parsed.maxTrades <= 50;
   return (
     <Panel title="Account and strategy settings">
-      <div className="grid grid-cols-4 gap-3 @max-[900px]:grid-cols-2 @max-[420px]:grid-cols-1">
+      <div className="grid grid-cols-4 gap-6 @max-[900px]:grid-cols-2 @max-[420px]:grid-cols-1">
         <Field label="Starting balance ($)" hint="Changing it resets nothing; P/L adds to it">
           <input
             inputMode="decimal"

@@ -195,7 +195,7 @@ export function Backtest() {
         results.
       </PaperNotice>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4 @max-[1000px]:grid-cols-1">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-6 @max-[1000px]:grid-cols-1">
         <Panel title="Test settings">
           {!ready ? (
             <Loading label="Loading the rulebook…" rows={5} />
@@ -238,7 +238,7 @@ export function Backtest() {
                   options={(["1h", "4h", "1d"] as const).map((t) => ({ id: t, label: TF_LABEL[t] }))}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3 @max-[420px]:grid-cols-1">
+              <div className="grid grid-cols-2 gap-6 @max-[420px]:grid-cols-1">
                 <Field label="From">
                   <input
                     type="date"
@@ -358,7 +358,7 @@ export function Backtest() {
       {run && <Results run={run} step={step} setStep={setStep} />}
 
       <Panel title="Compare strategy versions">
-        <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-3 @max-[640px]:grid-cols-1">
+        <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-6 @max-[640px]:grid-cols-1">
           <Field label="Version A">
             <select
               className={cn(inputCls, "font-sans")}
@@ -447,7 +447,7 @@ function Results({ run, step, setStep }: { run: Run; step: number | null; setSte
   const at = step ?? run.candles.length - 1;
   return (
     <>
-      <div className="grid grid-cols-6 gap-3 @max-[1200px]:grid-cols-3 @max-[560px]:grid-cols-2">
+      <div className="grid grid-cols-6 gap-6 @max-[1200px]:grid-cols-3 @max-[560px]:grid-cols-2">
         <Stat label="Trades" value={s.trades} sub={`${s.wins} won · ${s.losses} lost`} />
         <Stat label="Win rate" value={s.winRate !== null ? `${Math.round(s.winRate)}%` : "—"} />
         <Stat label="Net profit" value={money(s.net)} tone={s.net >= 0 ? "up" : "down"} />
@@ -477,7 +477,7 @@ function Results({ run, step, setStep }: { run: Run; step: number | null; setSte
           .
         </p>
       )}
-      <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4 @max-[1000px]:grid-cols-1">
+      <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-6 @max-[1000px]:grid-cols-1">
         <Panel title="Equity curve" right={<span className="text-muted-foreground text-xs">{run.label}</span>}>
           {res.equity.length > 1 ? (
             <LineChart
@@ -694,7 +694,7 @@ function ReplayChart({ candles, trades, at }: { candles: Candle[]; trades: BtTra
           <span
             key={`e${t.entryIndex}`}
             className={cn(
-              "absolute -translate-x-1/2 text-[11px] font-bold",
+              "absolute -translate-x-1/2 text-xs font-bold",
               t.side === 1 ? "text-up translate-y-1" : "text-down -translate-y-full",
             )}
             style={{
@@ -711,7 +711,7 @@ function ReplayChart({ candles, trades, at }: { candles: Candle[]; trades: BtTra
           <span
             key={`x${t.exitIndex}`}
             className={cn(
-              "absolute -translate-x-1/2 -translate-y-1/2 text-[10px]",
+              "absolute -translate-x-1/2 -translate-y-1/2 text-[11px]",
               t.pnl >= 0 ? "text-up" : "text-down",
             )}
             style={{ left: `${x(t.exitIndex)}%`, top: `${y(t.exit)}%` }}

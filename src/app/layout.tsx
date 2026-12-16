@@ -1,12 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { DM_Mono, Mona_Sans } from "next/font/google";
+import { Mona_Sans } from "next/font/google";
 import { AppShell } from "@/components/shell/app-shell";
 import { THEME_COLOR, THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
-// Mona Sans for reading and headings, DM Mono for prices and figures.
+// Mona Sans for reading and headings. Figures use DM Mono for digits only (see globals.css).
 const mona = Mona_Sans({ subsets: ["latin"], variable: "--font-mona" });
-const dmMono = DM_Mono({ subsets: ["latin"], variable: "--font-dm-mono", weight: ["400", "500"] });
 
 export const metadata: Metadata = {
   title: "Isobar",
@@ -22,8 +21,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     // The pre-paint script swaps the theme class before React hydrates, so <html> differs on purpose.
-    <html lang="en" className={`dark ${mona.variable} ${dmMono.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`dark ${mona.variable}`} suppressHydrationWarning>
       <head>
+        <link rel="preload" href="/fonts/dm-mono-400.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body>

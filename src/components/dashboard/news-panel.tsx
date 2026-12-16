@@ -83,7 +83,7 @@ export function NewsPanel({ data, unreachable }: NewsState) {
             >
               {n.headline}
             </a>
-            <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+            <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
               {now > 0 && now - n.time < FRESH_MS && <Badge variant="info">New</Badge>}
               <span className="num">{formatIstTime(n.time)} IST</span>
               {now > 0 && <span>· {formatAge(Math.max(0, now - n.time))} ago</span>}
@@ -110,7 +110,7 @@ export function NewsPanel({ data, unreachable }: NewsState) {
           </li>
         )}
       </ul>
-      <p className="text-muted-foreground m-0 mt-2 text-[11px]">
+      <p className="text-muted-foreground m-0 mt-2 text-xs">
         Headlines from Finnhub, refreshed every minute: gold and macro stories, matched by keyword. More on{" "}
         <Link href="/fed-watch" className="text-primary no-underline hover:underline">
           News and Fed watch ›

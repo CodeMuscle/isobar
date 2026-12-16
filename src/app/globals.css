@@ -5,26 +5,43 @@
 
 /* Isobar palette, mapped onto shadcn/ui tokens. Dark is the default; html.light switches to the light
    palette. The pre-paint script in the layout sets the class from the saved choice (System, Dark or Light). */
+/* Figures: DM Mono for digits and number signs only (OFL, public/fonts). Letters fall through to Mona Sans,
+   so "opens in 2h 15m" keeps sans words with mono figures. */
+@font-face {
+  font-family: "Isobar Figures";
+  src: url("/fonts/dm-mono-400.woff2") format("woff2");
+  font-weight: 100 449;
+  font-display: swap;
+  unicode-range: U+0024-0025, U+0028-0029, U+002B-003A, U+00D7, U+2013, U+2212;
+}
+@font-face {
+  font-family: "Isobar Figures";
+  src: url("/fonts/dm-mono-500.woff2") format("woff2");
+  font-weight: 450 900;
+  font-display: swap;
+  unicode-range: U+0024-0025, U+0028-0029, U+002B-003A, U+00D7, U+2013, U+2212;
+}
+
 :root {
   /* Console, from the Hallmark style lab: graphite in three steps, pale ink, hairlines, one azure signal. */
   color-scheme: dark;
   --radius: 4px;
-  --background: #141518;
-  --foreground: #e4e2dc;
-  --card: #1b1d21;
-  --card-foreground: #e4e2dc;
-  --popover: #1f2125;
+  --background: #0e0f12;
+  --foreground: #ecebe6;
+  --card: #17191d;
+  --card-foreground: #ecebe6;
+  --popover: #1e2025;
   --popover-foreground: #e4e2dc;
   --primary: #3ea6ff;
   --primary-foreground: #08121c;
-  --secondary: #22252a;
+  --secondary: #121417;
   --secondary-foreground: #e4e2dc;
-  --muted: #22252a;
-  --muted-foreground: #918f8a;
-  --accent: #2b2e34;
+  --muted: #121417;
+  --muted-foreground: #9d9b95;
+  --accent: #272a31;
   --accent-foreground: #e4e2dc;
   --destructive: #f0626e;
-  --border: #2c2f35;
+  --border: #272a30;
   --input: #383b42;
   --ring: #3ea6ff;
   --up: #3ecf8e;
@@ -33,39 +50,42 @@
   --violet: #c58af9;
   --faint: #5f5e5b;
   /* Surfaces and text shades that sit between the main tokens. */
-  --sidebar: #0f1012;
-  --sidebar-border: #232529;
-  --sidebar-hover: #18191c;
+  --sidebar: #0a0b0d;
+  --sidebar-border: #1d1f23;
+  --sidebar-hover: #15171a;
   --sidebar-active: #13253a;
-  --sidebar-icon: #1a1b1f;
+  --sidebar-icon: #17191c;
   --nav-foreground: #bdbbb5;
-  --strong-border: #3d4047;
+  --strong-border: #3a3e46;
   --soft-foreground: #c9c7c1;
   --dim-foreground: #a9a7a1;
   --down-soft: #ff8a94;
-  --watermark: #2a2c31;
+  --watermark: #23262b;
   --logo-1: #2a3442;
   --logo-2: #2f4f72;
   --shimmer: rgb(255 255 255 / 0.06);
+  /* Depth: cards sit above the page on a soft shadow with a faint lit top edge; wells sit below the card. */
+  --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 1px 2px rgb(0 0 0 / 0.45), 0 14px 32px -18px rgb(0 0 0 / 0.7);
+  --shadow-pop: 0 1px 2px rgb(0 0 0 / 0.5), 0 18px 40px -12px rgb(0 0 0 / 0.75);
 }
 :root.light {
   color-scheme: light;
-  --background: #ecebe7;
+  --background: #e9e8e3;
   --foreground: #1d2024;
-  --card: #f9f8f5;
+  --card: #fdfdfb;
   --card-foreground: #1d2024;
   --popover: #ffffff;
   --popover-foreground: #1d2024;
   --primary: #0b72d1;
   --primary-foreground: #ffffff;
-  --secondary: #e4e3de;
+  --secondary: #f1f0eb;
   --secondary-foreground: #1d2024;
-  --muted: #e9e8e3;
+  --muted: #f1f0eb;
   --muted-foreground: #5e605f;
-  --accent: #dcdbd5;
+  --accent: #e5e4de;
   --accent-foreground: #1d2024;
   --destructive: #d63a48;
-  --border: #d6d5cf;
+  --border: #dcdbd5;
   --input: #c4c3bd;
   --ring: #0b72d1;
   --up: #0f9a60;
@@ -86,7 +106,9 @@
   --watermark: #dbdad4;
   --logo-1: #c3d3e6;
   --logo-2: #8db8e6;
-  --shimmer: rgb(255 255 255 / 0.55);
+  --shimmer: rgb(255 255 255 / 0.7);
+  --shadow-card: 0 1px 2px rgb(40 36 24 / 0.06), 0 12px 28px -16px rgb(40 36 24 / 0.18);
+  --shadow-pop: 0 1px 2px rgb(40 36 24 / 0.08), 0 18px 40px -14px rgb(40 36 24 / 0.25);
 }
 
 /* Sidebar becomes a drawer below this width (phones, tablets, small laptops). */
@@ -97,7 +119,7 @@
 @theme inline {
   /* Mona Sans for reading and headings; DM Mono for every price and figure (the num utility). */
   --font-sans: var(--font-mona), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-dm-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font-mono: "Isobar Figures", var(--font-mona), ui-sans-serif, system-ui, sans-serif;
   --radius-sm: 2px;
   --radius-md: 3px;
   --radius-lg: var(--radius);
@@ -149,7 +171,7 @@
   body {
     @apply bg-background text-foreground antialiased;
     font-size: 15px;
-    line-height: 1.5;
+    line-height: 1.55;
     overflow-x: clip;
   }
   h1,
@@ -162,11 +184,18 @@
   }
 }
 
+@utility shadow-card {
+  box-shadow: var(--shadow-card);
+}
+@utility shadow-pop {
+  box-shadow: var(--shadow-pop);
+}
+
 @utility num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
-  /* DM Mono has regular and medium only: never fake a bold. */
+  /* The figures face has regular and medium only: never fake a bold. */
   font-synthesis-weight: none;
 }
 

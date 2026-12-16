@@ -134,7 +134,7 @@ export function AlgoBot() {
         />
       </StatGrid>
 
-      <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-4 @max-[1000px]:grid-cols-1">
+      <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-6 @max-[1000px]:grid-cols-1">
         <Panel title="Controls">
           <div className="flex flex-wrap gap-2">
             <button
@@ -199,7 +199,7 @@ export function AlgoBot() {
               );
             })}
           </div>
-          <div className="mt-5 grid grid-cols-2 gap-4 @max-[480px]:grid-cols-1">
+          <div className="mt-5 grid grid-cols-2 gap-6 @max-[480px]:grid-cols-1">
             <div className="grid gap-1.5 text-[13px]">
               <span>Timeframe</span>
               <Seg
@@ -226,7 +226,7 @@ export function AlgoBot() {
               label="Open paper trades automatically when a setup appears"
             />
           </div>
-          <dl className="num m-0 mt-3 grid grid-cols-3 gap-3 border-t pt-3 text-xs">
+          <dl className="num m-0 mt-3 grid grid-cols-3 gap-6 border-t pt-3 text-xs">
             <div>
               <dt className="text-muted-foreground">Trades today</dt>
               <dd className="m-0 mt-0.5 text-base" title={summary.sequence.detail}>

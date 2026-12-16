@@ -317,7 +317,7 @@ function TradeEditor({ t, onClose }: { t: ClosedTrade; onClose: () => void }) {
   };
   return (
     <>
-      <div className="grid max-w-[880px] grid-cols-[1fr_2fr] gap-3 @max-[640px]:grid-cols-1">
+      <div className="grid max-w-[880px] grid-cols-[1fr_2fr] gap-6 @max-[640px]:grid-cols-1">
         <Field label="Strategy">
           <input
             className={cn(inputCls, "font-sans")}
@@ -385,7 +385,7 @@ function TradeRow({ t, open, onToggle }: { t: ClosedTrade; open: boolean; onTogg
           <span className={cn("font-medium", t.side === 1 ? "text-up" : "text-down")}>
             {t.side === 1 ? "BUY" : "SELL"}
           </span>
-          {t.symbol !== "XAUUSD" && <span className="text-muted-foreground ml-1 text-[11px]">{t.symbol}</span>}
+          {t.symbol !== "XAUUSD" && <span className="text-muted-foreground ml-1 text-xs">{t.symbol}</span>}
         </td>
         <td className={cn(td, "num")}>{px(t.entry)}</td>
         <td className={cn(td, "num")}>{px(t.exit)}</td>
@@ -438,7 +438,7 @@ function TradeCard({ t, open, onToggle }: { t: ClosedTrade; open: boolean; onTog
           <span className={cn("font-medium", t.side === 1 ? "text-up" : "text-down")}>
             {t.side === 1 ? "BUY" : "SELL"}
           </span>
-          {t.symbol !== "XAUUSD" && <span className="text-muted-foreground ml-1 text-[11px]">{t.symbol}</span>}
+          {t.symbol !== "XAUUSD" && <span className="text-muted-foreground ml-1 text-xs">{t.symbol}</span>}
           <span className="text-muted-foreground"> · {when(t.openedAt)}</span>
           <div className="mt-0.5 truncate">
             {strategyOf(t)}
@@ -625,7 +625,7 @@ function ManualForm({
         submit();
       }}
     >
-      <div className="grid grid-cols-4 gap-3 @max-[900px]:grid-cols-2 @max-[420px]:grid-cols-1">
+      <div className="grid grid-cols-4 gap-6 @max-[900px]:grid-cols-2 @max-[420px]:grid-cols-1">
         <Field label="Side">
           <select className={cn(inputCls, "font-sans")} value={f.side} onChange={set("side")}>
             <option value="1">Buy</option>

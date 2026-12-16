@@ -261,7 +261,7 @@ export function Correlations() {
             </Note>
           </Panel>
 
-          <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4 @max-[1000px]:grid-cols-1">
+          <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-6 @max-[1000px]:grid-cols-1">
             <Panel
               title="20-day and 50-day rolling correlation"
               right={

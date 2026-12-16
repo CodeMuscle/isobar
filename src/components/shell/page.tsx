@@ -8,7 +8,10 @@ import { cn } from "@/lib/utils";
 export function Page({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <main
-      className={cn("enter mx-auto grid max-w-[1760px] gap-4 px-6 py-5 @max-[640px]:gap-3 @max-[640px]:p-3", className)}
+      className={cn(
+        "enter mx-auto grid max-w-[1760px] gap-6 px-8 py-7 @max-[1100px]:px-6 @max-[640px]:gap-4 @max-[640px]:px-4 @max-[640px]:py-5",
+        className,
+      )}
     >
       {children}
     </main>
@@ -39,7 +42,7 @@ export function Chip({
     <span
       title={title}
       className={cn(
-        "inline-flex max-w-full items-center gap-1 truncate rounded-lg px-2 py-0.5 text-[11px] font-medium whitespace-nowrap",
+        "inline-flex max-w-full items-center gap-1 truncate rounded-lg px-2 py-0.5 text-xs font-medium whitespace-nowrap",
         TONE[tone],
         className,
       )}
@@ -62,17 +65,17 @@ export function PageHeader({
   aside?: ReactNode;
 }) {
   return (
-    <header className="flex flex-wrap items-center gap-x-3.5 gap-y-2">
-      <h1 className="m-0 flex flex-wrap items-baseline gap-x-2.5 text-[22px] leading-tight font-semibold tracking-[-0.01em] @max-[640px]:text-[19px]">
+    <header className="flex flex-wrap items-center gap-x-4 gap-y-3 pb-1">
+      <h1 className="m-0 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[26px] leading-tight font-semibold tracking-[-0.015em] @max-[640px]:text-[21px]">
         {title}
-        {subtitle && <span className="text-muted-foreground text-[13px] font-normal tracking-normal">{subtitle}</span>}
+        {subtitle && <span className="text-muted-foreground text-sm font-normal tracking-normal">{subtitle}</span>}
       </h1>
       {chip}
       <div className="ml-auto flex flex-wrap items-center gap-3 @max-[640px]:ml-0 @max-[640px]:w-full">
         {aside}
         <Link
           href="/"
-          className="text-muted-foreground hover:text-foreground inline-flex min-h-9 items-center rounded-lg border px-3 text-[13px] whitespace-nowrap @max-[640px]:ml-auto"
+          className="text-muted-foreground hover:text-foreground bg-card shadow-card inline-flex min-h-10 items-center rounded-lg border px-3.5 text-sm whitespace-nowrap @max-[640px]:ml-auto"
         >
           ‹ Gold overview
         </Link>
@@ -95,10 +98,13 @@ export function Panel({
   id?: string;
 }) {
   return (
-    <section id={id} className={cn("bg-card min-w-0 rounded-xl border px-5 py-[18px] @max-[640px]:p-3.5", className)}>
+    <section
+      id={id}
+      className={cn("bg-card shadow-card min-w-0 rounded-xl border px-6 py-5 @max-[640px]:p-4", className)}
+    >
       {(title || right) && (
-        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-          {title && <h2 className="text-muted-foreground m-0 text-[13px] font-medium">{title}</h2>}
+        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+          {title && <h2 className="text-soft-foreground m-0 text-sm font-medium">{title}</h2>}
           {right && <div className="ml-auto flex flex-wrap items-center gap-2">{right}</div>}
         </div>
       )}
@@ -126,12 +132,12 @@ export function Stat({
   return (
     <div
       data-testid={testId}
-      className={cn("bg-card min-w-0 rounded-xl border px-5 py-4 @max-[640px]:p-3.5", className)}
+      className={cn("bg-card shadow-card min-w-0 rounded-xl border px-6 py-5 @max-[640px]:p-4", className)}
     >
-      <div className="text-muted-foreground text-[13px]">{label}</div>
+      <div className="text-muted-foreground text-[13px] leading-snug">{label}</div>
       <div
         className={cn(
-          "num mt-1 text-[22px] leading-tight font-medium break-words @max-[640px]:text-[19px]",
+          "num mt-2 text-[26px] leading-tight font-medium break-words @max-[640px]:text-[21px]",
           tone === "up" && "text-up",
           tone === "down" && "text-down",
           tone === "amber" && "text-amber",
@@ -140,14 +146,14 @@ export function Stat({
       >
         {value}
       </div>
-      {sub && <div className="text-muted-foreground mt-1 text-xs">{sub}</div>}
+      {sub && <div className="text-muted-foreground mt-2 text-[13px] leading-snug">{sub}</div>}
     </div>
   );
 }
 
 export function StatGrid({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn("grid grid-cols-4 gap-3 @max-[1000px]:grid-cols-2 @max-[380px]:grid-cols-1", className)}>
+    <div className={cn("grid grid-cols-4 gap-6 @max-[1000px]:grid-cols-2 @max-[380px]:grid-cols-1", className)}>
       {children}
     </div>
   );
@@ -200,13 +206,13 @@ export function TableWrap({ children, className }: { children: ReactNode; classN
   );
 }
 
-export const th = "text-muted-foreground border-b px-2.5 py-2 text-left text-xs font-medium whitespace-nowrap";
-export const td = "border-b px-2.5 py-2.5 align-middle";
+export const th = "text-muted-foreground border-b px-3 py-2.5 text-left text-xs font-medium whitespace-nowrap";
+export const td = "border-b px-3 py-3 align-middle";
 
 /** The notice every page that models trading shows: nothing reaches a broker. */
 export function PaperNotice({ children }: { children?: ReactNode }) {
   return (
-    <div className="border-amber/30 bg-amber/8 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border px-4 py-3 text-[13px]">
+    <div className="border-amber/30 bg-amber/8 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border px-5 py-3.5 text-sm">
       <b className="text-amber text-xs font-semibold">Paper account</b>
       <span className="text-muted-foreground">
         {children ??
@@ -217,7 +223,7 @@ export function PaperNotice({ children }: { children?: ReactNode }) {
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="text-muted-foreground m-0 py-6 text-center text-sm text-balance">{children}</p>;
+  return <p className="text-muted-foreground m-0 py-8 text-center text-sm text-balance">{children}</p>;
 }
 
 /** A shimmering placeholder block. */
@@ -263,15 +269,15 @@ export function ErrorNote({ children, action }: { children: ReactNode; action?: 
 }
 
 export function Note({ children }: { children: ReactNode }) {
-  return <p className="text-muted-foreground m-0 mt-3 text-xs">{children}</p>;
+  return <p className="text-muted-foreground m-0 mt-4 text-[13px] leading-relaxed">{children}</p>;
 }
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
-    <label className="grid content-start gap-1 text-[13px]">
+    <label className="grid content-start gap-1.5 text-sm">
       <span>{label}</span>
       {children}
-      {hint && <span className="text-muted-foreground text-[11px]">{hint}</span>}
+      {hint && <span className="text-muted-foreground text-xs">{hint}</span>}
     </label>
   );
 }

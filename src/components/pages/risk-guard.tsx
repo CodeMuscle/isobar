@@ -68,9 +68,9 @@ export function RiskGuard() {
         <p className="m-0 mt-1 text-[13px]">{block ? `${block}.` : "Every limit passes. New paper trades may open."}</p>
       </section>
 
-      <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4 @max-[1000px]:grid-cols-1">
+      <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-6 @max-[1000px]:grid-cols-1">
         <Panel title="Limits">
-          <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 @max-[640px]:grid-cols-1">
+          <ul className="m-0 grid list-none grid-cols-2 gap-6 p-0 @max-[640px]:grid-cols-1">
             {checks.map((c) => (
               <li
                 key={c.id}
@@ -201,7 +201,7 @@ function GuardSettings({ guard, onSave }: { guard: Guard; onSave: (g: Guard) => 
   });
   return (
     <Panel title="Guard settings">
-      <div className="grid grid-cols-3 gap-3 @max-[900px]:grid-cols-2 @max-[420px]:grid-cols-1">
+      <div className="grid grid-cols-3 gap-6 @max-[900px]:grid-cols-2 @max-[420px]:grid-cols-1">
         {FIELDS.map((f) => (
           <Field key={f.k} label={f.label} hint={f.hint}>
             <input

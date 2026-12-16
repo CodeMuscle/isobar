@@ -322,7 +322,7 @@ function Toasts() {
                 : "border-l-primary",
           )}
         >
-          <b className="text-muted-foreground block text-[11px] font-medium">{ALERT_TYPES[t.type]}</b>
+          <b className="text-muted-foreground block text-xs font-medium">{ALERT_TYPES[t.type]}</b>
           {t.message}
         </div>
       ))}

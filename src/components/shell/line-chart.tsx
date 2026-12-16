@@ -167,13 +167,13 @@ export function LineChart({
         {ticks.map((t) => (
           <span
             key={t}
-            className="num text-muted-foreground bg-card/80 absolute left-1 -translate-y-1/2 rounded-sm px-0.5 text-[10px]"
+            className="num text-muted-foreground bg-card/80 absolute left-1 -translate-y-1/2 rounded-sm px-0.5 text-[11px]"
             style={{ top: `${y(t)}%` }}
           >
             {fmt(t)}
           </span>
         ))}
-        <div className="text-muted-foreground absolute right-0 -bottom-5 left-0 h-4 text-[10px]">
+        <div className="text-muted-foreground absolute right-0 -bottom-5 left-0 h-4 text-[11px]">
           {dayTicks.map((d) => (
             <span key={d.i} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${x(d.i)}%` }}>
               {d.label}
@@ -185,7 +185,7 @@ export function LineChart({
         {tags.map((t, i) => (
           <span
             key={t.label + t.v}
-            className={cn("num absolute left-0 -translate-y-1/2 text-[10px] font-medium whitespace-nowrap", t.cls)}
+            className={cn("num absolute left-0 -translate-y-1/2 text-[11px] font-medium whitespace-nowrap", t.cls)}
             style={{ top: `${Math.min(placed[i], 99)}%` }}
           >
             {t.label}
@@ -198,7 +198,7 @@ export function LineChart({
 
 export function Legend({ items }: { items: { label: string; color: string; dashed?: boolean }[] }) {
   return (
-    <div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+    <div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs">
       {items.map((i) => (
         <span key={i.label} className="inline-flex items-center gap-1.5">
           <i

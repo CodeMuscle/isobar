@@ -37,16 +37,16 @@ export function TickerCard({ meta }: { meta: InstrumentMeta }) {
 
   return (
     <div
-      className="bg-card grid gap-px rounded-xl border px-3 py-[9px]"
+      className="bg-card shadow-card grid gap-1 rounded-xl border px-4 py-3.5 @max-[640px]:px-3 @max-[640px]:py-3"
       data-testid={`ticker-${meta.id}`}
       title={snap?.message ?? `${snap?.source ?? ""}`}
     >
       <div className="flex items-center justify-between gap-2">
         <span className="min-w-0 truncate">
           <b className="text-[13px] font-semibold">{meta.id}</b>
-          <em className="text-muted-foreground ml-1.5 text-[11px] not-italic @max-[640px]:hidden">{meta.name}</em>
+          <em className="text-muted-foreground ml-1.5 text-xs not-italic @max-[640px]:hidden">{meta.name}</em>
         </span>
-        <StatusChip state={state} label={chipLabel} className="shrink-0 px-1.5 py-px text-[10px]" />
+        <StatusChip state={state} label={chipLabel} className="shrink-0 px-1.5 py-px text-[11px]" />
       </div>
       <div className="min-w-0">
         <span
@@ -60,7 +60,7 @@ export function TickerCard({ meta }: { meta: InstrumentMeta }) {
           {price !== null ? formatNumber(price, meta.decimals) : "—"}
         </span>
       </div>
-      <div className="num truncate text-[11px] whitespace-nowrap @max-[640px]:whitespace-normal">
+      <div className="num truncate text-xs whitespace-nowrap @max-[640px]:whitespace-normal">
         {state === "unconfigured" || state === "disconnected" ? (
           <span className="text-muted-foreground">{snap?.message ?? "Price stream disconnected"}</span>
         ) : ch !== null && ref ? (

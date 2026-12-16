@@ -107,7 +107,7 @@ export function Execution() {
           Slippage and spread are XAUUSD, in $ per ounce. Positive slippage means a worse price than requested.
         </span>
       </div>
-      <div className="grid grid-cols-6 gap-3 @max-[1200px]:grid-cols-3 @max-[560px]:grid-cols-2">
+      <div className="grid grid-cols-6 gap-6 @max-[1200px]:grid-cols-3 @max-[560px]:grid-cols-2">
         <Stat label="Orders" value={orders.length} sub={`${filled.length} filled`} />
         <Stat
           label="Quote age"
@@ -138,7 +138,7 @@ export function Execution() {
         />
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4 @max-[1000px]:grid-cols-1">
+      <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-6 @max-[1000px]:grid-cols-1">
         <Panel title="Slippage per order · gold">
           {recentGold.length ? (
             <div className="relative h-[200px] border-b">
@@ -162,10 +162,10 @@ export function Execution() {
                   );
                 })}
               </div>
-              <span className="text-muted-foreground absolute top-0 left-0 text-[10px]">
+              <span className="text-muted-foreground absolute top-0 left-0 text-[11px]">
                 worse +{sl(maxAbs).slice(1)}
               </span>
-              <span className="text-muted-foreground absolute bottom-0 left-0 text-[10px]">better</span>
+              <span className="text-muted-foreground absolute bottom-0 left-0 text-[11px]">better</span>
             </div>
           ) : (
             <Empty>No gold fills in this range.</Empty>
