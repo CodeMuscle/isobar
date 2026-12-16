@@ -27,6 +27,7 @@ import { useHistory } from "@/hooks/use-history";
 import { usePrevDay } from "@/hooks/use-prev-day";
 import { readOwnerKey } from "@/hooks/use-owner";
 import { executeClose, executeOpen } from "@/hooks/use-trading";
+import { runnerStore, runnerTick } from "@/hooks/use-runner";
 import { pnlAt, riskAtEntry } from "@/lib/account";
 import { GOOD_PROFIT_R, PAPER_LOTS, sequenceState } from "@/lib/sequence";
 import { cn } from "@/lib/utils";
@@ -104,10 +105,12 @@ export function PaperEngine() {
   const cal = useCalendar();
   const [bot] = botStore.use();
   const hist = useHistory("XAUUSD", bot.tf);
+  const [runner] = runnerStore.use();
+  const runHist = useHistory("XAUUSD", runner.tf);
   const prevDay = usePrevDay();
-  const latest = useRef({ stream, cal, hist, prevDay });
+  const latest = useRef({ stream, cal, hist, runHist, prevDay });
   useEffect(() => {
-    latest.current = { stream, cal, hist, prevDay };
+    latest.current = { stream, cal, hist, runHist, prevDay };
   });
 
   // Stops and targets: checked on every price update.
@@ -203,7 +206,7 @@ export function PaperEngine() {
       if (guard.sequenceRule && desk.open.length) {
         const seq = sequenceState(desk, now);
         for (const p of desk.open) {
-          if (p.origin === "mt5" || p.origin === "import") continue;
+          if (p.origin === "mt5" || p.origin === "import" || p.origin === "strategy") continue;
           const snap = s.instruments[p.symbol];
           const px = snap?.price ?? null;
           if (px === null) continue;
@@ -236,6 +239,15 @@ export function PaperEngine() {
             `news:${e.id}`,
           );
       }
+
+      // The strategy runner: each strategy trades gold on its own daily rule.
+      runnerTick({
+        candles: latest.current.runHist.candles,
+        prevDay: latest.current.prevDay,
+        snap: xau,
+        feed: effectiveState(xau, s.connected, now + s.clockSkewMs),
+        now,
+      });
 
       // Signals and the bot, on gold at the bot's timeframe.
       if (h.candles.length < 60) return;

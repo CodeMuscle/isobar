@@ -1,0 +1,146 @@
+"use client";
+
+import { z } from "zod";
+import { formatNumber } from "@/lib/format";
+import { RUNNER_ORIGIN, strategyDay } from "@/lib/runner";
+import { runStrategies } from "@/lib/strategies";
+import { istDayStart } from "@/lib/time";
+import type { Candle, FeedState, InstrumentSnapshot } from "@/lib/types";
+import { botStore, guardStateStore, logBot, settingsStore } from "./use-account";
+import { deskStore } from "./use-desk";
+import { localStore } from "./use-local";
+import { executeOpen } from "./use-trading";
+
+export const RUNNER_TFS = ["5m", "15m", "1h"] as const;
+const runnerLog = z.object({ time: z.number(), level: z.enum(["info", "warn", "error"]), msg: z.string() });
+export type RunnerLog = z.infer<typeof runnerLog>;
+
+export const runnerSchema = z.object({
+  /** Trades on this device only; turn it off on other devices that sync the same account. */
+  on: z.boolean(),
+  /** IST midnight the runner (and the account's P&L) starts from; 0 until first set. */
+  startDay: z.number(),
+  tf: z.enum(RUNNER_TFS),
+  /** Strategies left out. Anything not listed trades, so new strategies join by themselves. */
+  off: z.array(z.string()),
+  /** Setup ids already handled, so each is traded once. */
+  seen: z.array(z.string()),
+  log: z.array(runnerLog),
+  /** The start day whose fresh-start reset has been applied. */
+  resetFor: z.number(),
+});
+export type Runner = z.infer<typeof runnerSchema>;
+export const runnerStore = localStore("isobar.runner.v1", runnerSchema, {
+  on: true,
+  startDay: 0,
+  tf: "15m",
+  off: [],
+  seen: [],
+  log: [],
+  resetFor: 0,
+});
+
+export function logRunner(level: RunnerLog["level"], msg: string) {
+  runnerStore.set((r) => ({ ...r, log: [{ time: Date.now(), level, msg }, ...r.log].slice(0, 300) }));
+}
+
+const DAY = 864e5;
+
+/**
+ * Starts the runner afresh: the old bot stops, and from the next IST midnight the account's P&L and the
+ * strategy report count from zero. Earlier trades stay in the journal.
+ */
+export function startFresh(now = Date.now()) {
+  const startDay = istDayStart(now) + DAY;
+  runnerStore.set((r) => ({ ...r, startDay, seen: [], resetFor: 0 }));
+  settingsStore.set((s) => ({ ...s, pnlFrom: startDay }));
+  if (botStore.get().status !== "stopped") {
+    botStore.set((b) => ({ ...b, status: "stopped", since: now }));
+    logBot("info", "Stopped: the strategy runner trades each strategy on its own now");
+  }
+  logRunner("info", "Paper trading stopped. The runner and a zero P&L start at the next IST midnight.");
+}
+
+/** On the start day, clears the account's old equity high and any risk lock, once. */
+function applyFreshStart(r: Runner, now: number) {
+  if (!r.startDay || now < r.startDay || r.resetFor === r.startDay) return;
+  guardStateStore.set((g) => ({ ...g, peak: null, dayHigh: null, lock: null }));
+  runnerStore.set((x) => ({ ...x, resetFor: r.startDay }));
+  logRunner("info", "New start: P&L counts from zero today");
+}
+
+let primed: string | null = null;
+
+/** One pass of the runner, called by the background engine every couple of seconds. */
+export function runnerTick(input: {
+  candles: Candle[];
+  prevDay: { high: number; low: number } | null;
+  snap: InstrumentSnapshot | undefined;
+  feed: FeedState;
+  now: number;
+}) {
+  const { candles, prevDay, snap, feed, now } = input;
+  let r = runnerStore.get();
+  if (!r.startDay) {
+    startFresh(now);
+    r = runnerStore.get();
+  }
+  applyFreshStart(r, now);
+  if (!r.on || now < r.startDay || candles.length < 60) return;
+
+  const res = runStrategies({ candles, tf: r.tf, decimals: 2, prevDay });
+  const fresh = res.setups.filter(
+    (x) => x.status === "active" && x.entry !== null && x.stop !== null && x.target !== null && !r.seen.includes(x.id),
+  );
+  if (!fresh.length) return;
+  runnerStore.set((x) => ({ ...x, seen: [...fresh.map((s) => s.id), ...x.seen].slice(0, 600) }));
+  // The first pass after loading (or a timeframe change) only learns what is already on the chart.
+  if (primed !== r.tf) {
+    primed = r.tf;
+    return;
+  }
+  const taken = new Set<string>();
+  for (const x of fresh) {
+    if (r.off.includes(x.strategy) || taken.has(x.strategy)) continue;
+    taken.add(x.strategy);
+    const side = x.direction === "long" ? "BUY" : "SELL";
+    const day = strategyDay(deskStore.get(), x.strategy, now);
+    if (day.status !== "ready") {
+      if (day.status !== "in-trade") logRunner("info", `${x.strategy}: ${side} setup skipped. ${day.detail}.`);
+      continue;
+    }
+    const gs = guardStateStore.get();
+    const block = gs.lock
+      ? `Risk guard lock: ${gs.lock.reason}`
+      : gs.stopped
+        ? "Automated trading is stopped on the risk guard page"
+        : gs.paused
+          ? "New entries are paused on the risk guard page"
+          : null;
+    if (block) {
+      logRunner("warn", `${x.strategy}: ${side} skipped. ${block}`);
+      continue;
+    }
+    const out = executeOpen(
+      {
+        symbol: "XAUUSD",
+        side: x.direction === "long" ? 1 : -1,
+        stop: x.stop,
+        target: x.target,
+        strategy: x.strategy,
+        tf: r.tf,
+        origin: RUNNER_ORIGIN,
+        requested: x.entry,
+      },
+      snap,
+      feed,
+      { ignoreSequence: true },
+    );
+    logRunner(
+      out.ok ? "info" : "error",
+      out.ok
+        ? `${x.strategy}: ${side} 0.50 at ${formatNumber(out.position.entry, 2)} (trade ${day.taken + 1} of 3 today)`
+        : `${x.strategy}: ${side} rejected. ${out.error}`,
+    );
+  }
+}

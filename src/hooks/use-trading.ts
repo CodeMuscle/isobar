@@ -38,6 +38,8 @@ export function executeOpen(
   req: OpenRequest,
   snap: InstrumentSnapshot | undefined,
   state: FeedState,
+  /** The strategy runner has its own per-strategy rule instead of the account's sequence rule. */
+  opts: { ignoreSequence?: boolean } = {},
 ): { ok: true; position: Position } | { ok: false; error: string } {
   const meta = instrumentMeta(req.symbol);
   req = { ...req, lots: PAPER_LOTS };
@@ -62,7 +64,7 @@ export function executeOpen(
     return reject("No live price: market closed or feed down");
   const bad = validateLevels(req.side, price, req.stop, req.target);
   if (bad) return reject(bad);
-  const seq = sequenceBlock();
+  const seq = opts.ignoreSequence ? null : sequenceBlock();
   if (seq) return reject(seq);
   const { requested, ...rest } = req;
   const position = openPaper({ ...rest, lots: PAPER_LOTS, entry: price });
@@ -77,7 +79,14 @@ export function executeOpen(
     spread: snap?.spread ?? null,
     quoteAgeMs: snap?.updatedAt ? Math.max(0, Date.now() - snap.updatedAt) : null,
     status: "filled",
-    note: req.origin === "bot" ? "Bot" : req.origin === "agent" ? "Agent" : "Manual",
+    note:
+      req.origin === "bot"
+        ? "Bot"
+        : req.origin === "agent"
+          ? "Agent"
+          : req.origin === "strategy"
+            ? `Runner: ${req.strategy ?? ""}`
+            : "Manual",
   });
   pushAlert(
     "entry",

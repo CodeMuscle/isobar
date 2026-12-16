@@ -24,6 +24,7 @@ const ROUTES = [
   "/alerts",
   "/execution",
   "/strategy-analytics",
+  "/strategy-report",
   "/session-performance",
   "/rulebook",
   "/backtest",

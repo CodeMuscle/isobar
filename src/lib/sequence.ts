@@ -30,7 +30,7 @@ export interface SequenceState {
 }
 
 /** Trades that count: paper trades only (MT5 and imported history are records, not this account's entries). */
-const counts = (t: Pick<Position, "origin">) => t.origin !== "mt5" && t.origin !== "import";
+const counts = (t: Pick<Position, "origin">) => t.origin !== "mt5" && t.origin !== "import" && t.origin !== "strategy";
 
 const outcome = (t: ClosedTrade): Outcome => (t.pnl > 0 ? "win" : "loss");
 

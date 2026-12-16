@@ -31,6 +31,7 @@
 - [Deep price history](#deep-price-history)
 - [AI-written market brief](#ai-written-market-brief)
 - [AI agent](#ai-agent)
+- [Strategy runner and report](#strategy-runner-and-report)
 - [How it works](#how-it-works)
 - [Data sources](#data-sources)
 - [Quick start](#quick-start)
@@ -72,7 +73,7 @@
 
 ## Pages
 
-The sidebar has 25 pages in five groups. Pages that trade use the **paper account**: it runs in your browser on live prices, and no order is ever sent to MT5 or a broker. The optional [MT5 bridge](#mt5-bridge-read-only) only reads your real account.
+The sidebar has 26 pages in six groups. Pages that trade use the **paper account**: it runs in your browser on live prices, and no order is ever sent to MT5 or a broker. The optional [MT5 bridge](#mt5-bridge-read-only) only reads your real account.
 
 | Group                     | Pages                                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -166,6 +167,19 @@ The AI agent page is a chat for the owner. It runs on the same keys as the writt
 - **Review and coaching.** It reads statistics over your closed paper trades (win rate, expectancy, streaks, results by session, strategy and weekday) and suggests concrete changes.
 
 The conversation stays in your browser. Each question sends the recent conversation and a summary of the paper account to your server, which forwards it to the AI provider; the server keeps neither. It allows 12 questions a minute and 300 a day.
+
+## Strategy runner and report
+
+The **strategy runner** trades gold on the paper account with every scanner strategy on its own, while Isobar is open in a browser tab:
+
+- Each strategy takes up to **three trades a day** (IST), one at a time, 0.50 lot each. A new setup opens a trade; its stop or target closes it.
+- **Two wins in a row**: that strategy stops for the day, with no third trade. **Three losses**: it stops for the day too. The other strategies carry on.
+- The risk guard's lock, pause and stop still block new entries. Runner trades don't count towards the account-wide trade sequence rule.
+- New strategies added to the scanner join the runner automatically; any strategy can be switched off.
+
+On first load the runner stops the old algo bot and sets the account's P&L to count from zero at the next IST midnight; earlier trades stay in the journal. **Start again from tomorrow** on the report page does the same again. Turn the runner on for one device only if you sync.
+
+The **Strategy report** page (Reports in the sidebar) shows the runner's P&L on a calendar: each day's result in its box, a weekly view with week totals, and a monthly view by year, for all strategies or one. Each strategy gets a verdict from its own numbers: **Too early** under 10 trades; **Keep** when profitable with a profit factor of 1.2 or more; **Best** for the kept strategy with the highest average per trade; **Improving** when its later trades average clearly more than its earlier ones; **Consider removing** after 20+ trades that lose with a profit factor under 0.9 and no improvement; otherwise **Watch**.
 
 ## How it works
 
@@ -482,6 +496,8 @@ To report a security issue, please open a private advisory on GitHub rather than
 - [x] Written market brief: Groq or Gemini free, Claude optional, with fallback between them
 - [x] Sync between devices, end-to-end encrypted
 - [x] AI agent: market chat, trades and alerts you confirm, trade review
+- [x] Strategy runner with per-strategy daily rules, and a calendar P&L report
+- [ ] Run the strategy runner on the server, so it trades with no tab open
 - [ ] Chat with the agent from Telegram
 - [ ] Shared credit budget in the store so several instances can split one Twelve Data budget
 

@@ -326,7 +326,7 @@ export function RiskSizing() {
 }
 
 function SettingsPanel({ settings, onSave }: { settings: Settings; onSave: (s: Settings) => void }) {
-  const [d, setD] = useState<Record<keyof Settings, string> | null>(null);
+  const [d, setD] = useState<Record<"startBalance" | "riskPct" | "targetRR" | "maxTrades", string> | null>(null);
   const v = d ?? {
     startBalance: String(settings.startBalance),
     riskPct: String(settings.riskPct),
@@ -389,7 +389,7 @@ function SettingsPanel({ settings, onSave }: { settings: Settings; onSave: (s: S
           type="button"
           disabled={!ok || !d}
           onClick={() => {
-            onSave(parsed);
+            onSave({ ...settings, ...parsed });
             setD(null);
           }}
           className="bg-primary text-primary-foreground min-h-10 rounded-lg px-4 text-sm font-medium disabled:opacity-40"
