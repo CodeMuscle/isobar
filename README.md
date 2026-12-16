@@ -30,6 +30,7 @@
 - [MT5 bridge (read-only)](#mt5-bridge-read-only)
 - [Deep price history](#deep-price-history)
 - [AI-written market brief](#ai-written-market-brief)
+- [AI agent](#ai-agent)
 - [How it works](#how-it-works)
 - [Data sources](#data-sources)
 - [Quick start](#quick-start)
@@ -71,15 +72,15 @@
 
 ## Pages
 
-The sidebar has 24 pages in five groups. Pages that trade use the **paper account**: it runs in your browser on live prices, and no order is ever sent to MT5 or a broker. The optional [MT5 bridge](#mt5-bridge-read-only) only reads your real account.
+The sidebar has 25 pages in five groups. Pages that trade use the **paper account**: it runs in your browser on live prices, and no order is ever sent to MT5 or a broker. The optional [MT5 bridge](#mt5-bridge-read-only) only reads your real account.
 
-| Group                     | Pages                                                                                                                                                                                                                                                                                                                   |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Market**                | Gold overview (the dashboard above) · Gold charts (multi-timeframe with indicators) · AI market brief (rule-based read of trend, levels and drivers) · Gold session clock · Economic calendar · News & Fed watch (why gold is moving, DXY, yields, silver, headline sentiment, next Fed decision)                       |
-| **Analysis**              | Gold key levels (pivots, session highs and lows, PDH/PDL, a level ladder and a trade plan) · Liquidity & market structure (swings, BOS/CHoCH, sweeps, FVGs, order blocks) · Signals & setups (scanner on 5m, 15m and 1H with confirmations) · USD strength & DXY · Correlations · Volatility monitor (ATR, ADR, spread) |
-| **Trading & automation**  | Algo bot monitor (start, pause and stop a bot that trades the paper account) · Open positions · Risk & position sizing · Risk guard / kill switch (daily loss, drawdown, streak and news limits) · Alert center (history, filters and [Telegram](#telegram-alerts)) · Execution monitor (slippage and quote age)        |
-| **Performance & journal** | Strategy analytics · Performance by session (and by IST hour) · Strategy rulebook (versioned strategies) · Backtest and replay (on live-feed candles or imported years of history, with costs and version compare) · Trade journal (manual entry, MT5 bridge or CSV import, CSV export)                                 |
-| **Setup**                 | Sync & connections: owner passphrase, sync between devices, the MT5 bridge, price history imports and the AI brief's status                                                                                                                                                                                             |
+| Group                     | Pages                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Market**                | Gold overview (the dashboard above) · Gold charts (multi-timeframe with indicators) · AI market brief (rule-based read of trend, levels and drivers) · [AI agent](#ai-agent) (chat about the market, trades and alerts you confirm, coaching) · Gold session clock · Economic calendar · News & Fed watch (why gold is moving, DXY, yields, silver, headline sentiment, next Fed decision) |
+| **Analysis**              | Gold key levels (pivots, session highs and lows, PDH/PDL, a level ladder and a trade plan) · Liquidity & market structure (swings, BOS/CHoCH, sweeps, FVGs, order blocks) · Signals & setups (scanner on 5m, 15m and 1H with confirmations) · USD strength & DXY · Correlations · Volatility monitor (ATR, ADR, spread)                                                                    |
+| **Trading & automation**  | Algo bot monitor (start, pause and stop a bot that trades the paper account) · Open positions · Risk & position sizing · Risk guard / kill switch (daily loss, drawdown, streak and news limits) · Alert center (history, filters and [Telegram](#telegram-alerts)) · Execution monitor (slippage and quote age)                                                                           |
+| **Performance & journal** | Strategy analytics · Performance by session (and by IST hour) · Strategy rulebook (versioned strategies) · Backtest and replay (on live-feed candles or imported years of history, with costs and version compare) · Trade journal (manual entry, MT5 bridge or CSV import, CSV export)                                                                                                    |
+| **Setup**                 | Sync & connections: owner passphrase, sync between devices, the MT5 bridge, price history imports and the AI brief's status                                                                                                                                                                                                                                                                |
 
 Where a page needs data the free feeds don't have (CME FedWatch odds, bond yields), it says so instead of showing numbers. Paper trades, the journal, the rulebook and settings are kept in the browser's `localStorage` and shared live between tabs; one tab at a time runs the paper engine (stops, targets, the bot and alerts). Turn on [sync](#sync-between-devices) to carry them to your other devices.
 
@@ -154,6 +155,17 @@ The AI market brief page always shows the rule-based read. With a key on the ser
 With more than one key, the server tries Claude, then Gemini, then Groq: if one fails or is out of free quota, the next writes the brief, and the page names whichever wrote it.
 
 The server writes at most one brief every `BRIEF_REFRESH_MINUTES` (30) and everyone shares it, so visitors can't run up usage. It is told to quote only prices from the facts it is given, and levels more than 8% from the price are dropped. AI can be wrong; the page says so.
+
+## AI agent
+
+The AI agent page is a chat for the owner. It runs on the same keys as the written brief (Groq or Gemini free, Claude optional; Claude is tried first, then Gemini, then Groq) and needs the owner passphrase, because it reads your paper account and spends the server's AI quota.
+
+- **Market chat.** It looks things up with tools on the server: live prices, the gold analysis across timeframes, key levels, the calendar, headlines and the signal scanner. It is told never to state a number a tool didn't give it.
+- **Paper trades by chat.** It can only _suggest_ a trade (with a stop and a target), closing a position, or a price alert. Each suggestion appears as a card; nothing happens until you press its button, and the trade then goes through the paper desk's usual checks at the live price. A suggestion is refused while new trades are locked by the risk guard.
+- **Alerts and Telegram.** Price alerts you confirm fire once in the Alert center, and on Telegram if that is on.
+- **Review and coaching.** It reads statistics over your closed paper trades (win rate, expectancy, streaks, results by session, strategy and weekday) and suggests concrete changes.
+
+The conversation stays in your browser. Each question sends the recent conversation and a summary of the paper account to your server, which forwards it to the AI provider; the server keeps neither. It allows 12 questions a minute and 300 a day.
 
 ## How it works
 
@@ -376,6 +388,8 @@ The app deploys to Vercel as is (import the repository, add the environment vari
 | `POST, DELETE /api/mt5/token`          | Makes a bridge token (shown once) or disconnects the bridge. Owner only.                                                                                                                       |
 | `POST /api/mt5/push`                   | Heartbeat from the EA (`X-Bridge-Token`): account, positions, new deals. May answer with a history request.                                                                                    |
 | `GET, POST, DELETE /api/mt5/history`   | History downloads: the owner asks (`{ tf, bars }`), the EA uploads chunks, the browser fetches and clears them.                                                                                |
+| `GET /api/agent`                       | `{ providers }`: which AI providers have a key.                                                                                                                                                |
+| `POST /api/agent`                      | One agent reply to `{ messages, context }`: `{ reply, proposals, tools, provider, model }`. Owner only; 12 a minute, 300 a day.                                                                |
 | `GET /api/brief`                       | The shared written brief: `{ provider, model, narrative, price, writtenAt, nextAt, error? }`.                                                                                                  |
 | `GET /api/calendar`                    | `{ events, source, fetchedAt, stale, hasActuals, error? }`. Times are epoch milliseconds (UTC).                                                                                                |
 | `GET /api/news`                        | `{ items, source, fetchedAt, stale, configured, error? }`. Each item has `headline`, `source`, `url`, `time` and market `tags`.                                                                |
@@ -451,6 +465,7 @@ CI (`.github/workflows/ci.yml`) runs lint, typecheck, format check, unit tests, 
 - One owner passphrase guards Telegram, sync and the MT5 bridge: compared in constant time, with a lockout after 10 wrong tries in 10 minutes.
 - The MT5 bridge is read-only by construction (no trade calls in the EA, no order endpoint in Isobar). Its token is random, shown once and stored only as a SHA-256 hash; history uploads expire after six hours.
 - The AI brief is written server-side from computed market data only, cached and shared; no visitor input reaches the model.
+- The AI agent is owner-only and rate-limited. It has no tool that trades or sets anything: it returns suggestions, and only your click in the browser acts on them.
 - Telegram: the bot token and chat id are server-only. The relay needs a passphrase (compared in constant time), is rate-limited and locks out repeated wrong guesses.
 - Default security headers: `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy` and `Permissions-Policy`.
 
@@ -466,6 +481,8 @@ To report a security issue, please open a private advisory on GitHub rather than
 - [x] Read-only MT5 bridge: account, positions and closed trades
 - [x] Written market brief: Groq or Gemini free, Claude optional, with fallback between them
 - [x] Sync between devices, end-to-end encrypted
+- [x] AI agent: market chat, trades and alerts you confirm, trade review
+- [ ] Chat with the agent from Telegram
 - [ ] Shared credit budget in the store so several instances can split one Twelve Data budget
 
 ## Contributing

@@ -67,6 +67,7 @@ export const ALERT_TYPES = {
   news: "Economic news alert",
   feed: "Price feed down",
   bot: "Bot stopped",
+  price: "Price alert",
 } as const;
 export type AlertType = keyof typeof ALERT_TYPES;
 export const ALERT_GROUP: Record<AlertType, "signals" | "trades" | "risk" | "system"> = {
@@ -81,6 +82,7 @@ export const ALERT_GROUP: Record<AlertType, "signals" | "trades" | "risk" | "sys
   news: "system",
   feed: "system",
   bot: "system",
+  price: "signals",
 };
 const alertItem = z.object({
   id: z.string(),
@@ -130,6 +132,29 @@ export function pushAlert(type: AlertType, message: string, onceKey?: string): b
 export function markTelegram(id: string, tg: "sent" | "failed") {
   alertsStore.set((a) => ({ ...a, items: a.items.map((i) => (i.id === id ? { ...i, tg } : i)) }));
 }
+
+// ---------- price alerts ----------
+
+const priceAlert = z.object({
+  id: z.string(),
+  symbol: z.enum(["XAUUSD", "BTCUSD", "WTOIL", "USTEC"]),
+  direction: z.enum(["above", "below"]),
+  price: z.number().positive(),
+  note: z.string().optional(),
+  createdAt: z.number(),
+  /** Set once it has fired; fired alerts stay listed until removed. */
+  firedAt: z.number().optional(),
+  origin: z.enum(["agent", "manual"]).optional(),
+});
+export type PriceAlert = z.infer<typeof priceAlert>;
+export const priceAlertsStore = localStore("isobar.price-alerts.v1", z.array(priceAlert), []);
+
+export function addPriceAlert(a: Omit<PriceAlert, "id" | "createdAt">): PriceAlert {
+  const item = { ...a, id: crypto.randomUUID(), createdAt: Date.now() };
+  priceAlertsStore.set((list) => [item, ...list].slice(0, 50));
+  return item;
+}
+export const removePriceAlert = (id: string) => priceAlertsStore.set((list) => list.filter((a) => a.id !== id));
 
 // ---------- execution log ----------
 

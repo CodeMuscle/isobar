@@ -96,6 +96,65 @@ function calendar() {
   ];
 }
 
+/**
+ * The agent's scripted turns: first it calls tools (and proposes a trade or an alert when asked),
+ * then it answers in words from what the tools returned.
+ */
+function agentTurn(messages) {
+  const reply = (message) => ({
+    model: "openai/gpt-oss-120b",
+    choices: [
+      { message: { role: "assistant", ...message }, finish_reason: message.tool_calls ? "tool_calls" : "stop" },
+    ],
+  });
+  const last = messages[messages.length - 1];
+  if (last?.role === "tool") {
+    const results = messages.filter((m) => m.role === "tool").map((m) => JSON.parse(m.content));
+    const snap = results.find(Array.isArray);
+    const gold = snap?.find((s) => s.symbol === "XAUUSD");
+    const failed = results.find((r) => r && !Array.isArray(r) && r.error);
+    return reply({
+      content: failed
+        ? `I couldn't prepare that: ${failed.error}`
+        : `Gold is trading around **${gold?.price}**.\n\n- Feed: ${gold?.feed}\n- Card below if you asked for one.`,
+    });
+  }
+  const ask = String([...messages].reverse().find((m) => m.role === "user")?.content ?? "").toLowerCase();
+  const p = price("XAUUSD");
+  const calls = [{ id: "c1", type: "function", function: { name: "get_market_snapshot", arguments: "{}" } }];
+  if (ask.includes("trade"))
+    calls.push({
+      id: "c2",
+      type: "function",
+      function: {
+        name: "propose_trade",
+        arguments: JSON.stringify({
+          symbol: "XAUUSD",
+          side: "buy",
+          stop: +(p - 8).toFixed(2),
+          target: +(p + 16).toFixed(2),
+          strategy: "Test setup",
+          reason: "Mock reason for the test.",
+        }),
+      },
+    });
+  if (ask.includes("alert"))
+    calls.push({
+      id: "c3",
+      type: "function",
+      function: {
+        name: "propose_price_alert",
+        arguments: JSON.stringify({
+          symbol: "XAUUSD",
+          direction: "above",
+          price: +(p + 500).toFixed(2),
+          note: "Mock alert",
+        }),
+      },
+    });
+  return reply({ content: null, tool_calls: calls });
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   const send = (body, status = 200) => {
@@ -196,6 +255,16 @@ const server = http.createServer((req, res) => {
       ],
     });
   if (url.pathname === "/groq/chat/completions" && req.method === "POST") {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      const body = JSON.parse(raw || "{}");
+      if (body.tools) return send(agentTurn(body.messages ?? []));
+      groqBrief();
+    });
+    return;
+  }
+  function groqBrief() {
     const brief = {
       bias: "Neutral",
       headline: "Gold holds its range ahead of US data",

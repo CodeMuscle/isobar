@@ -99,7 +99,7 @@ function factsFor(b: Brief, news: NewsItem[], now: number): string {
   return lines.join("\n");
 }
 
-async function gatherFacts(now: number): Promise<{ brief: Brief; facts: string } | { error: string }> {
+export async function gatherFacts(now: number): Promise<{ brief: Brief; facts: string } | { error: string }> {
   const h = hub();
   const [m15, h1, d1, cal, news] = await Promise.all([
     h.getCandles("XAUUSD", "15m"),
@@ -122,7 +122,7 @@ async function gatherFacts(now: number): Promise<{ brief: Brief; facts: string }
   return { brief, facts: factsFor(brief, headlines, now) };
 }
 
-class ProviderError extends Error {}
+export class ProviderError extends Error {}
 
 async function writeWithClaude(facts: string): Promise<{ text: string; model: string }> {
   const cfg = env();
@@ -150,7 +150,7 @@ async function writeWithClaude(facts: string): Promise<{ text: string; model: st
   }
 }
 
-async function geminiFetch(path: string, init?: RequestInit) {
+export async function geminiFetch(path: string, init?: RequestInit) {
   const cfg = env();
   try {
     return await fetch(`${cfg.GEMINI_API_URL.replace(/\/+$/, "")}${path}`, {
@@ -182,7 +182,7 @@ export function rankGeminiModels(names: string[]): string[] {
     .map((x) => x.n);
 }
 
-async function geminiCandidates(): Promise<string[]> {
+export async function geminiCandidates(): Promise<string[]> {
   const pinned = env().GEMINI_MODEL;
   if (pinned) return [pinned];
   if (state.geminiModels && Date.now() - state.geminiModels.at < 24 * 3600_000) return state.geminiModels.list;
@@ -249,7 +249,7 @@ async function writeWithGemini(facts: string): Promise<{ text: string; model: st
   throw new ProviderError(last);
 }
 
-async function groqFetch(path: string, init?: RequestInit) {
+export async function groqFetch(path: string, init?: RequestInit) {
   const cfg = env();
   try {
     return await fetch(`${cfg.GROQ_API_URL.replace(/\/+$/, "")}${path}`, {
@@ -283,7 +283,7 @@ export function rankGroqModels(ids: string[]): string[] {
   return usable.sort((a, b) => score(a) - score(b) || a.localeCompare(b));
 }
 
-async function groqCandidates(): Promise<string[]> {
+export async function groqCandidates(): Promise<string[]> {
   const pinned = env().GROQ_MODEL;
   if (pinned) return [pinned];
   if (state.groqModels && Date.now() - state.groqModels.at < 24 * 3600_000) return state.groqModels.list;

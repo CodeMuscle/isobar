@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { entryBlock, guardChecks, LOCKING, summarize, type Prices } from "@/lib/account";
 import { effectiveState } from "@/lib/freshness";
 import { formatNumber } from "@/lib/format";
+import { instrumentMeta } from "@/lib/instruments";
 import { runStrategies } from "@/lib/strategies";
 import { formatIstTime, istDayStart } from "@/lib/time";
 import { useMarketStream } from "@/hooks/market-stream";
@@ -15,6 +16,7 @@ import {
   guardStore,
   logBot,
   markTelegram,
+  priceAlertsStore,
   pushAlert,
   settingsStore,
   type AlertItem,
@@ -119,6 +121,28 @@ export function PaperEngine() {
         const hitTarget = p.target !== null && (p.side > 0 ? u.price >= p.target : u.price <= p.target);
         if (hitStop || hitTarget) executeClose(p, u, hitStop ? "stop" : "target");
       }
+    });
+  }, [leader, stream.onUpdate]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Price alerts: each fires once, when the live price crosses its level.
+  useEffect(() => {
+    if (!leader) return;
+    return stream.onUpdate((u) => {
+      if (u.price === null || !(u.state === "live" || u.state === "delayed")) return;
+      const px = u.price;
+      const due = priceAlertsStore
+        .get()
+        .filter((a) => !a.firedAt && a.symbol === u.id && (a.direction === "above" ? px >= a.price : px <= a.price));
+      if (!due.length) return;
+      const ids = new Set(due.map((a) => a.id));
+      priceAlertsStore.set((list) => list.map((a) => (ids.has(a.id) ? { ...a, firedAt: Date.now() } : a)));
+      const d = instrumentMeta(u.id).decimals;
+      for (const a of due)
+        pushAlert(
+          "price",
+          `${a.symbol} ${a.direction === "above" ? "rose above" : "fell below"} ${formatNumber(a.price, d)}, now ${formatNumber(px, d)}${a.note ? `: ${a.note}` : ""}`,
+          `price:${a.id}`,
+        );
     });
   }, [leader, stream.onUpdate]); // eslint-disable-line react-hooks/exhaustive-deps
 
