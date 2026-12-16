@@ -1,0 +1,707 @@
+import "server-only";
+import Anthropic from "@anthropic-ai/sdk";
+import {
+  AGENT_SYMBOLS,
+  reviewTrades,
+  type AgentContext,
+  type AgentMessage,
+  type AgentReply,
+  type Proposal,
+} from "@/lib/agent";
+import type { AiProvider } from "@/lib/ai-brief";
+import { validateLevels } from "@/lib/desk";
+import { runStrategies } from "@/lib/strategies";
+import { formatIstDay, formatIstTime } from "@/lib/time";
+import type { InstrumentId, Timeframe } from "@/lib/types";
+import {
+  aiProviders,
+  gatherFacts,
+  geminiCandidates,
+  geminiFetch,
+  groqCandidates,
+  groqFetch,
+  ProviderError,
+} from "./ai-brief";
+import { getCalendar } from "./calendar/service";
+import { env } from "./env";
+import { hub } from "./hub";
+import { logger, redact } from "./log";
+import { getNews } from "./news/service";
+
+const log = logger("agent");
+
+/** Most tool rounds in one reply; the last round must answer in words. */
+const MAX_ROUNDS = 6;
+
+// ---------- rate cap (one owner, so one shared budget per server instance) ----------
+
+const PER_MINUTE = 12;
+const PER_DAY = 300;
+const g = globalThis as unknown as { __agentHits?: number[] };
+const hits: number[] = (g.__agentHits ??= []);
+
+/** Null when another request may run now; otherwise why not. Records the request when allowed. */
+export function agentRateLimit(now = Date.now()): string | null {
+  while (hits.length && now - hits[0] >= 24 * 3600_000) hits.shift();
+  if (hits.length >= PER_DAY) return "The agent's daily limit is used up; it resets within 24 hours";
+  if (hits.filter((t) => now - t < 60_000).length >= PER_MINUTE) return "Too many questions this minute; wait a moment";
+  hits.push(now);
+  return null;
+}
+
+/** For tests. */
+export function resetAgentRateLimit() {
+  hits.length = 0;
+}
+
+// ---------- tools ----------
+
+interface ToolDef {
+  name: string;
+  description: string;
+  parameters: { type: "object"; properties: Record<string, unknown>; required: string[] };
+}
+
+const symbolParam = {
+  type: "string",
+  enum: [...AGENT_SYMBOLS],
+  description: "XAUUSD gold, BTCUSD bitcoin, WTOIL oil, USTEC Nasdaq 100",
+};
+const noParams = { type: "object" as const, properties: {}, required: [] };
+
+export const TOOLS: ToolDef[] = [
+  {
+    name: "get_market_snapshot",
+    description:
+      "Live prices for gold, bitcoin, oil and the Nasdaq 100: price, change, spread, feed state and quote time.",
+    parameters: noParams,
+  },
+  {
+    name: "get_gold_analysis",
+    description:
+      "The rule-based gold (XAUUSD) read across 15m, 1h, 4h and 1d: trend, indicators, levels, bull and bear scenarios, upcoming events and recent headlines.",
+    parameters: noParams,
+  },
+  {
+    name: "get_key_levels",
+    description:
+      "Gold support and resistance: previous day high and low, session levels, swing highs and lows, order blocks.",
+    parameters: noParams,
+  },
+  {
+    name: "get_calendar",
+    description: "Economic events in the next few days with impact, forecast and previous figures. Times in IST.",
+    parameters: {
+      type: "object",
+      properties: { hours: { type: "number", description: "How far ahead to look, 1 to 168 hours. Default 48." } },
+      required: [],
+    },
+  },
+  {
+    name: "get_news",
+    description: "Recent market headlines, newest first, optionally only those about one instrument.",
+    parameters: { type: "object", properties: { symbol: symbolParam }, required: [] },
+  },
+  {
+    name: "get_signals",
+    description:
+      "Setups the strategy scanner finds on gold right now (CRT, ICT, SMC, trend, momentum, breakout, reversal), with entry, stop, target, reward-to-risk and confirmations.",
+    parameters: {
+      type: "object",
+      properties: { timeframe: { type: "string", enum: ["5m", "15m", "1h"], description: "Default 15m." } },
+      required: [],
+    },
+  },
+  {
+    name: "get_paper_account",
+    description:
+      "The owner's paper account: balance, equity, today's result, open positions with their ids, the risk lock, the trade sequence rule and price alerts already set.",
+    parameters: noParams,
+  },
+  {
+    name: "get_trade_review",
+    description:
+      "Statistics over the owner's closed paper trades: win rate, expectancy, profit factor, losing streaks, trades without a stop, and results by side, strategy, session, weekday and instrument. Use it for reviews and coaching.",
+    parameters: {
+      type: "object",
+      properties: { days: { type: "number", description: "Only trades closed in the last N days. Omit for all." } },
+      required: [],
+    },
+  },
+  {
+    name: "propose_trade",
+    description:
+      "Suggest a paper trade. It is NOT placed: the owner sees a card and must confirm it. It fills at the live price, 0.5 lot. Stop and target are required and must sit on the right sides of the current price.",
+    parameters: {
+      type: "object",
+      properties: {
+        symbol: symbolParam,
+        side: { type: "string", enum: ["buy", "sell"] },
+        stop: { type: "number", description: "Stop-loss price" },
+        target: { type: "number", description: "Take-profit price" },
+        strategy: { type: "string", description: "Short name of the setup, if any" },
+        reason: { type: "string", description: "One or two sentences on why, for the card" },
+      },
+      required: ["symbol", "side", "stop", "target", "reason"],
+    },
+  },
+  {
+    name: "propose_close",
+    description: "Suggest closing one open paper position. It is NOT closed until the owner confirms the card.",
+    parameters: {
+      type: "object",
+      properties: {
+        position_id: { type: "string", description: "The id from get_paper_account" },
+        reason: { type: "string" },
+      },
+      required: ["position_id", "reason"],
+    },
+  },
+  {
+    name: "propose_price_alert",
+    description:
+      "Suggest a price alert that fires once when the price crosses a level (and goes to Telegram if the owner has that on). It is NOT set until the owner confirms the card.",
+    parameters: {
+      type: "object",
+      properties: {
+        symbol: symbolParam,
+        direction: {
+          type: "string",
+          enum: ["above", "below"],
+          description: "Fire when price rises above or falls below",
+        },
+        price: { type: "number" },
+        note: { type: "string", description: "Short note shown with the alert" },
+      },
+      required: ["symbol", "direction", "price"],
+    },
+  },
+];
+
+const SYSTEM = `You are Isobar's trading assistant for one trader in India who trades spot gold (XAUUSD) intraday on a paper account, and watches bitcoin, oil and the Nasdaq 100.
+Today is ${"{{now}}"}. Times are IST.
+
+How you work:
+- Use the tools for every number. Never invent or estimate a price, level, figure, event or statistic; if a tool has no data, say so plainly.
+- Prices can move while you answer; quote them as "around" and with the time the tool gave.
+- You cannot place, change or close trades or set alerts. You can only propose them with the propose_ tools; the trader confirms or dismisses each card. Never say a trade is placed or an alert is set.
+- Propose a trade only when the trader asks for one or clearly agrees. Every proposal needs a stop and a target from the analysis, and a reason. Mention the risk lock or the sequence rule if they block new trades.
+- For reviews and coaching, use get_trade_review and get_paper_account, name concrete patterns with their numbers, and give two or three specific, practical changes. Be honest and kind.
+- This is information and practice on a paper account, not financial advice. Do not hype or predict with certainty.
+- Write in plain British English. Keep answers short: a few sentences or a short list. Use **bold** sparingly; no tables, no headings.`;
+
+const fmt = (v: number | null | undefined, d = 2) => (v == null || !Number.isFinite(v) ? null : Number(v.toFixed(d)));
+const ist = (ms: number) => `${formatIstDay(ms)} ${formatIstTime(ms)} IST`;
+
+interface ToolContext {
+  ctx: AgentContext;
+  proposals: Proposal[];
+  now: number;
+}
+
+function livePrice(symbol: InstrumentId): { price: number } | { error: string } {
+  const s = hub()
+    .snapshot()
+    .find((x) => x.id === symbol);
+  if (!s || s.price === null) return { error: `No price for ${symbol} right now` };
+  if (s.state !== "live" && s.state !== "delayed")
+    return { error: `${symbol} has no live price (${s.state}); a trade can't be proposed now` };
+  return { price: s.price };
+}
+
+const str = (v: unknown, max = 400) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const num = (v: unknown) => (typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN);
+const isSymbol = (v: unknown): v is InstrumentId =>
+  typeof v === "string" && (AGENT_SYMBOLS as readonly string[]).includes(v);
+
+/** Runs one tool. Returns what the model reads back: JSON, or an error it can fix. */
+export async function runTool(name: string, args: Record<string, unknown>, t: ToolContext): Promise<unknown> {
+  const { ctx, now } = t;
+  switch (name) {
+    case "get_market_snapshot":
+      return hub()
+        .snapshot()
+        .map((s) => ({
+          symbol: s.id,
+          price: fmt(s.price),
+          changePct: s.price !== null && s.reference ? fmt(((s.price - s.reference) / s.reference) * 100) : null,
+          changeFrom: s.referenceLabel,
+          spread: fmt(s.spread ?? null),
+          feed: s.state,
+          marketOpen: s.marketOpen,
+          quoteTime: s.updatedAt ? ist(s.updatedAt) : null,
+        }));
+    case "get_gold_analysis": {
+      const got = await gatherFacts(now);
+      return "error" in got ? { error: got.error } : { facts: got.facts };
+    }
+    case "get_key_levels": {
+      const [h1, d1] = await Promise.all([hub().getCandles("XAUUSD", "1h"), hub().getCandles("XAUUSD", "1d")]);
+      if (h1.candles.length < 60) return { error: h1.error ?? "Not enough gold candles yet" };
+      const prev = d1.candles.length >= 2 ? d1.candles[d1.candles.length - 2] : null;
+      const res = runStrategies({ candles: h1.candles, tf: "1h", decimals: 2, prevDay: prev });
+      return {
+        price: fmt(h1.candles[h1.candles.length - 1].close),
+        previousDay: prev ? { high: fmt(prev.high), low: fmt(prev.low) } : null,
+        levels: res.levels.slice(0, 24).map((l) => ({ price: fmt(l.price), label: l.label })),
+        trend1h: res.context.trend,
+      };
+    }
+    case "get_calendar": {
+      const hours = Math.min(168, Math.max(1, num(args.hours) || 48));
+      const cal = await getCalendar().catch(() => null);
+      if (!cal) return { error: "The calendar is unavailable" };
+      return cal.events
+        .filter((e) => e.time >= now - 3600_000 && e.time <= now + hours * 3600_000 && e.impact !== "low")
+        .slice(0, 40)
+        .map((e) => ({
+          time: ist(e.time),
+          currency: e.currency,
+          title: e.title,
+          impact: e.impact,
+          forecast: e.forecast,
+          previous: e.previous,
+          actual: e.actual,
+        }));
+    }
+    case "get_news": {
+      const news = await getNews().catch(() => null);
+      if (!news) return { error: "News is unavailable" };
+      const sym = isSymbol(args.symbol) ? args.symbol : null;
+      return news.items
+        .filter((n) => !sym || (n.tags as string[]).includes(sym))
+        .slice(0, 12)
+        .map((n) => ({ time: ist(n.time), source: n.source, headline: n.headline }));
+    }
+    case "get_signals": {
+      const tf: Timeframe = args.timeframe === "5m" || args.timeframe === "1h" ? args.timeframe : "15m";
+      const [c, d1] = await Promise.all([hub().getCandles("XAUUSD", tf), hub().getCandles("XAUUSD", "1d")]);
+      if (c.candles.length < 60) return { error: c.error ?? "Not enough gold candles yet" };
+      const prev = d1.candles.length >= 2 ? d1.candles[d1.candles.length - 2] : null;
+      const res = runStrategies({ candles: c.candles, tf, decimals: 2, prevDay: prev });
+      return {
+        timeframe: tf,
+        price: fmt(c.candles[c.candles.length - 1].close),
+        trend: res.context.trend,
+        higherTimeframeTrend: res.context.htfTrend,
+        killZone: res.context.killZone,
+        setups: res.setups.slice(0, 10).map((s) => ({
+          strategy: s.strategy,
+          direction: s.direction,
+          status: s.status,
+          found: ist(s.time * 1000),
+          entry: fmt(s.entry),
+          stop: fmt(s.stop),
+          target: fmt(s.target),
+          rewardToRisk: fmt(s.rr),
+          reason: s.reason,
+          confirmations: s.confirmations,
+        })),
+      };
+    }
+    case "get_paper_account":
+      return {
+        ...ctx.account,
+        open: ctx.open.map((p) => ({ ...p, openedAt: ist(p.openedAt), side: p.side > 0 ? "buy" : "sell" })),
+        riskLock: ctx.guard.lock,
+        sequenceRule: ctx.guard.sequenceRule ? ctx.guard.sequence : "off",
+        priceAlerts: ctx.priceAlerts,
+        telegram: ctx.telegram ? "on" : "off",
+      };
+    case "get_trade_review": {
+      const days = num(args.days);
+      const closed = days > 0 ? ctx.closed.filter((c) => c.closedAt >= now - days * 86_400_000) : ctx.closed;
+      const review = reviewTrades(closed);
+      if (!review) return { error: "No closed paper trades in that period" };
+      const recent = [...closed]
+        .sort((a, b) => b.closedAt - a.closedAt)
+        .slice(0, 12)
+        .map((c) => ({
+          symbol: c.symbol,
+          side: c.side > 0 ? "buy" : "sell",
+          entry: c.entry,
+          exit: c.exit,
+          stop: c.stop,
+          target: c.target,
+          pnl: fmt(c.pnl),
+          strategy: c.strategy,
+          closedBy: c.reason,
+          opened: ist(c.openedAt),
+          heldMinutes: Math.round((c.closedAt - c.openedAt) / 60_000),
+        }));
+      return { ...review, recent };
+    }
+    case "propose_trade": {
+      if (!isSymbol(args.symbol)) return { error: "Unknown symbol" };
+      const side = args.side === "buy" ? 1 : args.side === "sell" ? -1 : null;
+      if (!side) return { error: "side must be buy or sell" };
+      const stop = num(args.stop);
+      const target = num(args.target);
+      if (!(stop > 0) || !(target > 0)) return { error: "stop and target must be prices" };
+      const live = livePrice(args.symbol);
+      if ("error" in live) return live;
+      const bad = validateLevels(side, live.price, stop, target);
+      if (bad) return { error: `${bad} (price is ${fmt(live.price)})` };
+      if (Math.abs(stop - live.price) / live.price > 0.1) return { error: "The stop is more than 10% from the price" };
+      if (ctx.guard.lock) return { error: `New trades are locked: ${ctx.guard.lock}. Tell the trader instead.` };
+      const p: Proposal = {
+        kind: "trade",
+        id: crypto.randomUUID(),
+        symbol: args.symbol,
+        side,
+        stop,
+        target,
+        price: live.price,
+        strategy: str(args.strategy, 80) || undefined,
+        reason: str(args.reason) || "Suggested by the agent",
+      };
+      t.proposals.push(p);
+      return { shown: true, note: "The trader sees a card and must confirm. Nothing is placed yet." };
+    }
+    case "propose_close": {
+      const pos = ctx.open.find((p) => p.id === args.position_id);
+      if (!pos) return { error: "No open position has that id; call get_paper_account for the ids" };
+      t.proposals.push({
+        kind: "close",
+        id: crypto.randomUUID(),
+        positionId: pos.id,
+        symbol: pos.symbol,
+        reason: str(args.reason) || "Suggested by the agent",
+      });
+      return { shown: true, note: "The trader sees a card and must confirm. Nothing is closed yet." };
+    }
+    case "propose_price_alert": {
+      if (!isSymbol(args.symbol)) return { error: "Unknown symbol" };
+      const direction = args.direction === "above" || args.direction === "below" ? args.direction : null;
+      const price = num(args.price);
+      if (!direction || !(price > 0)) return { error: "direction must be above or below, with a price" };
+      const s = hub()
+        .snapshot()
+        .find((x) => x.id === args.symbol);
+      if (s?.price != null && (direction === "above" ? price <= s.price : price >= s.price))
+        return { error: `Price is already ${direction} ${fmt(price)} (now ${fmt(s.price)}); it would fire at once` };
+      t.proposals.push({
+        kind: "alert",
+        id: crypto.randomUUID(),
+        symbol: args.symbol,
+        direction,
+        price,
+        note: str(args.note, 120) || undefined,
+      });
+      return { shown: true, note: "The trader sees a card and must confirm. The alert is not set yet." };
+    }
+    default:
+      return { error: `Unknown tool ${name}` };
+  }
+}
+
+// ---------- provider-neutral loop ----------
+
+interface Call {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+}
+interface Step {
+  text: string;
+  calls: Call[];
+}
+/** One provider's conversation: it adds the model's turn and the tool results in its own format. */
+interface Session {
+  model: string;
+  step(final: boolean): Promise<Step>;
+  answer(results: { call: Call; content: string }[]): void;
+}
+
+function parseArgs(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === "object") return raw as Record<string, unknown>;
+  if (typeof raw !== "string" || !raw) return {};
+  try {
+    const v = JSON.parse(raw) as unknown;
+    return v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+const FINAL_NOTE = "Answer the trader now in words, using what you have; no more tools.";
+
+async function claudeSession(system: string, history: AgentMessage[]): Promise<Session> {
+  const cfg = env();
+  const client = new Anthropic({ apiKey: cfg.ANTHROPIC_API_KEY, maxRetries: 2, timeout: 120_000 });
+  const messages: Anthropic.Beta.BetaMessageParam[] = history.map((m) => ({ role: m.role, content: m.content }));
+  const tools: Anthropic.Beta.BetaTool[] = TOOLS.map((t) => ({
+    name: t.name,
+    description: t.description,
+    input_schema: t.parameters,
+  }));
+  let model = cfg.ANTHROPIC_MODEL;
+  return {
+    get model() {
+      return model;
+    },
+    async step(final) {
+      try {
+        const res = await client.beta.messages.create({
+          model: cfg.ANTHROPIC_MODEL,
+          max_tokens: 4000,
+          betas: ["server-side-fallback-2026-07-01"],
+          fallbacks: "default",
+          system,
+          tools,
+          tool_choice: final ? { type: "none" } : { type: "auto" },
+          output_config: { effort: "low" },
+          messages,
+        });
+        if (res.stop_reason === "refusal") throw new ProviderError("Claude declined to answer");
+        model = res.model;
+        // Echo the whole turn back unchanged, thinking blocks included.
+        messages.push({ role: "assistant", content: res.content });
+        const text = res.content
+          .filter((c): c is Anthropic.Beta.BetaTextBlock => c.type === "text")
+          .map((c) => c.text)
+          .join("\n");
+        const calls = res.content
+          .filter((c): c is Anthropic.Beta.BetaToolUseBlock => c.type === "tool_use")
+          .map((c) => ({ id: c.id, name: c.name, args: parseArgs(c.input) }));
+        return { text, calls };
+      } catch (e) {
+        if (e instanceof ProviderError) throw e;
+        if (e instanceof Anthropic.AuthenticationError) throw new ProviderError("Anthropic refused the API key");
+        if (e instanceof Anthropic.RateLimitError) throw new ProviderError("Anthropic rate limit reached");
+        if (e instanceof Anthropic.APIError) throw new ProviderError(`Anthropic error ${e.status ?? ""}`.trim());
+        throw new ProviderError("Couldn't reach Anthropic");
+      }
+    },
+    answer(results) {
+      messages.push({
+        role: "user",
+        content: results.map((r) => ({ type: "tool_result" as const, tool_use_id: r.call.id, content: r.content })),
+      });
+    },
+  };
+}
+
+interface OpenAiMessage {
+  role: "system" | "user" | "assistant" | "tool";
+  content: string | null;
+  tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[];
+  tool_call_id?: string;
+}
+
+async function groqSession(system: string, history: AgentMessage[]): Promise<Session> {
+  const candidates = await groqCandidates();
+  const messages: OpenAiMessage[] = [{ role: "system", content: system }, ...history];
+  const tools = TOOLS.map((t) => ({ type: "function", function: t }));
+  let model = candidates[0];
+  let chosen = false;
+  return {
+    get model() {
+      return model;
+    },
+    async step(final) {
+      let last = "Groq failed";
+      // Pick the first model that answers, then keep it for the rest of this reply.
+      for (const m of chosen ? [model] : candidates) {
+        const res = await groqFetch("/chat/completions", {
+          method: "POST",
+          body: JSON.stringify({
+            model: m,
+            messages: final ? [...messages, { role: "system", content: FINAL_NOTE }] : messages,
+            tools,
+            tool_choice: final ? "none" : "auto",
+            temperature: 0.3,
+            max_completion_tokens: 2000,
+          }),
+        });
+        if (res.status === 401 || res.status === 403) throw new ProviderError("Groq refused the API key");
+        if (!res.ok) {
+          last = res.status === 429 ? "Groq free-tier limit reached" : `Groq ${m} failed (${res.status})`;
+          if (chosen) break;
+          continue;
+        }
+        const body = (await res.json().catch(() => null)) as {
+          model?: string;
+          choices?: { message?: OpenAiMessage }[];
+        } | null;
+        const msg = body?.choices?.[0]?.message;
+        if (!msg) {
+          last = `Groq ${m} returned nothing`;
+          continue;
+        }
+        model = m;
+        chosen = true;
+        messages.push({
+          role: "assistant",
+          content: msg.content ?? "",
+          tool_calls: msg.tool_calls?.length ? msg.tool_calls : undefined,
+        });
+        return {
+          text: msg.content ?? "",
+          calls: (msg.tool_calls ?? []).map((c) => ({
+            id: c.id,
+            name: c.function.name,
+            args: parseArgs(c.function.arguments),
+          })),
+        };
+      }
+      throw new ProviderError(last);
+    },
+    answer(results) {
+      for (const r of results) messages.push({ role: "tool", tool_call_id: r.call.id, content: r.content });
+    },
+  };
+}
+
+interface GeminiPart {
+  text?: string;
+  functionCall?: { name: string; args?: Record<string, unknown> };
+  functionResponse?: { name: string; response: Record<string, unknown> };
+  thoughtSignature?: string;
+  thought?: boolean;
+}
+
+async function geminiSession(system: string, history: AgentMessage[]): Promise<Session> {
+  const candidates = await geminiCandidates();
+  const contents: { role: "user" | "model"; parts: GeminiPart[] }[] = history.map((m) => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: [{ text: m.content }],
+  }));
+  const declarations = TOOLS.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters }));
+  let model = candidates[0];
+  let chosen = false;
+  return {
+    get model() {
+      return model;
+    },
+    async step(final) {
+      let last = "Gemini failed";
+      for (const m of chosen ? [model] : candidates) {
+        const res = await geminiFetch(`/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
+          method: "POST",
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: final ? `${system}\n\n${FINAL_NOTE}` : system }] },
+            contents,
+            tools: [{ functionDeclarations: declarations }],
+            toolConfig: { functionCallingConfig: { mode: final ? "NONE" : "AUTO" } },
+            generationConfig: { temperature: 0.3 },
+          }),
+        });
+        if (res.status === 401 || res.status === 403) throw new ProviderError("Google refused the Gemini API key");
+        if (!res.ok) {
+          last = res.status === 429 ? "Gemini free-tier quota reached" : `Gemini ${m} failed (${res.status})`;
+          if (chosen) break;
+          continue;
+        }
+        const body = (await res.json().catch(() => null)) as {
+          candidates?: { content?: { parts?: GeminiPart[] } }[];
+        } | null;
+        const parts = body?.candidates?.[0]?.content?.parts ?? [];
+        if (!parts.length) {
+          last = `Gemini ${m} returned nothing`;
+          continue;
+        }
+        model = m;
+        chosen = true;
+        // Keep every part as sent, thought signatures included: Gemini needs them back.
+        contents.push({ role: "model", parts });
+        return {
+          text: parts
+            .filter((p) => p.text && !p.thought)
+            .map((p) => p.text)
+            .join(""),
+          calls: parts
+            .filter((p) => p.functionCall)
+            .map((p, i) => ({
+              id: `${p.functionCall!.name}:${i}`,
+              name: p.functionCall!.name,
+              args: p.functionCall!.args ?? {},
+            })),
+        };
+      }
+      throw new ProviderError(last);
+    },
+    answer(results) {
+      contents.push({
+        role: "user",
+        parts: results.map((r) => ({
+          functionResponse: { name: r.call.name, response: { result: JSON.parse(r.content) as unknown } },
+        })),
+      });
+    },
+  };
+}
+
+const SESSIONS: Record<AiProvider, (system: string, history: AgentMessage[]) => Promise<Session>> = {
+  claude: claudeSession,
+  gemini: geminiSession,
+  groq: groqSession,
+};
+
+/** Keeps tool output small enough for free-tier context windows. */
+const clip = (v: unknown) => {
+  const s = JSON.stringify(v ?? null);
+  return s.length > 12_000 ? JSON.stringify({ truncated: true, partial: s.slice(0, 12_000) }) : s;
+};
+
+async function converse(session: Session, ctx: AgentContext, now: number) {
+  const t: ToolContext = { ctx, proposals: [], now };
+  const used: string[] = [];
+  let text = "";
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const step = await session.step(round === MAX_ROUNDS - 1);
+    text = step.text.trim();
+    if (!step.calls.length) break;
+    const results = await Promise.all(
+      step.calls.slice(0, 6).map(async (call) => {
+        used.push(call.name);
+        const out = await runTool(call.name, call.args, t).catch((e: unknown) => {
+          log.warn("tool failed", { tool: call.name, error: redact(e instanceof Error ? e.message : String(e)) });
+          return { error: "That tool failed" };
+        });
+        return { call, content: clip(out) };
+      }),
+    );
+    // A provider must get an answer for every call it made, even ones past the cap.
+    for (const call of step.calls.slice(6)) results.push({ call, content: clip({ error: "Too many calls at once" }) });
+    session.answer(results);
+  }
+  return { text, proposals: t.proposals, tools: used };
+}
+
+/** Answers the owner with the first provider that works; a failure part-way restarts with the next. */
+export async function askAgent(
+  messages: AgentMessage[],
+  ctx: AgentContext,
+  now = Date.now(),
+): Promise<AgentReply | { error: string; status: number }> {
+  const providers = aiProviders();
+  if (!providers.length) return { error: "No AI provider key is set on the server", status: 503 };
+  const system = SYSTEM.replace("{{now}}", ist(now));
+  const errors: string[] = [];
+  for (const provider of providers) {
+    try {
+      const session = await SESSIONS[provider](system, messages);
+      const out = await converse(session, ctx, now);
+      if (!out.text && !out.proposals.length) throw new ProviderError(`${provider} gave an empty answer`);
+      log.info("agent answered", {
+        provider,
+        model: session.model,
+        tools: out.tools.length,
+        proposals: out.proposals.length,
+      });
+      return {
+        reply: out.text || "I've put the suggestion below for you to confirm or dismiss.",
+        proposals: out.proposals,
+        tools: out.tools,
+        provider,
+        model: session.model,
+      };
+    } catch (e) {
+      const why = e instanceof ProviderError ? e.message : "The agent failed";
+      errors.push(why);
+      log.warn("agent provider failed", { provider, error: redact(e instanceof Error ? e.message : String(e)) });
+    }
+  }
+  return { error: errors.join(" · "), status: 502 };
+}

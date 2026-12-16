@@ -7,6 +7,7 @@ const ROUTES = [
   "/",
   "/gold-charts",
   "/ai-brief",
+  "/agent",
   "/session-clock",
   "/economic-calendar",
   "/fed-watch",

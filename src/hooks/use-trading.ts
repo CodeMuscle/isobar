@@ -77,7 +77,7 @@ export function executeOpen(
     spread: snap?.spread ?? null,
     quoteAgeMs: snap?.updatedAt ? Math.max(0, Date.now() - snap.updatedAt) : null,
     status: "filled",
-    note: req.origin === "bot" ? "Bot" : "Manual",
+    note: req.origin === "bot" ? "Bot" : req.origin === "agent" ? "Agent" : "Manual",
   });
   pushAlert(
     "entry",

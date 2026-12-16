@@ -49,6 +49,16 @@ export const NAV: NavGroup[] = [
         ),
       },
       {
+        href: "/agent",
+        label: "AI agent",
+        icon: (
+          <>
+            <path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6a2.5 2.5 0 0 1-2.5 2.5H11l-4 3.5V15h0a2 2 0 0 1-2-2z" />
+            <path d="M9 9.5h.01M12 9.5h.01M15 9.5h.01" />
+          </>
+        ),
+      },
+      {
         href: "/session-clock",
         label: "Gold session clock",
         icon: (
