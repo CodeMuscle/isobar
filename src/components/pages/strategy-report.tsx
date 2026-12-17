@@ -131,8 +131,9 @@ export function StrategyReport() {
         }
       />
       <PaperNotice>
-        The runner trades gold on the paper account, 0.50 lot a trade, while Isobar is open in a browser tab. It never
-        sends an order to a broker.
+        The runner starts by itself every day and trades gold on the paper account, 0.50 lot a trade, while Isobar is
+        open in a browser tab. With no tab open it cannot trade, and setups from that time are missed. It never sends an
+        order to a broker.
       </PaperNotice>
 
       <StatGrid className="@max-[480px]:grid-cols-1">
@@ -643,6 +644,7 @@ function RunnerPanel({
         <ul className="text-soft-foreground m-0 grid list-disc gap-1.5 pl-5 text-[13px]">
           <li>Every strategy trades gold on its own: up to three trades a day, one at a time, 0.50 lot each.</li>
           <li>Entries and exits are automatic: a new setup opens a trade, its stop or target closes it.</li>
+          <li>Opening a tab picks up setups from the last two bars that price has not yet run through.</li>
           <li>Two wins in a row: that strategy stops for the day; no third trade.</li>
           <li>Three losses: that strategy stops for the day. The others keep going.</li>
           <li>

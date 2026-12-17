@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { formatNumber } from "@/lib/format";
-import { RUNNER_ORIGIN, strategyDay } from "@/lib/runner";
+import { firstStartDay, RUNNER_LAUNCH, RUNNER_ORIGIN, stillValid, strategyDay } from "@/lib/runner";
 import { runStrategies } from "@/lib/strategies";
 import { istDayStart } from "@/lib/time";
 import type { Candle, FeedState, InstrumentSnapshot } from "@/lib/types";
@@ -28,6 +28,8 @@ export const runnerSchema = z.object({
   log: z.array(runnerLog),
   /** The start day whose fresh-start reset has been applied. */
   resetFor: z.number(),
+  /** Set once the start day has been checked against the launch day. */
+  launchFixed: z.boolean().optional(),
 });
 export type Runner = z.infer<typeof runnerSchema>;
 export const runnerStore = localStore("isobar.runner.v1", runnerSchema, {
@@ -45,6 +47,36 @@ export function logRunner(level: RunnerLog["level"], msg: string) {
 }
 
 const DAY = 864e5;
+/** How many bars old a setup may be when a tab opens and still be traded. */
+const CATCH_UP_BARS = 2;
+const TF_MS: Record<Runner["tf"], number> = { "5m": 3e5, "15m": 9e5, "1h": 36e5 };
+
+/** Sets the runner's first start on a new device, without stopping today's trading. */
+function firstStart(now: number) {
+  const startDay = firstStartDay(now);
+  runnerStore.set((r) => ({ ...r, startDay, seen: [], resetFor: 0, launchFixed: true }));
+  settingsStore.set((s) => ({ ...s, pnlFrom: startDay }));
+  if (botStore.get().status !== "stopped") {
+    botStore.set((b) => ({ ...b, status: "stopped", since: now }));
+    logBot("info", "Stopped: the strategy runner trades each strategy on its own now");
+  }
+  logRunner("info", `Runner on. It trades every day from ${now < startDay ? "the start day" : "today"}, 00:00 IST.`);
+}
+
+/**
+ * The first version set the start to the midnight after the first visit, so a device first opened on the
+ * launch day waited a day. Moves such a start back to the launch day, once.
+ */
+function fixLaunchStart(r: Runner, now: number) {
+  if (r.launchFixed) return r;
+  const late = r.startDay === RUNNER_LAUNCH + DAY && now < r.startDay;
+  runnerStore.set((x) => ({ ...x, launchFixed: true, ...(late ? { startDay: RUNNER_LAUNCH, resetFor: 0 } : {}) }));
+  if (late) {
+    settingsStore.set((s) => ({ ...s, pnlFrom: RUNNER_LAUNCH }));
+    logRunner("info", "Start moved to today: the runner trades from now on, every day.");
+  }
+  return runnerStore.get();
+}
 
 /**
  * Starts the runner afresh: the old bot stops, and from the next IST midnight the account's P&L and the
@@ -81,10 +113,8 @@ export function runnerTick(input: {
 }) {
   const { candles, prevDay, snap, feed, now } = input;
   let r = runnerStore.get();
-  if (!r.startDay) {
-    startFresh(now);
-    r = runnerStore.get();
-  }
+  if (!r.startDay) firstStart(now);
+  r = fixLaunchStart(runnerStore.get(), now);
   applyFreshStart(r, now);
   if (!r.on || now < r.startDay || candles.length < 60) return;
 
@@ -94,13 +124,16 @@ export function runnerTick(input: {
   );
   if (!fresh.length) return;
   runnerStore.set((x) => ({ ...x, seen: [...fresh.map((s) => s.id), ...x.seen].slice(0, 600) }));
-  // The first pass after loading (or a timeframe change) only learns what is already on the chart.
-  if (primed !== r.tf) {
-    primed = r.tf;
-    return;
-  }
+  // The first pass after loading (or a timeframe change) trades only setups from the last couple of bars
+  // that the price has not yet run through; older ones were missed while no tab was open.
+  const catchUp = primed !== r.tf;
+  primed = r.tf;
+  const price = snap?.price ?? null;
+  const live = catchUp
+    ? fresh.filter((x) => now - x.time * 1000 <= (CATCH_UP_BARS + 1) * TF_MS[r.tf] && stillValid(x, price))
+    : fresh;
   const taken = new Set<string>();
-  for (const x of fresh) {
+  for (const x of live) {
     if (r.off.includes(x.strategy) || taken.has(x.strategy)) continue;
     taken.add(x.strategy);
     const side = x.direction === "long" ? "BUY" : "SELL";

@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { summarize, DEFAULT_SETTINGS } from "@/lib/account";
 import type { ClosedTrade, Desk, Position } from "@/lib/desk";
-import { bucketize, dayKey, istMidnight, monthGrid, monthKey, strategyDay, strategyStats, weekKey } from "@/lib/runner";
+import {
+  bucketize,
+  dayKey,
+  firstStartDay,
+  istMidnight,
+  RUNNER_LAUNCH,
+  stillValid,
+  monthGrid,
+  monthKey,
+  strategyDay,
+  strategyStats,
+  weekKey,
+} from "@/lib/runner";
 import { sequenceState } from "@/lib/sequence";
 
 const H = 3_600_000;
@@ -131,5 +143,22 @@ describe("strategy verdicts", () => {
     expect(by.Rising).toMatchObject({ verdict: "improving", trend: "improving" });
     expect(by.Unused.verdict).toBe("none");
     expect(rows[0].strategy).toBe("Good");
+  });
+});
+
+describe("runner start", () => {
+  it("starts on the launch day, or on the day a new device first opens", () => {
+    expect(firstStartDay(DAY0 + 20 * H)).toBe(RUNNER_LAUNCH);
+    expect(firstStartDay(RUNNER_LAUNCH + 15 * H)).toBe(RUNNER_LAUNCH);
+    expect(firstStartDay(RUNNER_LAUNCH + 3 * 24 * H + 2 * H)).toBe(RUNNER_LAUNCH + 3 * 24 * H);
+  });
+
+  it("trades a setup on opening only while price sits between stop and target", () => {
+    const long = { direction: "long", stop: 100, target: 110 };
+    expect(stillValid(long, 105)).toBe(true);
+    expect(stillValid(long, 111)).toBe(false);
+    expect(stillValid(long, 99)).toBe(false);
+    expect(stillValid({ direction: "short", stop: 110, target: 100 }, 105)).toBe(true);
+    expect(stillValid(long, null)).toBe(false);
   });
 });
