@@ -177,7 +177,7 @@ The **strategy runner** trades gold on the paper account with every scanner stra
 - The risk guard's lock, pause and stop still block new entries. Runner trades don't count towards the account-wide trade sequence rule.
 - New strategies added to the scanner join the runner automatically; any strategy can be switched off.
 
-On first load the runner stops the old algo bot and sets the account's P&L to count from zero at the next IST midnight; earlier trades stay in the journal. **Start again from tomorrow** on the report page does the same again. Turn the runner on for one device only if you sync.
+The runner starts by itself every day. On a device's first load it stops the old algo bot and the account's P&L counts from zero from that day (never before 17 December 2026, the launch day); earlier trades stay in the journal. With no tab open nothing trades; opening a tab picks up setups from the last two bars that price has not yet run through. **Start again from tomorrow** on the report page does the same again. Turn the runner on for one device only if you sync.
 
 The **Strategy report** page (Reports in the sidebar) shows the runner's P&L on a calendar: each day's result in its box, a weekly view with week totals, and a monthly view by year, for all strategies or one. Each strategy gets a verdict from its own numbers: **Too early** under 10 trades; **Keep** when profitable with a profit factor of 1.2 or more; **Best** for the kept strategy with the highest average per trade; **Improving** when its later trades average clearly more than its earlier ones; **Consider removing** after 20+ trades that lose with a profit factor under 0.9 and no improvement; otherwise **Watch**.
 

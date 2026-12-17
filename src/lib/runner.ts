@@ -75,6 +75,8 @@ export interface Bucket {
 const istDate = (ms: number) => new Date(ms + IST_OFFSET_MS);
 /** Epoch ms of IST midnight on a calendar date. */
 export const istMidnight = (y: number, m: number, d: number) => Date.UTC(y, m, d) - IST_OFFSET_MS;
+/** The day the strategy runner went live: 17 December 2026, 00:00 IST. */
+export const RUNNER_LAUNCH = istMidnight(2026, 11, 17);
 
 export const dayKey = (ms: number) => istDayStart(ms);
 export function weekKey(ms: number) {
@@ -234,4 +236,18 @@ export function strategyStats(trades: ClosedTrade[], names: readonly string[]): 
   return rows.sort(
     (a, b) => order.indexOf(a.verdict) - order.indexOf(b.verdict) || b.expectancy - a.expectancy || b.trades - a.trades,
   );
+}
+
+/**
+ * The day a device that has never run the runner starts from: today, but never before the launch day,
+ * so opening the app starts trading at once instead of the next morning.
+ */
+export function firstStartDay(now: number) {
+  return Math.max(RUNNER_LAUNCH, istDayStart(now));
+}
+
+/** True while the live price sits between a setup's stop and target. */
+export function stillValid(x: { direction: string; stop: number | null; target: number | null }, price: number | null) {
+  if (price === null || x.stop === null || x.target === null) return false;
+  return x.direction === "long" ? price > x.stop && price < x.target : price < x.stop && price > x.target;
 }

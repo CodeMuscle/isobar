@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 const LIVE = "http://127.0.0.1:3100";
 
-test("first run stops the bot and starts the runner from the next IST midnight", async ({ page }) => {
+test("first run stops the bot and starts the runner today", async ({ page }) => {
   await page.goto(`${LIVE}/strategy-report`);
   await page.evaluate(() => {
     localStorage.removeItem("isobar.runner.v1");
@@ -21,14 +21,15 @@ test("first run stops the bot and starts the runner from the next IST midnight",
     );
   });
   await page.reload();
-  await expect(page.getByText(/^Starts \d+ \w+ \d{4}$/)).toBeVisible();
+  await expect(page.getByText(/Runner on\. It trades every day/)).toBeAttached();
   const state = await page.evaluate(() => ({
     bot: JSON.parse(localStorage.getItem("isobar.bot.v1")!).status,
     runner: JSON.parse(localStorage.getItem("isobar.runner.v1")!),
     settings: JSON.parse(localStorage.getItem("isobar.settings.v1") ?? "{}"),
   }));
   expect(state.bot).toBe("stopped");
-  expect(state.runner.startDay).toBeGreaterThan(Date.now());
+  expect(state.runner.startDay).toBeLessThanOrEqual(Date.now());
+  expect(Date.now() - state.runner.startDay).toBeLessThan(86_400_000);
   expect(state.settings.pnlFrom).toBe(state.runner.startDay);
 });
 
