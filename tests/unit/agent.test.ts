@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { agentRequestSchema, reviewTrades, type AgentClosedTrade, type AgentContext } from "@/lib/agent";
+import { agentRequestSchema, reviewTrades, tradePath, type AgentClosedTrade, type AgentContext } from "@/lib/agent";
 
 const snapshot = vi.fn();
 vi.mock("@/server/hub", () => ({ hub: () => ({ snapshot }) }));
@@ -162,5 +162,50 @@ describe("agent rate limit", () => {
     for (let i = 0; i < 12; i++) expect(agentRateLimit(T0 + i)).toBeNull();
     expect(agentRateLimit(T0 + 20)).toMatch(/this minute/);
     expect(agentRateLimit(T0 + 61_000)).toBeNull();
+  });
+});
+
+describe("trade path", () => {
+  const bar = (min: number, high: number, low: number) => ({ time: (T0 + min * 60_000) / 1000, high, low, close: low });
+  const T0 = Date.UTC(2026, 11, 17, 6, 0);
+  const trade = {
+    side: 1 as const,
+    lots: 0.5,
+    entry: 100,
+    stop: 95,
+    target: 110,
+    openedAt: T0,
+    closedAt: T0 + 45 * 60_000,
+    exit: 102,
+    multiplier: 100,
+  };
+
+  it("measures the peak, the drawdown and what was given back, from the bars the trade was open over", () => {
+    const candles = [bar(-15, 120, 80), bar(0, 104, 98), bar(15, 108, 101), bar(30, 103, 100), bar(60, 130, 50)];
+    const p = tradePath(trade, candles, "15m", 9e5, T0 + 99 * 60_000)!;
+    expect(p.bars).toBe(3);
+    expect(p.best.price).toBe(108);
+    expect(p.worst.price).toBe(98);
+    expect(p.peakProfit).toBe(400);
+    expect(p.maxAdverse).toBe(-100);
+    expect(p.givenBack).toBe(300);
+    expect(p.keptOfPeak).toBe(0.25);
+    expect(p.resultR).toBe(0.4);
+    expect(p.bestR).toBe(1.6);
+    expect(p.touchedStop).toBe(false);
+    expect(p.touchedTarget).toBe(false);
+  });
+
+  it("works for shorts and knows when the stop was touched", () => {
+    const short = { ...trade, side: -1 as const, stop: 105, target: 90, exit: 105 };
+    const p = tradePath(short, [bar(0, 106, 97), bar(15, 104, 99)], "15m", 9e5, T0)!;
+    expect(p.best.price).toBe(97);
+    expect(p.peakProfit).toBe(150);
+    expect(p.touchedStop).toBe(true);
+    expect(p.resultR).toBe(-1);
+  });
+
+  it("has nothing to say without bars from the trade's time", () => {
+    expect(tradePath(trade, [bar(-120, 1, 1)], "15m", 9e5, T0)).toBeNull();
   });
 });

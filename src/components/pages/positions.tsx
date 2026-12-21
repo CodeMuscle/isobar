@@ -1,5 +1,6 @@
 "use client";
 
+import { openTradeDetail } from "@/hooks/use-chats";
 import Link from "next/link";
 import { Fragment, useState } from "react";
 import {
@@ -160,7 +161,14 @@ export function Positions() {
                               : "—"
                             : `${usd(risk)} · ${((risk / summary.equity) * 100).toFixed(2)}%`}
                         </td>
-                        <td className={td}>
+                        <td className={cn(td, "whitespace-nowrap")}>
+                          <button
+                            type="button"
+                            onClick={() => openTradeDetail(p.id)}
+                            className="mr-1.5 min-h-9 rounded-lg border px-3 font-sans text-[13px] pointer-coarse:min-h-10"
+                          >
+                            Details
+                          </button>
                           <button
                             type="button"
                             aria-expanded={open === p.id}
@@ -209,7 +217,16 @@ export function Positions() {
                       <td className={cn(td, "font-sans whitespace-nowrap")}>
                         {formatIstDay(c.closedAt)}, {formatIstTime(c.closedAt)}
                       </td>
-                      <td className={td}>{c.id.slice(0, 8)}</td>
+                      <td className={td}>
+                        <button
+                          type="button"
+                          className="text-primary min-h-9 font-mono hover:underline"
+                          aria-label={`Details of trade ${c.id.slice(0, 8)}`}
+                          onClick={() => openTradeDetail(c.id)}
+                        >
+                          {c.id.slice(0, 8)}
+                        </button>
+                      </td>
                       <td className={cn(td, "font-sans whitespace-nowrap")}>
                         {c.side === 1 ? "BUY" : "SELL"} {c.symbol}
                       </td>

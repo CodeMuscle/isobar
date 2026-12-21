@@ -1,5 +1,6 @@
 "use client";
 
+import { openTradeDetail } from "@/hooks/use-chats";
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronRightIcon, PlusIcon, ShieldCheckIcon, SparklesIcon, XIcon } from "lucide-react";
@@ -104,7 +105,14 @@ export function OpenPositionsCard() {
           <div key={p.id} role="row" className="border-b px-1 py-3 last:border-b-0" data-testid="position">
             <div className={cn(cols, "@max-[700px]:grid-cols-[minmax(0,1fr)_auto_32px] @max-[700px]:gap-y-1")}>
               <span role="cell" className={cn("border-l-2 pl-3", p.side > 0 ? "border-up" : "border-down")}>
-                <b className="block font-semibold">{p.symbol}</b>
+                <button
+                  type="button"
+                  className="hover:text-primary block min-h-6 text-left font-semibold hover:underline"
+                  aria-label={`Details of ${p.symbol} ${p.side > 0 ? "long" : "short"}`}
+                  onClick={() => openTradeDetail(p.id)}
+                >
+                  {p.symbol}
+                </button>
                 <span className={cn("text-[13px]", p.side > 0 ? "text-up" : "text-down")}>
                   {p.side > 0 ? "Long" : "Short"}
                   {p.strategy ? <span className="text-muted-foreground"> · {p.strategy}</span> : null}

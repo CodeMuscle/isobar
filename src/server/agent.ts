@@ -3,10 +3,13 @@ import Anthropic from "@anthropic-ai/sdk";
 import {
   AGENT_SYMBOLS,
   reviewTrades,
+  tradePath,
   type AgentContext,
   type AgentMessage,
+  type AgentProvider,
   type AgentReply,
   type Proposal,
+  type TradeFocus,
 } from "@/lib/agent";
 import type { AiProvider } from "@/lib/ai-brief";
 import { validateLevels } from "@/lib/desk";
@@ -190,6 +193,13 @@ How you work:
 - This is information and practice on a paper account, not financial advice. Do not hype or predict with certainty.
 - Write in plain British English. Keep answers short: a few sentences or a short list. Use **bold** sparingly; no tables, no headings.`;
 
+/** Added to the system prompt for a conversation about one trade. */
+const TRADE_SYSTEM = `This conversation is about one trade. Call get_trade_detail before you answer anything about it, and get_trade_path for how it moved.
+- Keep three things apart and label them: what is recorded (from get_trade_detail), what is calculated (from get_trade_path or get_similar_trades), and your own interpretation. Never present something that isn't recorded as if it were; say plainly when it isn't.
+- For an open trade, describe where it stands without judging the outcome early.
+- Never call a setup high probability or give a success percentage unless get_similar_trades has enough trades to back it, and then quote the numbers.
+- When asked for a first summary, use these short sections, each a sentence or two or a few bullets, with the section name in **bold**: Overview, Why it was taken, Entry, Management, Outcome, What could be better, Lessons.`;
+
 const fmt = (v: number | null | undefined, d = 2) => (v == null || !Number.isFinite(v) ? null : Number(v.toFixed(d)));
 const ist = (ms: number) => `${formatIstDay(ms)} ${formatIstTime(ms)} IST`;
 
@@ -197,6 +207,7 @@ interface ToolContext {
   ctx: AgentContext;
   proposals: Proposal[];
   now: number;
+  focus?: TradeFocus;
 }
 
 function livePrice(symbol: InstrumentId): { price: number } | { error: string } {
@@ -308,6 +319,69 @@ export async function runTool(name: string, args: Record<string, unknown>, t: To
         priceAlerts: ctx.priceAlerts,
         telegram: ctx.telegram ? "on" : "off",
       };
+    case "get_trade_detail": {
+      if (!t.focus) return { error: "This conversation is not about one trade" };
+      const x = t.focus.trade;
+      const risk = x.stop !== null ? Math.abs(x.entry - x.stop) : null;
+      const reward = x.target !== null ? Math.abs(x.target - x.entry) : null;
+      return {
+        ...x,
+        side: x.side > 0 ? "buy" : "sell",
+        openedAt: ist(x.openedAt),
+        closedAt: x.closedAt ? ist(x.closedAt) : undefined,
+        heldMinutes: Math.round(((x.closedAt ?? now) - x.openedAt) / 60_000),
+        plannedRewardToRisk: risk && reward ? fmt(reward / risk) : null,
+        riskInMoney: risk !== null ? fmt(risk * x.lots * x.multiplier) : null,
+        events: t.focus.events.map((e) => ({ time: ist(e.time), text: e.text })),
+        notRecorded:
+          "Changes to the stop or target after entry, the signal's indicator values at entry, and the price the setup asked for are not stored for this trade.",
+      };
+    }
+    case "get_trade_path": {
+      if (!t.focus) return { error: "This conversation is not about one trade" };
+      const path = await tradePathFor(t.focus, now);
+      if (!path)
+        return {
+          error: "The server's candles don't reach back to when this trade was open, so its price path is unknown",
+        };
+      return {
+        ...path,
+        best: { price: fmt(path.best.price), time: ist(path.best.time) },
+        worst: { price: fmt(path.worst.price), time: ist(path.worst.time) },
+        note: "From candle highs and lows; the order of moves inside a candle is unknown.",
+      };
+    }
+    case "get_similar_trades": {
+      if (!t.focus) return { error: "This conversation is not about one trade" };
+      const x = t.focus.trade;
+      const limit = Math.min(20, Math.max(1, num(args.limit) || 5));
+      const others = ctx.closed.filter((c) => !(c.openedAt === x.openedAt && c.entry === x.entry));
+      const same = x.strategy ? others.filter((c) => c.strategy === x.strategy) : [];
+      const pool = same.length ? same : others.filter((c) => c.symbol === x.symbol && c.side === x.side);
+      if (!pool.length) return { error: "No other closed trades to compare with" };
+      const review = reviewTrades(pool);
+      return {
+        matchedOn: same.length ? `strategy ${x.strategy}` : `${x.symbol} ${x.side > 0 ? "buys" : "sells"}`,
+        summary: review && {
+          trades: review.trades,
+          winRate: review.winRate,
+          net: review.net,
+          expectancy: review.expectancy,
+          profitFactor: review.profitFactor,
+        },
+        recent: [...pool]
+          .sort((a, b) => b.closedAt - a.closedAt)
+          .slice(0, limit)
+          .map((c) => ({
+            closedAt: ist(c.closedAt),
+            side: c.side > 0 ? "buy" : "sell",
+            entry: c.entry,
+            exit: c.exit,
+            pnl: fmt(c.pnl),
+            reason: c.reason,
+          })),
+      };
+    }
     case "get_trade_review": {
       const days = num(args.days);
       const closed = days > 0 ? ctx.closed.filter((c) => c.closedAt >= now - days * 86_400_000) : ctx.closed;
@@ -397,6 +471,47 @@ export async function runTool(name: string, args: Record<string, unknown>, t: To
 
 // ---------- provider-neutral loop ----------
 
+/** Tools for a conversation about one trade. */
+export const TRADE_TOOLS: ToolDef[] = [
+  {
+    name: "get_trade_detail",
+    description:
+      "Everything recorded about the trade this conversation is about: instrument, side, size, entry, stop, target, times, strategy, timeframe, how it was opened, exit and P&L if closed, and the recorded events. Call it first.",
+    parameters: noParams,
+  },
+  {
+    name: "get_trade_path",
+    description:
+      "How price travelled while this trade was open, from the server's candles: best and worst price and when, peak profit, deepest drawdown, how much of the peak was given back, R multiples, and whether the stop or target was touched. Candle data, not ticks.",
+    parameters: noParams,
+  },
+  {
+    name: "get_similar_trades",
+    description:
+      "Other closed paper trades with the same strategy, or else the same instrument and side, newest first, with their results and a summary, to compare this trade against.",
+    parameters: {
+      type: "object",
+      properties: { limit: { type: "number", description: "How many, 1 to 20. Default 5." } },
+      required: [],
+    },
+  },
+];
+
+const TF_MS = { "5m": 3e5, "15m": 9e5, "1h": 36e5, "1d": 864e5 } as const;
+
+/** The finest timeframe whose candles still cover the trade, for its price path. */
+async function tradePathFor(focus: TradeFocus, now: number) {
+  const t = focus.trade;
+  for (const tf of ["5m", "15m", "1h", "1d"] as const) {
+    const data = await hub().getCandles(t.symbol, tf);
+    const first = data.candles[0];
+    if (!first || first.time * 1000 > t.openedAt) continue;
+    const path = tradePath(t, data.candles, tf, TF_MS[tf], now);
+    if (path) return path;
+  }
+  return null;
+}
+
 interface Call {
   id: string;
   name: string;
@@ -426,11 +541,11 @@ function parseArgs(raw: unknown): Record<string, unknown> {
 
 const FINAL_NOTE = "Answer the trader now in words, using what you have; no more tools.";
 
-async function claudeSession(system: string, history: AgentMessage[]): Promise<Session> {
+async function claudeSession(system: string, history: AgentMessage[], toolDefs: ToolDef[]): Promise<Session> {
   const cfg = env();
   const client = new Anthropic({ apiKey: cfg.ANTHROPIC_API_KEY, maxRetries: 2, timeout: 120_000 });
   const messages: Anthropic.Beta.BetaMessageParam[] = history.map((m) => ({ role: m.role, content: m.content }));
-  const tools: Anthropic.Beta.BetaTool[] = TOOLS.map((t) => ({
+  const tools: Anthropic.Beta.BetaTool[] = toolDefs.map((t) => ({
     name: t.name,
     description: t.description,
     input_schema: t.parameters,
@@ -489,10 +604,10 @@ interface OpenAiMessage {
   tool_call_id?: string;
 }
 
-async function groqSession(system: string, history: AgentMessage[]): Promise<Session> {
+async function groqSession(system: string, history: AgentMessage[], toolDefs: ToolDef[]): Promise<Session> {
   const candidates = await groqCandidates();
   const messages: OpenAiMessage[] = [{ role: "system", content: system }, ...history];
-  const tools = TOOLS.map((t) => ({ type: "function", function: t }));
+  const tools = toolDefs.map((t) => ({ type: "function", function: t }));
   let model = candidates[0];
   let chosen = false;
   return {
@@ -561,13 +676,13 @@ interface GeminiPart {
   thought?: boolean;
 }
 
-async function geminiSession(system: string, history: AgentMessage[]): Promise<Session> {
+async function geminiSession(system: string, history: AgentMessage[], toolDefs: ToolDef[]): Promise<Session> {
   const candidates = await geminiCandidates();
   const contents: { role: "user" | "model"; parts: GeminiPart[] }[] = history.map((m) => ({
     role: m.role === "assistant" ? "model" : "user",
     parts: [{ text: m.content }],
   }));
-  const declarations = TOOLS.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters }));
+  const declarations = toolDefs.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters }));
   let model = candidates[0];
   let chosen = false;
   return {
@@ -632,7 +747,7 @@ async function geminiSession(system: string, history: AgentMessage[]): Promise<S
   };
 }
 
-const SESSIONS: Record<AiProvider, (system: string, history: AgentMessage[]) => Promise<Session>> = {
+const SESSIONS: Record<AiProvider, (system: string, history: AgentMessage[], tools: ToolDef[]) => Promise<Session>> = {
   claude: claudeSession,
   gemini: geminiSession,
   groq: groqSession,
@@ -644,8 +759,8 @@ const clip = (v: unknown) => {
   return s.length > 12_000 ? JSON.stringify({ truncated: true, partial: s.slice(0, 12_000) }) : s;
 };
 
-async function converse(session: Session, ctx: AgentContext, now: number) {
-  const t: ToolContext = { ctx, proposals: [], now };
+async function converse(session: Session, ctx: AgentContext, now: number, focus?: TradeFocus) {
+  const t: ToolContext = { ctx, proposals: [], now, focus };
   const used: string[] = [];
   let text = "";
   for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -674,15 +789,24 @@ export async function askAgent(
   messages: AgentMessage[],
   ctx: AgentContext,
   now = Date.now(),
+  opts: { focus?: TradeFocus; provider?: AgentProvider } = {},
 ): Promise<AgentReply | { error: string; status: number }> {
-  const providers = aiProviders();
-  if (!providers.length) return { error: "No AI provider key is set on the server", status: 503 };
-  const system = SYSTEM.replace("{{now}}", ist(now));
+  const available = aiProviders();
+  if (!available.length) return { error: "No AI provider key is set on the server", status: 503 };
+  // The preferred provider goes first; the rest keep their usual order.
+  const providers =
+    opts.provider && available.includes(opts.provider)
+      ? [opts.provider, ...available.filter((p) => p !== opts.provider)]
+      : available;
+  const base = SYSTEM.replace("{{now}}", ist(now));
+  const system = opts.focus ? `${base}\n\n${TRADE_SYSTEM}` : base;
+  const toolDefs = opts.focus ? [...TRADE_TOOLS, ...TOOLS] : TOOLS;
   const errors: string[] = [];
+  const failed: { provider: AgentProvider; error: string }[] = [];
   for (const provider of providers) {
     try {
-      const session = await SESSIONS[provider](system, messages);
-      const out = await converse(session, ctx, now);
+      const session = await SESSIONS[provider](system, messages, toolDefs);
+      const out = await converse(session, ctx, now, opts.focus);
       if (!out.text && !out.proposals.length) throw new ProviderError(`${provider} gave an empty answer`);
       log.info("agent answered", {
         provider,
@@ -696,10 +820,12 @@ export async function askAgent(
         tools: out.tools,
         provider,
         model: session.model,
+        ...(failed.length ? { fallbackFrom: failed } : {}),
       };
     } catch (e) {
       const why = e instanceof ProviderError ? e.message : "The agent failed";
       errors.push(why);
+      failed.push({ provider, error: why.slice(0, 160) });
       log.warn("agent provider failed", { provider, error: redact(e instanceof Error ? e.message : String(e)) });
     }
   }

@@ -43,7 +43,7 @@ function Icon({ pref, className }: { pref: ThemePref; className?: string }) {
 }
 
 /** A compact theme picker for the navbar: one icon button that opens System, Dark and Light. */
-export function ThemeMenu({ className }: { className?: string }) {
+export function ThemeMenu({ className, align = "end" }: { className?: string; align?: "start" | "end" }) {
   const { pref, setPref } = useTheme();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -114,7 +114,10 @@ export function ThemeMenu({ className }: { className?: string }) {
           role="menu"
           aria-label="Theme"
           onKeyDown={onMenuKey}
-          className="bg-popover shadow-pop absolute top-[calc(100%+6px)] right-0 z-50 grid w-40 gap-0.5 rounded-xl border p-1"
+          className={cn(
+            "bg-popover shadow-pop absolute top-[calc(100%+6px)] z-50 grid w-40 gap-0.5 rounded-xl border p-1",
+            align === "end" ? "right-0" : "left-0",
+          )}
         >
           {OPTIONS.map((o, i) => (
             <button
