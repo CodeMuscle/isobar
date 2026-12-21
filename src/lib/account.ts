@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_TRADE_RULES } from "./trade-rules";
 import type { ClosedTrade, Desk, Position } from "./desk";
 import { instrumentMeta } from "./instruments";
 import { sequenceState, type SequenceState } from "./sequence";
@@ -43,6 +44,10 @@ export const guardSchema = z.object({
   sessions: z.object({ asian: z.boolean(), london: z.boolean(), newyork: z.boolean(), between: z.boolean() }),
   /** The trade sequence rule (two wins stop the day, two losses allow one more, then close all). */
   sequenceRule: z.boolean().default(true),
+  /** Per-trade rules checked before every order (see trade-rules.ts). All off until the owner sets them. */
+  rules: z
+    .object({ requireStop: z.boolean(), minRR: z.number().min(0).max(10), maxRiskPct: z.number().min(0).max(10) })
+    .default(DEFAULT_TRADE_RULES),
 });
 export type Guard = z.infer<typeof guardSchema>;
 export const DEFAULT_GUARD: Guard = {
@@ -58,6 +63,7 @@ export const DEFAULT_GUARD: Guard = {
   newsBlock: true,
   sessions: { asian: true, london: true, newyork: true, between: false },
   sequenceRule: true,
+  rules: DEFAULT_TRADE_RULES,
 };
 
 export const guardStateSchema = z.object({

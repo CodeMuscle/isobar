@@ -258,6 +258,16 @@ export const NAV: NavGroup[] = [
           </>
         ),
       },
+      {
+        href: "/discipline",
+        label: "Discipline",
+        icon: (
+          <>
+            <path d="M12 3.5l7 2.8v5.2c0 4.3-3 7.6-7 9-4-1.4-7-4.7-7-9V6.3z" />
+            <path d="M8.8 12.2l2.2 2.2 4.2-4.4" />
+          </>
+        ),
+      },
     ],
   },
   {

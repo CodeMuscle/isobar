@@ -32,6 +32,7 @@
 - [AI-written market brief](#ai-written-market-brief)
 - [AI agent](#ai-agent)
 - [Strategy runner and report](#strategy-runner-and-report)
+- [Trade rules and discipline](#trade-rules-and-discipline)
 - [How it works](#how-it-works)
 - [Data sources](#data-sources)
 - [Quick start](#quick-start)
@@ -79,8 +80,8 @@ The sidebar has 26 pages in six groups. Pages that trade use the **paper account
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Market**                | Gold overview (the dashboard above) · Gold charts (multi-timeframe with indicators) · AI market brief (rule-based read of trend, levels and drivers) · [AI agent](#ai-agent) (chat about the market, trades and alerts you confirm, coaching) · Gold session clock · Economic calendar · News & Fed watch (why gold is moving, DXY, yields, silver, headline sentiment, next Fed decision) |
 | **Analysis**              | Gold key levels (pivots, session highs and lows, PDH/PDL, a level ladder and a trade plan) · Liquidity & market structure (swings, BOS/CHoCH, sweeps, FVGs, order blocks) · Signals & setups (scanner on 5m, 15m and 1H with confirmations) · USD strength & DXY · Correlations · Volatility monitor (ATR, ADR, spread)                                                                    |
-| **Trading & automation**  | Algo bot monitor (start, pause and stop a bot that trades the paper account) · Open positions · Risk & position sizing · Risk guard / kill switch (daily loss, drawdown, streak and news limits) · Alert center (history, filters and [Telegram](#telegram-alerts)) · Execution monitor (slippage and quote age)                                                                           |
-| **Performance & journal** | Strategy analytics · Performance by session (and by IST hour) · Strategy rulebook (versioned strategies) · Backtest and replay (on live-feed candles or imported years of history, with costs and version compare) · Trade journal (manual entry, MT5 bridge or CSV import, CSV export)                                                                                                    |
+| **Trading & automation**  | Algo bot monitor (start, pause and stop a bot that trades the paper account) · Open positions · Risk & position sizing · Risk guard / kill switch (daily loss, drawdown, streak and news limits, and per-trade rules) · Alert center (history, filters and [Telegram](#telegram-alerts)) · Execution monitor (slippage and quote age)                                                      |
+| **Performance & journal** | Strategy analytics · Performance by session (and by IST hour) · Strategy rulebook (versioned strategies) · Backtest and replay (on live-feed candles or imported years of history, with costs and version compare) · Trade journal (manual entry, MT5 bridge or CSV import, CSV export) · Discipline (rule deviations)                                                                     |
 | **Setup**                 | Sync & connections: owner passphrase, sync between devices, the MT5 bridge, price history imports and the AI brief's status                                                                                                                                                                                                                                                                |
 
 Where a page needs data the free feeds don't have (CME FedWatch odds, bond yields), it says so instead of showing numbers. Paper trades, the journal, the rulebook and settings are kept in the browser's `localStorage` and shared live between tabs; one tab at a time runs the paper engine (stops, targets, the bot and alerts). Turn on [sync](#sync-between-devices) to carry them to your other devices.
@@ -206,6 +207,15 @@ The **strategy runner** trades gold on the paper account with every scanner stra
 The runner starts by itself every day. On a device's first load it stops the old algo bot and the account's P&L counts from zero from that day (never before 17 December 2026, the launch day); earlier trades stay in the journal. With no tab open nothing trades; opening a tab picks up setups from the last two bars that price has not yet run through. **Start again from tomorrow** on the report page does the same again. Turn the runner on for one device only if you sync.
 
 The **Strategy report** page (Reports in the sidebar) shows the runner's P&L on a calendar: each day's result in its box, a weekly view with week totals, and a monthly view by year, for all strategies or one. Each strategy gets a verdict from its own numbers: **Too early** under 10 trades; **Keep** when profitable with a profit factor of 1.2 or more; **Best** for the kept strategy with the highest average per trade; **Improving** when its later trades average clearly more than its earlier ones; **Consider removing** after 20+ trades that lose with a profit factor under 0.9 and no improvement; otherwise **Watch**.
+
+## Trade rules and discipline
+
+Once you are trading, the app holds you to the rules you set rather than leaving it to judgement in the moment.
+
+- **Trade rules** (Risk guard → Trade rules): every entry needs a stop, a minimum reward-to-risk (for example 1:2), and a maximum risk per trade as a share of the balance. Each is off until you set it. They are checked in code before every paper order, whoever places it: you, a signal, a strategy, the bot or the AI assistant. An order that fails is refused and logged with the reason, and the New trade dialog shows each rule passing or failing before you press Buy or Sell.
+- **Risk lock and pause** now stop manual entries as well as automated ones.
+- **The AI assistant explains, it doesn't decide.** It gets the guard's limits and your rules, can check a setup with `check_trade_rules`, and must quote the threshold and the measured number ("the rule needs at least 1:2; this setup gives about 1:1.3"). A proposal that breaks a rule never becomes a card.
+- **Discipline page** (Performance → Discipline) counts measurable differences between what was done and the rules, over 7 days, 30 days or all time: entries outside the trade rules or allowed sessions, stops widened or removed after entry, days over the trade cap, entries within 15 minutes of a loss, stacked same-direction positions, bot or strategy trades closed by hand, and 3+ losses in a row in the same strategy and session. Orders the checks refused are listed separately. Each item links to its trade. Nothing is labelled emotional; it only shows which rule was broken and by how much.
 
 ## How it works
 
@@ -525,6 +535,7 @@ To report a security issue, please open a private advisory on GitHub rather than
 - [x] Sync between devices, end-to-end encrypted
 - [x] AI agent: market chat, trades and alerts you confirm, trade review
 - [x] Strategy runner with per-strategy daily rules, and a calendar P&L report
+- [x] Trade rules checked in code before every order, and a Discipline page
 - [ ] Run the strategy runner on the server, so it trades with no tab open
 - [ ] Chat with the agent from Telegram
 - [ ] Shared credit budget in the store so several instances can split one Twelve Data budget

@@ -13,6 +13,9 @@ import {
 } from "@/lib/agent";
 import type { AiProvider } from "@/lib/ai-brief";
 import { validateLevels } from "@/lib/desk";
+import { instrumentMeta } from "@/lib/instruments";
+import { PAPER_LOTS } from "@/lib/sequence";
+import { checkTradeRules, ruleBlock } from "@/lib/trade-rules";
 import { runStrategies } from "@/lib/strategies";
 import { formatIstDay, formatIstTime } from "@/lib/time";
 import type { InstrumentId, Timeframe } from "@/lib/types";
@@ -150,6 +153,21 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: "check_trade_rules",
+    description:
+      "Checks a possible paper trade against the owner's configured per-trade rules (stop required, minimum reward-to-risk, maximum risk per trade) at the live price, and returns the risk guard's account limits. The results are computed in code and are final: explain them, never override them.",
+    parameters: {
+      type: "object",
+      properties: {
+        symbol: symbolParam,
+        side: { type: "string", enum: ["buy", "sell"] },
+        stop: { type: "number", description: "Stop-loss price, if any" },
+        target: { type: "number", description: "Take-profit price, if any" },
+      },
+      required: ["symbol", "side"],
+    },
+  },
+  {
     name: "propose_close",
     description: "Suggest closing one open paper position. It is NOT closed until the owner confirms the card.",
     parameters: {
@@ -190,6 +208,7 @@ How you work:
 - Prices can move while you answer; quote them as "around" and with the time the tool gave.
 - You cannot place, change or close trades or set alerts. You can only propose them with the propose_ tools; the trader confirms or dismisses each card. Never say a trade is placed or an alert is set.
 - Propose a trade only when the trader asks for one or clearly agrees. Every proposal needs a stop and a target from the analysis, and a reason. Mention the risk lock or the sequence rule if they block new trades.
+- Risk checks are done in code and are final. When the trader asks whether a setup is allowed, or why something was refused, call check_trade_rules or get_paper_account and explain the result with the configured threshold and the measured number (for example: "the rule needs at least 1:2; this setup gives about 1:1.3"). Never suggest getting round a rule, and don't call a trade emotional; name the rule it breaks.
 - For reviews and coaching, use get_trade_review and get_paper_account, name concrete patterns with their numbers, and give two or three specific, practical changes. Be honest and kind.
 - This is information and practice on a paper account, not financial advice. Do not hype or predict with certainty.
 - Write in plain British English. Keep answers short: a few sentences or a short list. Use **bold** sparingly; no tables, no headings.`;
@@ -209,6 +228,30 @@ interface ToolContext {
   proposals: Proposal[];
   now: number;
   focus?: TradeFocus;
+}
+
+/** The per-trade rules for a possible order, from the browser's settings and the account balance. */
+function rulesFor(
+  ctx: AgentContext,
+  symbol: InstrumentId,
+  side: 1 | -1,
+  price: number,
+  stop: number | null,
+  target: number | null,
+) {
+  return checkTradeRules(
+    { side, price, stop, target, lots: PAPER_LOTS, multiplier: instrumentMeta(symbol).lotMultiplier },
+    ctx.guard.rules,
+    ctx.account.balance,
+  );
+}
+
+function describeRules(r: AgentContext["guard"]["rules"]) {
+  return {
+    stopRequired: r.requireStop,
+    minimumRewardToRisk: r.minRR > 0 ? `1:${r.minRR}` : "off",
+    maximumRiskPerTrade: r.maxRiskPct > 0 ? `${r.maxRiskPct}% of balance` : "off",
+  };
 }
 
 function livePrice(symbol: InstrumentId): { price: number } | { error: string } {
@@ -317,6 +360,8 @@ export async function runTool(name: string, args: Record<string, unknown>, t: To
         open: ctx.open.map((p) => ({ ...p, openedAt: ist(p.openedAt), side: p.side > 0 ? "buy" : "sell" })),
         riskLock: ctx.guard.lock,
         sequenceRule: ctx.guard.sequenceRule ? ctx.guard.sequence : "off",
+        riskGuard: { automatedEntriesBlocked: ctx.guard.block, limits: ctx.guard.checks },
+        tradeRules: describeRules(ctx.guard.rules),
         priceAlerts: ctx.priceAlerts,
         telegram: ctx.telegram ? "on" : "off",
       };
@@ -406,6 +451,30 @@ export async function runTool(name: string, args: Record<string, unknown>, t: To
         }));
       return { ...review, recent };
     }
+    case "check_trade_rules": {
+      if (!isSymbol(args.symbol)) return { error: "Unknown symbol" };
+      const side = args.side === "buy" ? 1 : args.side === "sell" ? -1 : null;
+      if (!side) return { error: "side must be buy or sell" };
+      const stop = num(args.stop) > 0 ? num(args.stop) : null;
+      const target = num(args.target) > 0 ? num(args.target) : null;
+      const live = livePrice(args.symbol);
+      if ("error" in live) return live;
+      const levels = validateLevels(side, live.price, stop, target);
+      const checks = rulesFor(ctx, args.symbol, side, live.price, stop, target);
+      return {
+        price: fmt(live.price),
+        lots: PAPER_LOTS,
+        levels: levels ?? "Stop and target are on the right sides of the price",
+        tradeRules: checks.length
+          ? checks.map((c) => ({ rule: c.label, required: c.rule, measured: c.value, passes: c.ok }))
+          : "The trader has no per-trade rules switched on",
+        passesTradeRules: !levels && checks.every((c) => c.ok),
+        riskLock: ctx.guard.lock,
+        automatedEntriesBlocked: ctx.guard.block,
+        accountLimits: ctx.guard.checks,
+        note: "Computed in code from the trader's settings. These checks decide; you only explain them.",
+      };
+    }
     case "propose_trade": {
       if (!isSymbol(args.symbol)) return { error: "Unknown symbol" };
       const side = args.side === "buy" ? 1 : args.side === "sell" ? -1 : null;
@@ -419,6 +488,11 @@ export async function runTool(name: string, args: Record<string, unknown>, t: To
       if (bad) return { error: `${bad} (price is ${fmt(live.price)})` };
       if (Math.abs(stop - live.price) / live.price > 0.1) return { error: "The stop is more than 10% from the price" };
       if (ctx.guard.lock) return { error: `New trades are locked: ${ctx.guard.lock}. Tell the trader instead.` };
+      const failed = ruleBlock(rulesFor(ctx, args.symbol, side, live.price, stop, target));
+      if (failed)
+        return {
+          error: `Refused by the trader's trade rules, checked in code: ${failed}. Explain this to the trader with these numbers; do not propose a way round it.`,
+        };
       const p: Proposal = {
         kind: "trade",
         id: crypto.randomUUID(),

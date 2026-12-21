@@ -29,6 +29,7 @@ const ROUTES = [
   "/rulebook",
   "/backtest",
   "/journal",
+  "/discipline",
   "/settings",
 ];
 

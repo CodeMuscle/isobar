@@ -20,7 +20,8 @@ import { Label } from "@/components/ui/label";
 import { Seg } from "@/components/shell/page";
 import { guardStateStore, guardStore, useAccount } from "@/hooks/use-account";
 import { useLive } from "@/hooks/use-history";
-import { executeClose, executeOpen } from "@/hooks/use-trading";
+import { executeClose, executeOpen, lockBlock, tradeRuleChecks } from "@/hooks/use-trading";
+import { useNow } from "@/hooks/use-now";
 import { entryBlock, guardChecks, pnlAt, plannedRR, stats } from "@/lib/account";
 import { progress, type Position } from "@/lib/desk";
 import { formatNumber, signed } from "@/lib/format";
@@ -366,6 +367,16 @@ function NewTrade() {
   const [error, setError] = useState<string | null>(null);
   const live = useLive("XAUUSD");
   const price = isUsable(live.state) ? live.price : null;
+  // Re-render when the rules or the lock change.
+  guardStore.use();
+  guardStateStore.use();
+  const now = useNow();
+  const num = (v: string) => (v && Number(v) > 0 ? Number(v) : null);
+  const ruleChecks =
+    open && price !== null && now
+      ? tradeRuleChecks({ symbol: "XAUUSD", side, stop: num(stop), target: num(target) }, price, now)
+      : [];
+  const locked = open ? lockBlock() : null;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -431,12 +442,31 @@ function NewTrade() {
               />
             </div>
           </div>
+          {(ruleChecks.length > 0 || locked) && (
+            <ul className="m-0 grid list-none gap-1 p-0 text-[13px]" aria-label="Trade rules" data-testid="trade-rules">
+              {locked && (
+                <li className="text-down">
+                  <b className="font-medium">Blocked.</b> {locked}
+                </li>
+              )}
+              {ruleChecks.map((c) => (
+                <li key={c.id} className={c.ok ? "text-up" : "text-down"}>
+                  <b className="font-medium">
+                    {c.ok ? "Pass" : "Fails"} · {c.label}:
+                  </b>{" "}
+                  <span className="text-foreground">
+                    {c.value}. Rule: {c.rule.charAt(0).toLowerCase() + c.rule.slice(1)}.
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
           {error && (
             <p className="text-down m-0 text-sm" role="alert">
               {error}
             </p>
           )}
-          <Button type="submit" disabled={price === null}>
+          <Button type="submit" disabled={price === null || Boolean(locked) || ruleChecks.some((c) => !c.ok)}>
             {side === 1 ? "Buy" : "Sell"} XAUUSD
           </Button>
         </form>

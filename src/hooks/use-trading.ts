@@ -4,11 +4,12 @@ import type { Position } from "@/lib/desk";
 import { validateLevels } from "@/lib/desk";
 import { isUsable } from "@/lib/freshness";
 import { instrumentMeta } from "@/lib/instruments";
-import { pnlAt } from "@/lib/account";
+import { pnlAt, summarize } from "@/lib/account";
+import { checkTradeRules, ruleBlock, type RuleCheck } from "@/lib/trade-rules";
 import type { FeedState, InstrumentSnapshot } from "@/lib/types";
 import { formatNumber } from "@/lib/format";
 import { PAPER_LOTS, sequenceState } from "@/lib/sequence";
-import { guardStore, logOrder, pushAlert } from "./use-account";
+import { guardStateStore, guardStore, logOrder, pushAlert, settingsStore } from "./use-account";
 import { closePaper, deskStore, openPaper } from "./use-desk";
 
 /** `lots` is optional: every paper trade opens at PAPER_LOTS. */
@@ -22,6 +23,39 @@ export function sequenceBlock(now = Date.now()): string | null {
   if (!guardStore.get().sequenceRule) return null;
   const s = sequenceState(deskStore.get(), now);
   return s.allowNew ? null : `Trade sequence rule: ${s.detail}`;
+}
+
+/** The per-trade rules that are on, checked for an order at this price. Deterministic; the AI can't change them. */
+export function tradeRuleChecks(
+  req: Pick<OpenRequest, "symbol" | "side" | "stop" | "target">,
+  price: number,
+  now: number,
+): RuleCheck[] {
+  const balance = summarize(deskStore.get(), settingsStore.get(), {}, now).balance;
+  return checkTradeRules(
+    {
+      side: req.side,
+      price,
+      stop: req.stop,
+      target: req.target,
+      lots: PAPER_LOTS,
+      multiplier: instrumentMeta(req.symbol).lotMultiplier,
+    },
+    guardStore.get().rules,
+    balance,
+  );
+}
+
+/** Why the per-trade rules refuse an order at this price, or null. */
+export const tradeRuleBlock = (req: Pick<OpenRequest, "symbol" | "side" | "stop" | "target">, price: number) =>
+  ruleBlock(tradeRuleChecks(req, price, Date.now()));
+
+/** A risk lock or a pause stops every new entry, manual ones included. */
+export function lockBlock(): string | null {
+  const gs = guardStateStore.get();
+  if (gs.lock) return `Risk lock: ${gs.lock.reason}. Reset it on the Risk guard page.`;
+  if (gs.paused) return "New entries are paused on the Risk guard page";
+  return null;
 }
 
 /** Lots for a dollar risk, rounded down to 0.01 (0 when the stop distance is zero). */
@@ -64,6 +98,10 @@ export function executeOpen(
     return reject("No live price: market closed or feed down");
   const bad = validateLevels(req.side, price, req.stop, req.target);
   if (bad) return reject(bad);
+  const locked = lockBlock();
+  if (locked) return reject(locked);
+  const rules = tradeRuleBlock(req, price);
+  if (rules) return reject(rules);
   const seq = opts.ignoreSequence ? null : sequenceBlock();
   if (seq) return reject(seq);
   const { requested, ...rest } = req;

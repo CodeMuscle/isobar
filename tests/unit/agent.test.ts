@@ -38,7 +38,14 @@ const ctx: AgentContext = {
   },
   open: [{ id: "pos-1", symbol: "XAUUSD", side: 1, lots: 0.5, entry: 4000, stop: 3990, target: 4020, openedAt: T0 }],
   closed: [],
-  guard: { lock: null, sequenceRule: false, sequence: null },
+  guard: {
+    lock: null,
+    sequenceRule: false,
+    sequence: null,
+    checks: [],
+    block: null,
+    rules: { requireStop: false, minRR: 0, maxRiskPct: 0 },
+  },
   priceAlerts: [],
   telegram: false,
 };
@@ -130,6 +137,42 @@ describe("agent proposals", () => {
     expect(
       (await run("propose_trade", { symbol: "XAUUSD", side: "sell", stop: 4010, target: 3980 }, locked)).out,
     ).toMatchObject({ error: expect.stringContaining("locked") });
+  });
+
+  it("checks trade rules in code and refuses a proposal that breaks them", async () => {
+    snapshot.mockReturnValue(gold(4000));
+    // Balance 10,000; 0.5 lot × 100 oz = $50 a point. Stop 10 away risks $500 (5%). Target 13 away is 1:1.3.
+    const strict = { ...ctx, guard: { ...ctx.guard, rules: { requireStop: true, minRR: 2, maxRiskPct: 2 } } };
+    const checked = (
+      await run("check_trade_rules", { symbol: "XAUUSD", side: "buy", stop: 3990, target: 4013 }, strict)
+    ).out as {
+      passesTradeRules: boolean;
+      tradeRules: { rule: string; passes: boolean; measured: string; required: string }[];
+    };
+    expect(checked.passesTradeRules).toBe(false);
+    expect(checked.tradeRules).toEqual([
+      expect.objectContaining({ rule: "Stop-loss", passes: true }),
+      expect.objectContaining({
+        rule: "Reward-to-risk",
+        passes: false,
+        measured: "About 1:1.3",
+        required: "At least 1:2",
+      }),
+      expect.objectContaining({ rule: "Risk per trade", passes: false, measured: expect.stringContaining("$500.00") }),
+    ]);
+    const { out, proposals } = await run(
+      "propose_trade",
+      { symbol: "XAUUSD", side: "buy", stop: 3990, target: 4013, reason: "x" },
+      strict,
+    );
+    expect(out).toMatchObject({ error: expect.stringContaining("Reward-to-risk rule failed: About 1:1.3") });
+    expect(proposals).toHaveLength(0);
+    // With the rules off, the same idea becomes a card.
+    expect(
+      (await run("propose_trade", { symbol: "XAUUSD", side: "buy", stop: 3990, target: 4013, reason: "x" })).out,
+    ).toMatchObject({
+      shown: true,
+    });
   });
 
   it("only proposes closing a position that is open", async () => {

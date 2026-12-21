@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Chip, Empty, ErrorNote, Field, inputCls, Loading, Panel } from "@/components/shell/page";
 import { useMarketStream } from "@/hooks/market-stream";
+import { useCalendar } from "@/hooks/use-calendar";
 import { addPriceAlert, alertsStore, guardStateStore } from "@/hooks/use-account";
 import { buildContext, historyFor, type Card, type ChatItem } from "@/hooks/use-agent";
 import { appendTo, buildTradeFocus, chatsStore, findTrade, getConversation, updateCardIn } from "@/hooks/use-chats";
@@ -103,6 +104,7 @@ export function ChatThread({
   const convo = chats.conversations.find((c) => c.id === conversationId) ?? null;
   const items = convo?.items ?? [];
   const stream = useMarketStream();
+  const calendar = useCalendar();
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -136,7 +138,7 @@ export function ChatThread({
           method: "POST",
           body: JSON.stringify({
             messages: historyFor(getConversation(conversationId)?.items ?? []),
-            context: buildContext(stream.instruments),
+            context: buildContext(stream.instruments, calendar.data?.events ?? []),
             focus,
             provider: chatsStore.get().provider ?? undefined,
           }),

@@ -54,6 +54,24 @@ export const agentContextSchema = z.object({
     lock: z.string().max(200).nullable(),
     sequenceRule: z.boolean(),
     sequence: z.string().max(300).nullable(),
+    /** The risk guard's limits as the browser computed them (deterministic). */
+    checks: z
+      .array(
+        z.object({
+          label: z.string().max(80),
+          ok: z.boolean(),
+          value: z.string().max(160),
+          detail: z.string().max(200),
+        }),
+      )
+      .max(20)
+      .default([]),
+    /** Why automated entries are blocked right now, or null. */
+    block: z.string().max(300).nullable().default(null),
+    /** Per-trade rules every order must pass. */
+    rules: z
+      .object({ requireStop: z.boolean(), minRR: z.number().min(0).max(10), maxRiskPct: z.number().min(0).max(10) })
+      .default({ requireStop: false, minRR: 0, maxRiskPct: 0 }),
   }),
   priceAlerts: z
     .array(
@@ -167,6 +185,7 @@ export const TOOL_LABELS: Record<string, string> = {
   get_trade_detail: "This trade",
   get_trade_path: "Price path",
   get_similar_trades: "Similar trades",
+  check_trade_rules: "Trade rules",
 };
 
 // ---------- one trade ----------

@@ -166,12 +166,13 @@ export function RiskGuard() {
       </div>
 
       <GuardSettings guard={guard} onSave={setGuard} />
+      <TradeRulesPanel guard={guard} onSave={setGuard} />
     </Page>
   );
 }
 
 const FIELDS: {
-  k: Exclude<keyof Guard, "newsBlock" | "sessions" | "sequenceRule">;
+  k: Exclude<keyof Guard, "newsBlock" | "sessions" | "sequenceRule" | "rules">;
   label: string;
   hint: string;
   int?: boolean;
@@ -262,6 +263,70 @@ function GuardSettings({ guard, onSave }: { guard: Guard; onSave: (g: Guard) => 
         {GOOD_PROFIT_R}R in profit; two losses in a row allow one more trade, and when it closes every trade closes; one
         win and one loss allow a third trade whatever the P&amp;L.
       </Note>
+    </Panel>
+  );
+}
+
+/** Per-trade rules: checked in code before every paper order, from any source. */
+function TradeRulesPanel({ guard, onSave }: { guard: Guard; onSave: (g: Guard) => void }) {
+  const r = guard.rules;
+  const [d, setD] = useState<{ minRR: string; maxRiskPct: string } | null>(null);
+  const v = d ?? { minRR: String(r.minRR), maxRiskPct: String(r.maxRiskPct) };
+  const okNum = (x: string) => x.trim() !== "" && Number.isFinite(Number(x)) && Number(x) >= 0 && Number(x) <= 10;
+  const bad = { minRR: !okNum(v.minRR), maxRiskPct: !okNum(v.maxRiskPct) };
+  return (
+    <Panel title="Trade rules">
+      <p className="text-muted-foreground m-0 mb-3 text-[13px]">
+        Checked before every paper order, whether you, a strategy, the bot or the AI assistant places it. An order that
+        fails is refused and logged with the reason. The assistant can explain a refusal but can&apos;t override it. Set
+        a number to 0 to turn that rule off.
+      </p>
+      <div className="grid grid-cols-3 gap-6 @max-[900px]:grid-cols-2 @max-[420px]:grid-cols-1">
+        <Field label="Minimum reward-to-risk" hint="2 means 1:2 · 0 is off">
+          <input
+            inputMode="decimal"
+            aria-invalid={bad.minRR}
+            className={cn(inputCls, bad.minRR && "border-down")}
+            value={v.minRR}
+            onChange={(e) => setD({ ...v, minRR: e.target.value })}
+          />
+        </Field>
+        <Field label="Maximum risk per trade" hint={`% of balance at ${PAPER_LOTS.toFixed(2)} lot · 0 is off`}>
+          <input
+            inputMode="decimal"
+            aria-invalid={bad.maxRiskPct}
+            className={cn(inputCls, bad.maxRiskPct && "border-down")}
+            value={v.maxRiskPct}
+            onChange={(e) => setD({ ...v, maxRiskPct: e.target.value })}
+          />
+        </Field>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4">
+        <Toggle
+          checked={r.requireStop}
+          onChange={(b) => onSave({ ...guard, rules: { ...r, requireStop: b } })}
+          label="Every entry needs a stop"
+        />
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={!d || bad.minRR || bad.maxRiskPct}
+          onClick={() => {
+            onSave({ ...guard, rules: { ...r, minRR: Number(v.minRR), maxRiskPct: Number(v.maxRiskPct) } });
+            setD(null);
+          }}
+          className="bg-primary text-primary-foreground min-h-10 rounded-lg px-4 text-sm font-medium disabled:opacity-40"
+        >
+          Save trade rules
+        </button>
+        {d && (
+          <button type="button" onClick={() => setD(null)} className={btn}>
+            Cancel
+          </button>
+        )}
+      </div>
+      {(bad.minRR || bad.maxRiskPct) && <p className="text-down m-0 mt-2 text-xs">Use a number from 0 to 10.</p>}
     </Panel>
   );
 }
