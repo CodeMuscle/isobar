@@ -24,7 +24,9 @@ import { useHistory } from "@/hooks/use-history";
 import { backtestPick, useRulebook } from "@/hooks/use-rulebook";
 import { asClosed, backtest, type BtResult, type BtTrade, type Condition } from "@/lib/backtest";
 import { stats, type Stats } from "@/lib/account";
-import { formatNumber } from "@/lib/format";
+import { btMetrics, fingerprint, splitSample } from "@/lib/bt-metrics";
+import { checkCandles, SEVERE, type CandleQuality } from "@/lib/candle-quality";
+import { formatNumber, signed } from "@/lib/format";
 import { barsFor, coverage, onHistoryChange, type HistTf } from "@/lib/history-db";
 import { latest, type Params } from "@/lib/rulebook";
 import { formatIstDate, formatIstDay, formatIstTime } from "@/lib/time";
@@ -48,6 +50,9 @@ const REASON = {
   end: "Still open at end",
 } as const;
 const TF_HIST: Record<Tf, HistTf> = { "1h": "H1", "4h": "H4", "1d": "D1" };
+const TF_SEC: Record<Tf, number> = { "1h": 3600, "4h": 14_400, "1d": 86_400 };
+const OOS = ["0", "20", "30", "40"] as const;
+type Oos = (typeof OOS)[number];
 
 /** Gold bars imported into this browser for a timeframe, built from a finer one if need be. */
 function useImported(tf: Tf | null) {
@@ -81,6 +86,8 @@ function useImported(tf: Tf | null) {
   return { ...state, bars: current ? state.bars : null, loading: tf !== null && !current };
 }
 
+/** Wall clock for event handlers (runs happen on a click, never during render). */
+const wallClock = () => Date.now();
 const nextFrame = () => new Promise<void>((r) => setTimeout(r, 0));
 
 interface Run {
@@ -89,6 +96,11 @@ interface Run {
   res: BtResult;
   s: Stats;
   candles: Candle[];
+  balance: number;
+  /** Share of the bars held back for the out-of-sample check, in percent. */
+  oos: Oos;
+  quality: CandleQuality;
+  dataset: { source: "live" | "imported"; tf: Tf; built: HistTf | null; id: string; ranAt: number };
 }
 
 export function Backtest() {
@@ -109,6 +121,7 @@ export function Backtest() {
     slippage: "0.05",
     from: "",
     to: "",
+    oos: "30" as Oos,
   });
   const [run, setRun] = useState<Run | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
@@ -166,7 +179,23 @@ export function Backtest() {
         },
       },
     );
-    return { label, params, res, s: stats(asClosed(res.trades), n(cfg.balance)), candles: slice };
+    return {
+      label,
+      params,
+      res,
+      s: stats(asClosed(res.trades), n(cfg.balance)),
+      candles: slice,
+      balance: n(cfg.balance),
+      oos: cfg.oos,
+      quality: checkCandles(slice, TF_SEC[tf], wallClock()),
+      dataset: {
+        source,
+        tf,
+        built: source === "imported" && imp.from && imp.from !== TF_HIST[tf] ? imp.from : null,
+        id: fingerprint(slice),
+        ranAt: wallClock(),
+      },
+    };
   };
   const start = async () => {
     if (!opt) return;
@@ -307,6 +336,19 @@ export function Backtest() {
                     value={cfg.slippage}
                     onChange={(e) => setCfg({ ...cfg, slippage: e.target.value })}
                   />
+                </Field>
+                <Field label="Hold back for out-of-sample" hint="The latest part of the range, checked separately">
+                  <select
+                    className={cn(inputCls, "font-sans")}
+                    value={cfg.oos}
+                    onChange={(e) => setCfg({ ...cfg, oos: e.target.value as Oos })}
+                  >
+                    {OOS.map((o) => (
+                      <option key={o} value={o}>
+                        {o === "0" ? "None" : `Last ${o}%`}
+                      </option>
+                    ))}
+                  </select>
                 </Field>
               </div>
               <p className="text-muted-foreground m-0 text-xs">
@@ -468,6 +510,9 @@ function Results({ run, step, setStep }: { run: Run; step: number | null; setSte
           }
         />
       </div>
+      <DataCheck run={run} />
+      <MoreMeasures run={run} />
+      {run.oos !== "0" && <SampleSplit run={run} />}
       {Object.keys(res.skipped).length > 0 && (
         <p className="text-muted-foreground m-0 text-xs">
           Signals skipped:{" "}
@@ -720,5 +765,177 @@ function ReplayChart({ candles, trades, at }: { candles: Candle[]; trades: BtTra
           </span>
         ))}
     </div>
+  );
+}
+
+const ISSUE_NAME = {
+  duplicate: "Repeated candles",
+  order: "Candles out of order",
+  ohlc: "Impossible prices",
+  future: "Candles in the future",
+  gap: "Missing candles",
+  outlier: "Unusually large candles",
+} as const;
+
+const duration = (ms: number) => {
+  const m = Math.round(ms / 60_000);
+  if (m < 60) return `${m} min`;
+  const h = m / 60;
+  return h < 48 ? `${h.toFixed(h < 10 ? 1 : 0)} h` : `${(h / 24).toFixed(1)} days`;
+};
+
+/** Where the result came from, and whether the candles can be trusted. */
+function DataCheck({ run }: { run: Run }) {
+  const { quality: q, dataset: d } = run;
+  const severe = q.issues.filter((i) => SEVERE.has(i.kind));
+  const minor = q.issues.filter((i) => !SEVERE.has(i.kind));
+  return (
+    <div
+      data-testid="bt-data-check"
+      className={cn(
+        "rounded-lg border px-3 py-2 text-[13px]",
+        severe.length ? "border-down/40 bg-down/8" : minor.length ? "border-amber/40 bg-amber/8" : "",
+      )}
+    >
+      <p className="m-0">
+        {severe.length
+          ? "These candles have errors, so this result may be wrong. Fix or re-import the history before relying on it."
+          : minor.length
+            ? "The candles are usable, with gaps or unusual bars noted below."
+            : "Candle check passed: no repeats, order problems, impossible prices or missing candles."}
+      </p>
+      {q.issues.length > 0 && (
+        <ul className="m-0 mt-1 grid gap-0.5 pl-5">
+          {q.issues.map((i) => (
+            <li key={i.kind}>
+              {ISSUE_NAME[i.kind]}: {i.count} · first at {when(i.first * 1000)} · {i.detail}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-muted-foreground m-0 mt-1 text-xs">
+        {d.source === "live" ? "Live feed" : "Imported history"} · {TF_LABEL[d.tf]}
+        {d.built ? ` built from ${d.built}` : ""} · {q.bars.toLocaleString("en-IN")} candles
+        {q.first !== null && q.last !== null
+          ? ` from ${formatIstDate(q.first * 1000)} to ${formatIstDate(q.last * 1000)}`
+          : ""}{" "}
+        · data id {d.id} · run {when(d.ranAt)}
+      </p>
+    </div>
+  );
+}
+
+function MoreMeasures({ run }: { run: Run }) {
+  const m = btMetrics(run.res.trades, run.balance);
+  const ratio = (v: number | null) => (v === null ? "—" : v.toFixed(2));
+  const rows: [string, string, string?][] = [
+    ["Return on balance", `${signed(m.returnPct)}%`],
+    ["Longest winning run", `${m.longestWinStreak} trades`],
+    ["Longest losing run", `${m.longestLossStreak} trades`],
+    ["Median time in a trade", m.medianHoldMs !== null ? duration(m.medianHoldMs) : "—"],
+    ["Largest win", m.largestWin !== null ? money(m.largestWin) : "—"],
+    ["Largest loss", m.largestLoss !== null ? money(m.largestLoss) : "—"],
+    [
+      "Costs paid",
+      money(-m.costs),
+      m.costShare !== null ? `${Math.round(m.costShare * 100)}% of gross profit before costs` : undefined,
+    ],
+    ["Recovery factor", ratio(m.recovery), "Net profit ÷ deepest drawdown"],
+    [
+      "Sharpe, per trade",
+      ratio(m.sharpe),
+      m.sharpe === null ? `Needs 30 or more trades` : "Average R ÷ spread of R; not annualised",
+    ],
+    ["Sortino, per trade", ratio(m.sortino), m.sortino === null ? `Needs 30 or more trades with a loss` : undefined],
+    ["Longs", `${m.longs.trades} · ${money(m.longs.net)}`],
+    ["Shorts", `${m.shorts.trades} · ${money(m.shorts.net)}`],
+  ];
+  return (
+    <Panel title="More measures">
+      {m.sample !== "ok" && (
+        <p
+          data-testid="bt-sample-warning"
+          className="border-amber/40 bg-amber/8 m-0 mb-3 rounded-lg border px-3 py-2 text-[13px]"
+        >
+          {m.sample === "tiny"
+            ? `Only ${m.trades} trade${m.trades === 1 ? "" : "s"}: far too few to judge these rules. Widen the dates or use more history.`
+            : `${m.trades} trades is a small sample. Treat win rate and profit factor as rough until there are 30 or more.`}
+        </p>
+      )}
+      <TableWrap>
+        <table className="num w-full border-collapse text-[13px]">
+          <tbody>
+            {rows.map(([k, v, note]) => (
+              <tr key={k}>
+                <td className={cn(td, "font-sans")}>
+                  {k}
+                  {note && <span className="text-muted-foreground block text-xs">{note}</span>}
+                </td>
+                <td className={cn(td, "text-right align-top")}>{v}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableWrap>
+    </Panel>
+  );
+}
+
+function SampleSplit({ run }: { run: Run }) {
+  const parts = splitSample(run.candles, run.res.trades, run.balance, 1 - Number(run.oos) / 100);
+  if (!parts) return null;
+  const s = parts.map((p) => stats(asClosed(p.trades), p.balance));
+  const [a, b] = s;
+  const worse =
+    a.expectancyR !== null && b.expectancyR !== null && a.expectancyR > 0 && b.expectancyR < a.expectancyR / 2;
+  const measures: [string, (x: Stats) => string][] = [
+    ["Trades", (x) => String(x.trades)],
+    ["Win rate", (x) => (x.winRate !== null ? `${Math.round(x.winRate)}%` : "—")],
+    ["Net profit", (x) => money(x.net)],
+    ["Profit factor", (x) => pf(x.profitFactor)],
+    [
+      "Expectancy",
+      (x) => (x.expectancyR !== null ? `${x.expectancyR >= 0 ? "+" : "−"}${Math.abs(x.expectancyR).toFixed(2)}R` : "—"),
+    ],
+    ["Max drawdown", (x) => `${money(-x.maxDD)} (${x.maxDDPct.toFixed(1)}%)`],
+  ];
+  return (
+    <Panel title="In sample and out of sample">
+      <TableWrap>
+        <table className="num w-full border-collapse text-[13px]" data-testid="bt-split">
+          <thead>
+            <tr>
+              <th className={th}>Measure</th>
+              {parts.map((p) => (
+                <th key={p.label} className={cn(th, "text-right")}>
+                  {p.label}
+                  <span className="text-muted-foreground block text-xs font-normal">{formatIstDate(p.from)}</span>
+                  <span className="text-muted-foreground block text-xs font-normal">to {formatIstDate(p.to)}</span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {measures.map(([k, f]) => (
+              <tr key={k}>
+                <td className={cn(td, "font-sans")}>{k}</td>
+                {s.map((x, i) => (
+                  <td key={i} className={cn(td, "text-right")}>
+                    {f(x)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableWrap>
+      <Note>
+        {b.trades < 10
+          ? "Too few out-of-sample trades to compare. Hold back more of the range or use more history."
+          : worse
+            ? "Out-of-sample results are well below in-sample ones: the rules may fit the past too closely."
+            : "Trades that entered after the cut count as out of sample. Change rules using the in-sample part only, then check here."}
+      </Note>
+    </Panel>
   );
 }

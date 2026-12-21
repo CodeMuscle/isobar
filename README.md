@@ -148,6 +148,13 @@ MT5 has to be running for the bridge to report; when it stops, pages say **Not r
 
 The live feeds give a few months of candles. For backtests over years, add history in **Sync & connections → Price history**. It is stored in the browser (IndexedDB, in monthly blocks), and the Backtest page's **Imported history** switch runs on it. 1H, 4H and 1D are built from finer bars when you only have those.
 
+Each backtest result shows:
+
+- **A candle check** of the exact range it ran on: repeated or out-of-order candles, impossible prices and future candles (errors that can make the result wrong), plus missing candles outside the weekend and unusually large candles. It also gives the data source, timeframe, date range and a short data id, so two results can be traced to the same candles.
+- **Costs** you set: spread once on entry, slippage on both fills and commission per lot. "Costs paid" totals them and compares them with gross profit.
+- **More measures**: return on balance, longest winning and losing runs, median time in a trade, largest win and loss, recovery factor, and long/short split. Sharpe and Sortino are per trade, not annualised, and appear only with 30 or more trades. Fewer than 30 trades gets a small-sample warning; fewer than 10, a stronger one.
+- **In sample and out of sample**: hold back the latest 20–40% of the range to see whether the rules still work on candles you didn't tune them on.
+
 | Source                                                                                               | How                                                                                                                                               | Notes                                                                                                                                                                                                |
 | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Your MT5 terminal via the bridge** (best)                                                          | **Download gold history from MT5**: pick a timeframe and up to 500,000 bars                                                                       | The EA uploads in chunks of 5,000 bars through the store; the browser saves them and clears the server copy. MT5 sends what it has: raise **Tools → Options → Charts → Max bars in chart** for more. |
@@ -509,6 +516,7 @@ To report a security issue, please open a private advisory on GitHub rather than
 
 - [ ] Calendar provider with actual figures (paid; adapter in `src/server/calendar/`)
 - [x] Backtesting strategies over the app's candles, with costs, replay and version compare
+- [x] Backtest candle checks, data ids, extra measures and an out-of-sample split
 - [x] Send a setup to the paper account with risk sizing
 - [x] Alerts around high-impact releases, with Telegram delivery
 - [x] Longer backtest history: MT5 bridge download and CSV import (MT5, HistData, Dukascopy)
