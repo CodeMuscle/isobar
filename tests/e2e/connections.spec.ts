@@ -200,7 +200,19 @@ test("imported price history feeds the backtest", async ({ page }) => {
   await page.getByRole("button", { name: "Imported history" }).click();
   await expect(page.getByText(/Data available: .*2020.* on 1H \(3,000 candles/)).toBeVisible();
   await page.getByRole("button", { name: "Run backtest" }).click();
-  await expect(page.getByText(/Running|Net profit|trades/i).first()).toBeVisible();
+  const check = page.getByTestId("bt-data-check");
+  await expect(check).toContainText("Candle check passed", { timeout: 30_000 });
+  await expect(check).toContainText(/Imported history · 1H · 3,000 candles .* data id [0-9a-f]{8}/);
+  await expect(page.getByRole("heading", { name: "More measures" })).toBeVisible();
+  await expect(page.getByText("Costs paid")).toBeVisible();
+  await expect(page.getByTestId("bt-split")).toContainText("Out of sample");
+  for (const width of [390, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
+      .toBe(0);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/bt-${width}.png`, fullPage: true });
+  }
 });
 
 test("the AI brief falls back to Groq when Gemini is out of quota", async ({ page }) => {

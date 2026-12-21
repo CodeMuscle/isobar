@@ -33,6 +33,8 @@ export interface BtTrade {
   target: number;
   lots: number;
   pnl: number;
+  /** Spread, slippage on both fills and commission, in dollars (already in pnl). */
+  cost?: number;
   reason: "stop" | "target" | "cross" | "time" | "end";
   condition: Condition;
 }
@@ -185,6 +187,7 @@ export async function backtest(
       target,
       lots,
       pnl,
+      cost: (costs.spread + 2 * costs.slippage) * lots * OZ_PER_LOT + costs.commission * lots,
       reason,
       condition: slope > 1 ? "Trending up" : slope < -1 ? "Trending down" : "Ranging",
     });
