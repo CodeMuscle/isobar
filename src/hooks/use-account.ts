@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { z } from "zod";
+import { NOTIFY_CATEGORIES, NOTIFY_SEVERITIES, type NotifyCategory, type NotifySeverity } from "@/lib/notify";
 import {
   DEFAULT_GUARD,
   DEFAULT_GUARD_STATE,
@@ -68,6 +69,8 @@ export const ALERT_TYPES = {
   feed: "Price feed down",
   bot: "Bot stopped",
   price: "Price alert",
+  exec: "Trade not executed",
+  skip: "Trade skipped by risk checks",
 } as const;
 export type AlertType = keyof typeof ALERT_TYPES;
 export const ALERT_GROUP: Record<AlertType, "signals" | "trades" | "risk" | "system"> = {
@@ -83,6 +86,26 @@ export const ALERT_GROUP: Record<AlertType, "signals" | "trades" | "risk" | "sys
   feed: "system",
   bot: "system",
   price: "signals",
+  exec: "trades",
+  skip: "risk",
+};
+
+/** How each alert is filed and how urgent it is, for Telegram. */
+export const ALERT_META: Record<AlertType, { category: NotifyCategory; severity: NotifySeverity }> = {
+  buy: { category: "lifecycle", severity: "info" },
+  sell: { category: "lifecycle", severity: "info" },
+  price: { category: "lifecycle", severity: "info" },
+  entry: { category: "lifecycle", severity: "info" },
+  stop: { category: "lifecycle", severity: "info" },
+  target: { category: "lifecycle", severity: "info" },
+  skip: { category: "lifecycle", severity: "warning" },
+  dayloss: { category: "lifecycle", severity: "warning" },
+  rule: { category: "lifecycle", severity: "warning" },
+  exec: { category: "execution", severity: "critical" },
+  spread: { category: "data", severity: "warning" },
+  feed: { category: "data", severity: "warning" },
+  news: { category: "platform", severity: "info" },
+  bot: { category: "agent", severity: "warning" },
 };
 const alertItem = z.object({
   id: z.string(),
@@ -102,6 +125,10 @@ export const alertsSchema = z.object({
     spreadAbove: z.number().nonnegative(),
     newsMinutes: z.number().int().nonnegative(),
     telegram: z.boolean(),
+    /** Lowest severity sent to Telegram; unset sends everything. */
+    tgMin: z.enum(NOTIFY_SEVERITIES).optional(),
+    /** Categories sent to Telegram; unset sends all. */
+    tgCats: z.array(z.enum(NOTIFY_CATEGORIES)).optional(),
   }),
   items: z.array(alertItem),
   /** Keys of one-off alerts already sent (news events, spread episodes). */

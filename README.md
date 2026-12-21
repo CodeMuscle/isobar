@@ -95,6 +95,18 @@ Alerts can also go to a Telegram chat. The bot token and chat id stay on the ser
 4. Set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` and a long random `ISOBAR_PASSPHRASE` in the server's environment (on Vercel: Project → Settings → Environment Variables), then redeploy.
 5. In the app, open **Alert center → Telegram**, enter the passphrase and press **Send test**. The passphrase is saved in that browser only after a test message gets through.
 
+### What gets sent
+
+Each message names its **category** (trade execution, AI agent, platform health, data quality, trade lifecycle) and **severity** (🔵 info, 🟠 warning, 🔴 critical), lists the facts as `Name: value` lines, gives the time in IST and ends with what to do next. Secrets never appear in a message.
+
+- **Your choice.** In **Alert center → Telegram**, pick the lowest severity and the categories to forward. On the server, `TELEGRAM_ALERT_MIN_SEVERITY` (default `warning`) and `TELEGRAM_ALERT_CATEGORIES` (comma list, default all) set what the server itself reports.
+- **No floods.** The same problem is sent once per 15 minutes; the next message says how many times it repeated meanwhile.
+- **Incidents.** A feed that stays down for 3 minutes, an AI provider that fails 3 times in 10 minutes, or every provider failing opens an incident: one message, a reminder after an hour if it is still open, and a "Resolved" message when it recovers.
+- **Retries.** Network errors and Telegram server errors are retried twice (after 1 s and 3 s); refusals are not. The Alert center shows recent deliveries and open incidents.
+- **Data quality.** Downloaded candles are checked for duplicates, wrong order, impossible OHLC values and future bars; those are reported as data-quality warnings.
+
+Server-side checks run only while the server is running. On Vercel's free plan that means while someone has the site open.
+
 The server relays at most 20 messages a minute and 500 a day per instance, and locks sending for 10 minutes after 10 wrong passphrases. Never paste the token into an issue, a chat or the repository; if it leaks, send `/revoke` to @BotFather.
 
 ## Sync between devices
@@ -297,6 +309,7 @@ All variables are read **on the server only** and validated at startup with Zod 
 | `COINBASE_PRODUCT`                                                                 | `BTC-USD`                    | Coinbase product ID.                                                                                                          |
 | `BIQUOTE_SYMBOL_DXY`, `_XAGUSD`, `_US500`, `_US10Y`, `_US2Y`                       | see `.env.example`           | biquote names for the context markets on the DXY, Correlations and Fed watch pages.                                           |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`                                           | —                            | Bot and chat for [Telegram alerts](#telegram-alerts). Both are needed to send.                                                |
+| `TELEGRAM_ALERT_MIN_SEVERITY`, `TELEGRAM_ALERT_CATEGORIES`                         | `warning`, all               | Which server-side events go to Telegram: `info`/`warning`/`critical`; categories `execution,agent,platform,data,lifecycle`.   |
 | `ISOBAR_PASSPHRASE`                                                                | —                            | Owner passphrase for Telegram, sync and the MT5 bridge; also locks synced data. `ALERT_PASSPHRASE` still works.               |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN`                                             | —                            | Upstash Redis for sync and the MT5 bridge (set by Vercel's Upstash integration). `UPSTASH_REDIS_REST_URL`/`_TOKEN` also work. |
 | `GROQ_API_KEY`, `GROQ_MODEL`                                                       | —, best open model           | Free written brief; tried after Claude and Gemini.                                                                            |

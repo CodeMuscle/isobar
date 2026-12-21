@@ -29,6 +29,7 @@ import { getCalendar } from "./calendar/service";
 import { env } from "./env";
 import { hub } from "./hub";
 import { logger, redact } from "./log";
+import { notify, openIncident, resolveIncident } from "./notify";
 import { getNews } from "./news/service";
 
 const log = logger("agent");
@@ -822,12 +823,60 @@ export async function askAgent(
         model: session.model,
         ...(failed.length ? { fallbackFrom: failed } : {}),
       };
+      // Reported after the reply is built, so a slow Telegram never delays it.
+      providerWorked(provider);
     } catch (e) {
       const why = e instanceof ProviderError ? e.message : "The agent failed";
       errors.push(why);
       failed.push({ provider, error: why.slice(0, 160) });
+      providerFailed(provider, why);
       log.warn("agent provider failed", { provider, error: redact(e instanceof Error ? e.message : String(e)) });
     }
   }
+  void notify({
+    category: "agent",
+    severity: "warning",
+    title: "AI agent failure",
+    fields: [
+      ["Agent", opts.focus ? "Trade conversation" : "AI agent"],
+      ["Providers tried", providers.join(", ")],
+      ["Event", "Every provider failed for one question"],
+      ["Reason", errors.join(" · ").slice(0, 280)],
+    ],
+    action: "Check the providers' keys, quotas and status pages.",
+    time: now,
+    key: "agent:all-failed",
+  });
   return { error: errors.join(" · "), status: 502 };
+}
+
+/** Failures per provider in a sliding window, to tell a blip from a sustained outage. */
+const failures = new Map<AgentProvider, number[]>();
+const WINDOW_MS = 10 * 60_000;
+const SUSTAINED = 3;
+
+function providerFailed(provider: AgentProvider, why: string) {
+  const now = Date.now();
+  const list = (failures.get(provider) ?? []).filter((t) => now - t < WINDOW_MS);
+  list.push(now);
+  failures.set(provider, list);
+  if (list.length < SUSTAINED) return;
+  openIncident(`ai:${provider}`, {
+    category: "agent",
+    severity: "warning",
+    title: "AI provider failing",
+    fields: [
+      ["Provider", provider],
+      ["Event", `${list.length} failures in the last 10 minutes`],
+      ["Status", "Unavailable; other providers answer instead where set up"],
+      ["Reason", why.slice(0, 200)],
+    ],
+    action: "Check the provider's key, quota and status page.",
+    time: list[0],
+  });
+}
+
+function providerWorked(provider: AgentProvider) {
+  failures.delete(provider);
+  resolveIncident(`ai:${provider}`, `${provider} is answering again`);
 }

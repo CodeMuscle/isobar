@@ -1,5 +1,6 @@
 "use client";
 
+import { severityRank, type NotifyEvent } from "@/lib/notify";
 import { useEffect, useRef, useState } from "react";
 import { entryBlock, guardChecks, LOCKING, summarize, type Prices } from "@/lib/account";
 import { effectiveState } from "@/lib/freshness";
@@ -20,6 +21,7 @@ import {
   pushAlert,
   settingsStore,
   type AlertItem,
+  ALERT_META,
 } from "@/hooks/use-account";
 import { useCalendar } from "@/hooks/use-calendar";
 import { deskStore } from "@/hooks/use-desk";
@@ -63,16 +65,17 @@ function useLeader(): boolean {
   return leader;
 }
 
-/** Sends one alert through this app's server to Telegram. */
+/** Sends one event through this app's server to Telegram, which formats, de-duplicates and retries it. */
 export async function sendAlertToTelegram(
   key: string,
-  a: { title: string; message: string; time: string },
+  event: NotifyEvent,
+  test = false,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
     const res = await fetch("/api/alerts/telegram", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-isobar-passphrase": key },
-      body: JSON.stringify(a),
+      body: JSON.stringify({ event, test }),
     });
     if (res.ok) return { ok: true };
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -85,15 +88,22 @@ export async function sendAlertToTelegram(
 /** Relays new alerts to Telegram through this app's server, when the user turned it on. */
 async function forward(items: AlertItem[]) {
   const key = readOwnerKey();
+  const s = alertsStore.get().settings;
   for (const i of items.slice(0, 5).reverse()) {
+    const meta = ALERT_META[i.type];
+    // The owner's choice of what goes to Telegram; the rest stays in the Alert center.
+    if (s.tgCats && !s.tgCats.includes(meta.category)) continue;
+    if (s.tgMin && severityRank(meta.severity) < severityRank(s.tgMin)) continue;
     if (!key) {
       markTelegram(i.id, "failed");
       continue;
     }
     const r = await sendAlertToTelegram(key, {
+      category: meta.category,
+      severity: meta.severity,
       title: ALERT_TYPES[i.type],
-      message: i.message,
-      time: `${formatIstTime(i.time)} IST`,
+      fields: [["Event", i.message.slice(0, 300)]],
+      time: i.time,
     });
     markTelegram(i.id, r.ok ? "sent" : "failed");
   }

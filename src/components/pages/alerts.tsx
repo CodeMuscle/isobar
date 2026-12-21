@@ -1,5 +1,6 @@
 "use client";
 
+import { CATEGORY_LABELS, NOTIFY_CATEGORIES, NOTIFY_SEVERITIES, type NotifySeverity } from "@/lib/notify";
 import { useEffect, useState } from "react";
 import {
   Chip,
@@ -227,8 +228,15 @@ export function Alerts() {
   );
 }
 
+interface ServerStatus {
+  configured: boolean;
+  passphraseSet: boolean;
+  incidents?: { title: string; category: string; since: number }[];
+  recent?: { time: number; title: string; severity: string; status: string; error?: string }[];
+}
+
 function TelegramPanel({ on, setOn }: { on: boolean; setOn: (v: boolean) => void }) {
-  const [status, setStatus] = useState<{ configured: boolean; passphraseSet: boolean } | null>(null);
+  const [status, setStatus] = useState<ServerStatus | null>(null);
   const [statusErr, setStatusErr] = useState(false);
   const saved = useOwnerKey();
   const [draft, setDraft] = useState("");
@@ -238,18 +246,27 @@ function TelegramPanel({ on, setOn }: { on: boolean; setOn: (v: boolean) => void
   useEffect(() => {
     fetch("/api/alerts/telegram", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((j: { configured: boolean; passphraseSet: boolean }) => setStatus(j))
+      .then((j: ServerStatus) => setStatus(j))
       .catch(() => setStatusErr(true));
   }, []);
 
   const ready = Boolean(status?.configured && status.passphraseSet);
   const test = async (key: string) => {
     setBusy(true);
-    const r = await sendAlertToTelegram(key, {
-      title: "Test alert",
-      message: "Isobar can reach your Telegram chat.",
-      time: `${formatIstTime(Date.now())} IST`,
-    });
+    const r = await sendAlertToTelegram(
+      key,
+      {
+        category: "platform",
+        severity: "info",
+        title: "Test alert",
+        fields: [
+          ["Event", "Connection test from the Alert center"],
+          ["Status", "Isobar can reach your Telegram chat"],
+        ],
+        time: Date.now(),
+      },
+      true,
+    );
     setBusy(false);
     setResult(r.ok ? { ok: true, text: "Sent. Check your Telegram chat." } : { ok: false, text: r.error });
     return r.ok;
@@ -335,6 +352,48 @@ function TelegramPanel({ on, setOn }: { on: boolean; setOn: (v: boolean) => void
           {on && !saved && (
             <p className="text-amber m-0 text-xs">Save the passphrase first, or alerts can&apos;t be sent.</p>
           )}
+          {on && <TelegramChoices />}
+          {status?.incidents && status.incidents.length > 0 && (
+            <div className="grid gap-1.5">
+              <h3 className="m-0 text-[13px] font-medium">Open problems the server is watching</h3>
+              <ul className="m-0 grid list-none gap-1 p-0 text-[13px]">
+                {status.incidents.map((i) => (
+                  <li key={i.title + i.since} className="flex flex-wrap gap-x-2">
+                    <span className="text-down">{i.title}</span>
+                    <span className="text-muted-foreground">
+                      {i.category} · since {formatIstTime(i.since)} IST
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {status?.recent && status.recent.length > 0 && (
+            <details className="text-[13px]">
+              <summary className="text-muted-foreground min-h-9 cursor-pointer py-2">
+                Recent Telegram deliveries from the server ({status.recent.length})
+              </summary>
+              <ul className="m-0 grid list-none gap-1 p-0">
+                {status.recent.map((d, n) => (
+                  <li key={n} className="flex flex-wrap gap-x-2">
+                    <span className="num text-muted-foreground">{formatIstTime(d.time)}</span>
+                    <span>{d.title}</span>
+                    <span
+                      className={
+                        d.status === "sent" ? "text-up" : d.status === "failed" ? "text-down" : "text-muted-foreground"
+                      }
+                    >
+                      {d.status === "suppressed"
+                        ? "held back (repeat)"
+                        : d.status === "filtered"
+                          ? "not wanted"
+                          : d.status}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </div>
       )}
       {result && (
@@ -347,5 +406,56 @@ function TelegramPanel({ on, setOn }: { on: boolean; setOn: (v: boolean) => void
         alerts, at most 20 a minute.
       </Note>
     </Panel>
+  );
+}
+
+const SEVERITY_LABELS: Record<NotifySeverity, string> = {
+  info: "Everything, including trade opens and closes",
+  warning: "Warnings and failures only",
+  critical: "Failures only",
+};
+
+/** What goes to Telegram from this browser: by category and by how urgent it is. */
+function TelegramChoices() {
+  const [a, setA] = alertsStore.use();
+  const cats = a.settings.tgCats ?? [...NOTIFY_CATEGORIES];
+  const set = (patch: Partial<typeof a.settings>) => setA((x) => ({ ...x, settings: { ...x.settings, ...patch } }));
+  return (
+    <fieldset className="m-0 grid gap-2 border-0 p-0">
+      <legend className="mb-1 text-[13px] font-medium">What to send</legend>
+      <label className="grid gap-1 text-[13px]">
+        <span className="text-muted-foreground text-xs">How urgent</span>
+        <select
+          className={inputCls}
+          value={a.settings.tgMin ?? "info"}
+          onChange={(e) => set({ tgMin: e.target.value as NotifySeverity })}
+        >
+          {NOTIFY_SEVERITIES.map((s) => (
+            <option key={s} value={s}>
+              {SEVERITY_LABELS[s]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-1 @max-[480px]:grid-cols-1">
+        {NOTIFY_CATEGORIES.map((c) => (
+          <label key={c} className="flex min-h-9 items-center gap-2 text-[13px]">
+            <input
+              type="checkbox"
+              className="size-4"
+              checked={cats.includes(c)}
+              onChange={(e) =>
+                set({ tgCats: e.target.checked ? [...new Set([...cats, c])] : cats.filter((x) => x !== c) })
+              }
+            />
+            {CATEGORY_LABELS[c]}
+          </label>
+        ))}
+      </div>
+      <p className="text-muted-foreground m-0 text-xs">
+        The same problem is sent once every 15 minutes at most; repeats are counted in the next message. Server-side
+        problems (a feed down, an AI provider failing) are sent even with no tab open, once the server is running.
+      </p>
+    </fieldset>
   );
 }
