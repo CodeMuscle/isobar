@@ -174,6 +174,7 @@ function agentTurn(messages) {
   return reply({ content: null, tool_calls: calls });
 }
 
+const telegramSent = [];
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   const send = (body, status = 200) => {
@@ -301,6 +302,21 @@ const server = http.createServer((req, res) => {
       model: "openai/gpt-oss-120b",
       choices: [{ message: { role: "assistant", content: JSON.stringify(brief) }, finish_reason: "stop" }],
     });
+  }
+  // Telegram: records what the app sends, for the tests to read back.
+  if (url.pathname === "/tg/sent") return send(telegramSent);
+  if (url.pathname === "/tg/reset" && req.method === "POST") {
+    telegramSent.length = 0;
+    return send({ ok: true });
+  }
+  if (/^\/tg\/bot[^/]+\/sendMessage$/.test(url.pathname) && req.method === "POST") {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      telegramSent.push(JSON.parse(raw || "{}").text);
+      send({ ok: true, result: {} });
+    });
+    return;
   }
   if (url.pathname === "/ff/thisweek.json") return send(calendar());
   if (url.pathname === "/ff/down.json") return send({ error: "down" }, 503);

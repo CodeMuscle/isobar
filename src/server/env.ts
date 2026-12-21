@@ -68,6 +68,10 @@ const schema = z.object({
   TELEGRAM_BOT_TOKEN: optionalSecret,
   TELEGRAM_CHAT_ID: z.string().trim().default(""),
   TELEGRAM_API_URL: z.string().url().default("https://api.telegram.org"),
+  /** Lowest severity of platform events sent to Telegram: info, warning or critical. */
+  TELEGRAM_ALERT_MIN_SEVERITY: z.enum(["info", "warning", "critical"]).catch("warning").default("warning"),
+  /** Comma-separated categories to send (execution, agent, platform, data, lifecycle). Empty sends all. */
+  TELEGRAM_ALERT_CATEGORIES: z.string().trim().default(""),
   /**
    * The owner passphrase. Browsers send it to relay Telegram alerts, sync between devices and
    * read the MT5 bridge. ALERT_PASSPHRASE is the older name and still works.

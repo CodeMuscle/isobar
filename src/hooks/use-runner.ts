@@ -6,7 +6,7 @@ import { firstStartDay, RUNNER_LAUNCH, RUNNER_ORIGIN, stillValid, strategyDay } 
 import { runStrategies } from "@/lib/strategies";
 import { istDayStart } from "@/lib/time";
 import type { Candle, FeedState, InstrumentSnapshot } from "@/lib/types";
-import { botStore, guardStateStore, logBot, settingsStore } from "./use-account";
+import { botStore, guardStateStore, logBot, pushAlert, settingsStore } from "./use-account";
 import { deskStore } from "./use-desk";
 import { localStore } from "./use-local";
 import { executeOpen } from "./use-trading";
@@ -152,6 +152,12 @@ export function runnerTick(input: {
           : null;
     if (block) {
       logRunner("warn", `${x.strategy}: ${side} skipped. ${block}`);
+      // Once per strategy, reason and day, so a long lock doesn't flood the Alert center.
+      pushAlert(
+        "skip",
+        `${x.strategy}: ${side} XAUUSD skipped. ${block}.`,
+        `skip:${x.strategy}:${istDayStart(now)}:${block}`,
+      );
       continue;
     }
     const out = executeOpen(
@@ -169,6 +175,12 @@ export function runnerTick(input: {
       feed,
       { ignoreSequence: true },
     );
+    if (!out.ok)
+      pushAlert(
+        "exec",
+        `${x.strategy}: ${side} XAUUSD at ${formatNumber(x.entry ?? 0, 2)} was not executed. ${out.error}`,
+        `exec:${x.id}`,
+      );
     logRunner(
       out.ok ? "info" : "error",
       out.ok

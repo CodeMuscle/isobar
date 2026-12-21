@@ -33,6 +33,7 @@ import { logger } from "./log";
 import { TwelveDataError } from "./twelvedata/parse";
 import { BudgetExceededError, TwelveDataRest } from "./twelvedata/rest";
 import { TwelveDataSocket } from "./twelvedata/ws";
+import { reportCandleQuality, watchFeeds } from "./watch";
 
 const log = logger("hub");
 
@@ -266,9 +267,15 @@ export class MarketHub {
     this.stop();
   }
 
+  private stopWatch: (() => void) | null = null;
+
   private start() {
     if (this.running) return;
     this.running = true;
+    this.stopWatch = watchFeeds(
+      () => this.snapshot(),
+      (id) => this.sources.get(id) ?? "",
+    );
     log.info("starting upstream feeds", {
       mode: this.cfg.TWELVEDATA_MODE,
       btc: this.cfg.BTC_SOURCE,
@@ -306,6 +313,8 @@ export class MarketHub {
     if (!this.running || this.listeners.size > 0) return;
     log.info("no viewers; closing upstream feeds");
     this.running = false;
+    this.stopWatch?.();
+    this.stopWatch = null;
     this.tdSocket?.stop();
     this.tdSocket = null;
     this.atSocket?.stop();
@@ -834,6 +843,7 @@ export class MarketHub {
       }
       entry.fetchedAt = Date.now();
       entry.error = undefined;
+      reportCandleQuality(id, tf, entry.candles, entry.source);
     } catch (e) {
       entry.error =
         e instanceof BudgetExceededError

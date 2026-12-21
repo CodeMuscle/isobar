@@ -45,6 +45,9 @@ export default defineConfig({
         GEMINI_API_URL: `${MOCK}/gm`,
         GROQ_API_KEY: "test-groq",
         GROQ_API_URL: `${MOCK}/groq`,
+        TELEGRAM_BOT_TOKEN: "test-bot",
+        TELEGRAM_CHAT_ID: "42",
+        TELEGRAM_API_URL: `${MOCK}/tg`,
       },
     },
     {
