@@ -18,7 +18,7 @@ const cardSchema = proposalSchema.and(
 );
 export type Card = z.infer<typeof cardSchema>;
 
-const chatItem = z.object({
+export const chatItemSchema = z.object({
   id: z.string(),
   role: z.enum(["user", "assistant"]),
   content: z.string(),
@@ -26,24 +26,16 @@ const chatItem = z.object({
   tools: z.array(z.string()).optional(),
   cards: z.array(cardSchema).optional(),
   model: z.string().optional(),
+  provider: z.string().optional(),
+  /** Set when the first provider failed and another answered. */
+  fallback: z.string().optional(),
 });
-export type ChatItem = z.infer<typeof chatItem>;
+export type ChatItem = z.infer<typeof chatItemSchema>;
 
-/** The conversation, kept in this browser only. */
-export const agentStore = localStore("isobar.agent.v1", z.object({ items: z.array(chatItem) }), { items: [] });
-
-export const appendChat = (item: Omit<ChatItem, "id" | "time">) =>
-  agentStore.set((s) => ({
-    items: [...s.items, { ...item, id: crypto.randomUUID(), time: Date.now() }].slice(-200),
-  }));
-
-export function updateCard(messageId: string, cardId: string, patch: Pick<Card, "status" | "result">) {
-  agentStore.set((s) => ({
-    items: s.items.map((m) =>
-      m.id !== messageId ? m : { ...m, cards: m.cards?.map((c) => (c.id === cardId ? { ...c, ...patch } : c)) },
-    ),
-  }));
-}
+/** The first version's single conversation. New conversations live in use-chats; this is read once to move it. */
+export const agentStore = localStore("isobar.agent.v1", z.object({ items: z.array(chatItemSchema) }), {
+  items: [],
+});
 
 /**
  * The history the server sees: recent turns, with each card's outcome folded into the reply so the

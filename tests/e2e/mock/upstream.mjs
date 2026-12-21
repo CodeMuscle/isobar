@@ -108,6 +108,25 @@ function agentTurn(messages) {
     ],
   });
   const last = messages[messages.length - 1];
+  const aboutTrade = String(messages[0]?.content ?? "").includes("This conversation is about one trade");
+  if (aboutTrade) {
+    if (last?.role === "tool") {
+      const results = messages.filter((m) => m.role === "tool").map((m) => JSON.parse(m.content));
+      const detail = results.find((r) => r && r.status);
+      return reply({
+        content: detail
+          ? `**Overview** Recorded: a ${detail.side} of ${detail.symbol} at ${detail.entry}, ${detail.status}.\n\n**Lessons** Mock lesson.`
+          : "I couldn't read this trade.",
+      });
+    }
+    return reply({
+      content: "",
+      tool_calls: [
+        { id: "t1", type: "function", function: { name: "get_trade_detail", arguments: "{}" } },
+        { id: "t2", type: "function", function: { name: "get_trade_path", arguments: "{}" } },
+      ],
+    });
+  }
   if (last?.role === "tool") {
     const results = messages.filter((m) => m.role === "tool").map((m) => JSON.parse(m.content));
     const snap = results.find(Array.isArray);

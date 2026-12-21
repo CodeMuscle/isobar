@@ -166,7 +166,14 @@ The AI agent page is a chat for the owner. It runs on the same keys as the writt
 - **Alerts and Telegram.** Price alerts you confirm fire once in the Alert center, and on Telegram if that is on.
 - **Review and coaching.** It reads statistics over your closed paper trades (win rate, expectancy, streaks, results by session, strategy and weekday) and suggests concrete changes.
 
-The conversation stays in your browser. Each question sends the recent conversation and a summary of the paper account to your server, which forwards it to the AI provider; the server keeps neither. It allows 12 questions a minute and 300 a day.
+- **One conversation per trade.** Every trade has a **Details** button (journal, open positions, the dashboard's paper desk). It shows the recorded facts and how far price travelled while the trade was open (peak profit, deepest drawdown, how much was given back, result and best in R, from candle highs and lows), and **Summarise this trade** starts an AI conversation about that trade alone. The agent reads the trade's record, its price path and your similar trades, and labels what is recorded, what is calculated and what is its own reading. A trade can have several conversations; each stays tied to its trade.
+- **Floating assistant.** A chat button sits at the bottom right of every page for general questions. After a few seconds' pause it may offer one short question to try; it shows at most once every few minutes, stops after three dismissals in a day, and can be turned off in the panel.
+- **History.** The AI agent page lists every conversation, general and per trade, with search, filters, rename, archive and delete. A trade conversation links back to its trade.
+- **Providers.** You can pick which provider answers first. If it fails, the next one answers and the reply says so (“Gemini failed, so Groq answered”).
+
+Conversations stay in your browser and are not synced. Each question sends the recent conversation, a summary of the paper account and, for a trade conversation, that trade's record to your server, which forwards it to the AI provider; the server keeps none of it. It allows 12 questions a minute and 300 a day. Risk checks, sizing and the risk lock are done by the app's own rules, never by the AI.
+
+On wide screens the sidebar can be collapsed to icons (the **Collapse** button at its foot); the choice is kept per device. Phones and tablets keep the slide-out menu.
 
 ## Strategy runner and report
 

@@ -342,7 +342,7 @@ function Toasts() {
   }, [alerts]);
   return (
     <div
-      className="pointer-events-none fixed right-3 bottom-3 z-50 grid w-[min(380px,calc(100vw-24px))] gap-2"
+      className="pointer-events-none fixed right-3 bottom-[max(5rem,calc(env(safe-area-inset-bottom)+4.5rem))] z-50 grid w-[min(380px,calc(100vw-24px))] gap-2"
       role="status"
       aria-live="polite"
     >

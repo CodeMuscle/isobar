@@ -69,9 +69,42 @@ export const agentContextSchema = z.object({
 });
 export type AgentContext = z.infer<typeof agentContextSchema>;
 
+export const AI_PROVIDERS = ["claude", "gemini", "groq"] as const;
+export type AgentProvider = (typeof AI_PROVIDERS)[number];
+
+/** One recorded thing that happened to a trade, with when it happened. */
+export const tradeEventSchema = z.object({ time: z.number(), text: z.string().max(300) });
+export type TradeEvent = z.infer<typeof tradeEventSchema>;
+
+/**
+ * The one trade a conversation is about. Everything here is recorded in the browser's paper desk;
+ * the server adds the price path from its own candles.
+ */
+export const tradeFocusSchema = z.object({
+  kind: z.literal("trade"),
+  trade: openPosition.extend({
+    status: z.enum(["open", "closed"]),
+    tf: z.string().max(10).optional(),
+    origin: z.string().max(20).optional(),
+    note: z.string().max(300).optional(),
+    exit: z.number().optional(),
+    pnl: z.number().optional(),
+    closedAt: z.number().optional(),
+    reason: z.string().max(20).optional(),
+    /** Dollars per 1.0 price move per lot, so the server can turn points into money. */
+    multiplier: z.number().positive(),
+  }),
+  events: z.array(tradeEventSchema).max(40),
+});
+export type TradeFocus = z.infer<typeof tradeFocusSchema>;
+
 export const agentRequestSchema = z.object({
   messages: z.array(agentMessageSchema).min(1).max(AGENT_MAX_MESSAGES),
   context: agentContextSchema,
+  /** Set for a conversation about one trade. */
+  focus: tradeFocusSchema.optional(),
+  /** The provider to try first. The others are tried after it, and the reply says so. */
+  provider: z.enum(AI_PROVIDERS).optional(),
 });
 export type AgentRequest = z.infer<typeof agentRequestSchema>;
 
@@ -112,8 +145,10 @@ export interface AgentReply {
   proposals: Proposal[];
   /** Names of the tools the agent used, in order, for the chips under the reply. */
   tools: string[];
-  provider: "claude" | "gemini" | "groq";
+  provider: AgentProvider;
   model: string;
+  /** Providers tried before this one that failed, with a short reason each. */
+  fallbackFrom?: { provider: AgentProvider; error: string }[];
 }
 
 /** Plain-English names for the tool chips. */
@@ -129,7 +164,85 @@ export const TOOL_LABELS: Record<string, string> = {
   propose_trade: "Trade card",
   propose_close: "Close card",
   propose_price_alert: "Alert card",
+  get_trade_detail: "This trade",
+  get_trade_path: "Price path",
+  get_similar_trades: "Similar trades",
 };
+
+// ---------- one trade ----------
+
+export interface TradePath {
+  bars: number;
+  tf: string;
+  /** Best price in the trade's favour while it was open, and when. */
+  best: { price: number; time: number };
+  /** Worst price against it, and when. */
+  worst: { price: number; time: number };
+  /** Most the trade was worth, in money, at its best. */
+  peakProfit: number;
+  /** Deepest it went against, in money (zero or less). */
+  maxAdverse: number;
+  /** For a closed trade: how much of the peak was given back before it closed. */
+  givenBack: number | null;
+  /** Share of the peak profit that was kept, 0–1, when the peak was positive. */
+  keptOfPeak: number | null;
+  /** Whether the stop or target was touched by price, judged from the bars (not ticks). */
+  touchedStop: boolean;
+  touchedTarget: boolean;
+  /** R multiple of the result, or of the best point, when there was a stop. */
+  resultR: number | null;
+  bestR: number | null;
+}
+
+/**
+ * How a trade travelled, from the bars it was open over. Bars are candles, so intrabar order is
+ * unknown: the best and worst are the highs and lows, not ticks.
+ */
+export function tradePath(
+  t: Pick<
+    TradeFocus["trade"],
+    "side" | "lots" | "entry" | "stop" | "target" | "openedAt" | "closedAt" | "exit" | "multiplier"
+  >,
+  candles: { time: number; high: number; low: number; close: number }[],
+  tf: string,
+  tfMs: number,
+  now: number,
+): TradePath | null {
+  const end = t.closedAt ?? now;
+  // A bar counts if any part of it overlaps the time the trade was open.
+  const inside = candles.filter((c) => c.time * 1000 + tfMs > t.openedAt && c.time * 1000 <= end);
+  if (!inside.length) return null;
+  let best = { price: t.entry, time: t.openedAt };
+  let worst = { price: t.entry, time: t.openedAt };
+  for (const c of inside) {
+    const fav = t.side > 0 ? c.high : c.low;
+    const adv = t.side > 0 ? c.low : c.high;
+    if ((fav - best.price) * t.side > 0) best = { price: fav, time: c.time * 1000 };
+    if ((adv - worst.price) * t.side < 0) worst = { price: adv, time: c.time * 1000 };
+  }
+  const money = (price: number) => (price - t.entry) * t.side * t.lots * t.multiplier;
+  const peakProfit = round(Math.max(0, money(best.price)));
+  const maxAdverse = round(Math.min(0, money(worst.price)));
+  const result = t.exit !== undefined ? money(t.exit) : null;
+  const risk = t.stop !== null ? Math.abs(t.entry - t.stop) : 0;
+  // dir 1 looks for the target side of entry, -1 for the stop side.
+  const touched = (level: number | null, dir: 1 | -1) =>
+    level !== null && inside.some((c) => (dir * t.side > 0 ? c.high >= level : c.low <= level));
+  return {
+    bars: inside.length,
+    tf,
+    best,
+    worst,
+    peakProfit,
+    maxAdverse,
+    givenBack: result !== null ? round(Math.max(0, peakProfit - result)) : null,
+    keptOfPeak: result !== null && peakProfit > 0 ? round(Math.max(0, result) / peakProfit, 3) : null,
+    touchedStop: touched(t.stop, -1),
+    touchedTarget: touched(t.target, 1),
+    resultR: risk > 0 && t.exit !== undefined ? round(((t.exit - t.entry) * t.side) / risk) : null,
+    bestR: risk > 0 ? round(((best.price - t.entry) * t.side) / risk) : null,
+  };
+}
 
 // ---------- trade review ----------
 

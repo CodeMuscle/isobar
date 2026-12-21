@@ -1,5 +1,6 @@
 "use client";
 
+import { openTradeDetail } from "@/hooks/use-chats";
 import { useRef, useState } from "react";
 import {
   Chip,
@@ -407,7 +408,14 @@ function TradeRow({ t, open, onToggle }: { t: ClosedTrade; open: boolean; onTogg
         <td className={cn(td, "text-muted-foreground max-w-[160px] truncate")} title={t.note}>
           {t.note || "–"}
         </td>
-        <td className={cn(td, "text-right")}>
+        <td className={cn(td, "text-right whitespace-nowrap")}>
+          <button
+            type="button"
+            onClick={() => openTradeDetail(t.id)}
+            className="text-primary min-h-9 rounded-md px-2 text-[13px] font-medium hover:underline pointer-coarse:min-h-10"
+          >
+            Details
+          </button>
           <button
             type="button"
             aria-expanded={open}
@@ -467,6 +475,13 @@ function TradeCard({ t, open, onToggle }: { t: ClosedTrade; open: boolean; onTog
           </div>
         ))}
         <div className="flex items-end justify-end">
+          <button
+            type="button"
+            onClick={() => openTradeDetail(t.id)}
+            className="text-primary min-h-10 rounded-md px-2 font-sans text-[13px] font-medium"
+          >
+            Details
+          </button>
           <button
             type="button"
             aria-expanded={open}
