@@ -32,6 +32,7 @@
 - [AI-written market brief](#ai-written-market-brief)
 - [AI agent](#ai-agent)
 - [Strategy runner and report](#strategy-runner-and-report)
+- [Insights](#insights)
 - [Trade rules and discipline](#trade-rules-and-discipline)
 - [How it works](#how-it-works)
 - [Data sources](#data-sources)
@@ -74,7 +75,7 @@
 
 ## Pages
 
-The sidebar has 26 pages in six groups. Pages that trade use the **paper account**: it runs in your browser on live prices, and no order is ever sent to MT5 or a broker. The optional [MT5 bridge](#mt5-bridge-read-only) only reads your real account.
+The sidebar has 36 pages in seven groups, and **Find a page** (Ctrl/Cmd+K) at its top jumps to any of them; star a page there to pin it to the top of the sidebar. Pages that trade use the **paper account**: it runs in your browser on live prices, and no order is ever sent to MT5 or a broker. The optional [MT5 bridge](#mt5-bridge-read-only) only reads your real account.
 
 | Group                     | Pages                                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -82,6 +83,8 @@ The sidebar has 26 pages in six groups. Pages that trade use the **paper account
 | **Analysis**              | Gold key levels (pivots, session highs and lows, PDH/PDL, a level ladder and a trade plan) · Liquidity & market structure (swings, BOS/CHoCH, sweeps, FVGs, order blocks) · Signals & setups (scanner on 5m, 15m and 1H with confirmations) · USD strength & DXY · Correlations · Volatility monitor (ATR, ADR, spread)                                                                    |
 | **Trading & automation**  | Algo bot monitor (start, pause and stop a bot that trades the paper account) · Open positions · Risk & position sizing · Risk guard / kill switch (daily loss, drawdown, streak and news limits, and per-trade rules) · Alert center (history, filters and [Telegram](#telegram-alerts)) · Execution monitor (slippage and quote age)                                                      |
 | **Performance & journal** | Strategy analytics · Performance by session (and by IST hour) · Strategy rulebook (versioned strategies) · Backtest and replay (on live-feed candles or imported years of history, with costs and version compare) · Trade journal (manual entry, MT5 bridge or CSV import, CSV export) · Discipline (rule deviations)                                                                     |
+| **Reports**               | [Strategy report](#strategy-runner-and-report) (calendar, verdicts and the day-by-day trade history)                                                                                                                                                                                                                                                                                       |
+| **Insights**              | [Rulebook what-if · Signal funnel · Time machine · Market weather · Strategy overlap · P&L dashboard · Strategy edge · Chart desk · Saved setups & schedules](#insights)                                                                                                                                                                                                                   |
 | **Setup**                 | Sync & connections: owner passphrase, sync between devices, the MT5 bridge, price history imports and the AI brief's status                                                                                                                                                                                                                                                                |
 
 Where a page needs data the free feeds don't have (CME FedWatch odds, bond yields), it says so instead of showing numbers. Paper trades, the journal, the rulebook and settings are kept in the browser's `localStorage` and shared live between tabs; one tab at a time runs the paper engine (stops, targets, the bot and alerts). Turn on [sync](#sync-between-devices) to carry them to your other devices.
@@ -211,6 +214,23 @@ The **strategy runner** trades gold on the paper account with every scanner stra
 The runner starts by itself every day. On a device's first load it stops the old algo bot and the account's P&L counts from zero from that day (never before 17 December 2026, the launch day); earlier trades stay in the journal. With no tab open nothing trades; opening a tab picks up setups from the last two bars that price has not yet run through. **Start again from tomorrow** on the report page does the same again. Turn the runner on for one device only if you sync.
 
 The **Strategy report** page (Reports in the sidebar) shows the runner's P&L on a calendar: each day's result in its box, a weekly view with week totals, and a monthly view by year, for all strategies or one. Each strategy gets a verdict from its own numbers: **Too early** under 10 trades; **Keep** when profitable with a profit factor of 1.2 or more; **Best** for the kept strategy with the highest average per trade; **Improving** when its later trades average clearly more than its earlier ones; **Consider removing** after 20+ trades that lose with a profit factor under 0.9 and no improvement; otherwise **Watch**.
+
+**Day-by-day trade history** (on the same page): pick any day with the date box, the arrows, a calendar box or the list of trading days, and see every trade that closed that IST day: entry and exit times, how long it was held, entry, stop, target, exit, R, P&L and what closed it, with the day's totals, its best and worst trade, how the P&L moved through the day and each strategy's share. Each trade links to its chart, and any day downloads as CSV. Trades count on the day they closed.
+
+## Insights
+
+The Insights pages read your closed paper trades as they are; with too few trades they say so rather than drawing conclusions. Each can switch between all paper trades and the strategy runner's, over 30 days, 90 days or all time.
+
+1. **Rulebook what-if**: replay your real trades under rules you switch on (no entries before or from a time, skipped weekdays, most trades a day, a day loss or profit stop, stop after losses in a row, a wait after a loss, strategies left out). It can only remove trades, so a trade a rule would have made room for is never invented. Shows the result against what actually happened, and what the skipped trades saved and cost.
+2. **Signal funnel**: what became of each setup the runner found: seen, sent, opened, closed, closed green, and why the rest dropped out (missed with no tab open, skipped by a daily rule or schedule, blocked by the risk guard, refused at the order). The log starts with this version and is kept in the browser.
+3. **Time machine**: replay any day on the gold 15M chart with its trades (older days need imported history), the day's key moments, results by weekday and entry hour, and what you would have made had you stopped entering at each hour.
+4. **Market weather**: each gold day labelled from its daily candle against the 20 days before (trend up or down, sideways, wild, mild drift; gap up, flat or gap down), and how each strategy does on each kind of day.
+5. **Strategy overlap**: daily P&L correlation between strategies, days when every strategy that traded lost, and every combination of strategies run on your real days.
+6. **P&L dashboard**: a 26-week calendar heatmap, green and red day streaks, how trades end, results by weekday, and how much of the net rests on the biggest winners.
+7. **Strategy edge**: a plain call per strategy (real edge, one-trade edge, fading, no edge, too early) with its reason. It switches nothing off.
+8. **Chart desk**: draw an entry line, stop and target on the gold 5M chart; the first 5M candle that closes at or beyond the line opens a paper trade through the usual checks (risk guard, trade rules, a live price). If the price is already past the stop or target by then, no trade is opened. Works only while a tab is open; nothing goes to a broker.
+9. **Saved setups & schedules**: IST windows and weekdays in which named strategies may trade. Off by default: until you switch schedules on, the runner trades as before. When on, a setup outside a running schedule is skipped and logged.
+10. **Find a page** (Ctrl/Cmd+K or the button at the top of the sidebar), with pins.
 
 ## Trade rules and discipline
 

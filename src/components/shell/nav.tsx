@@ -287,7 +287,7 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    label: "Insights (preview)",
+    label: "Insights",
     items: [
       {
         href: "/what-if",
