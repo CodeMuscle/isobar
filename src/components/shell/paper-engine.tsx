@@ -30,6 +30,7 @@ import { usePrevDay } from "@/hooks/use-prev-day";
 import { readOwnerKey } from "@/hooks/use-owner";
 import { executeClose, executeOpen } from "@/hooks/use-trading";
 import { runnerStore, runnerTick } from "@/hooks/use-runner";
+import { chartDeskTick } from "@/hooks/use-chart-desk";
 import { pnlAt, riskAtEntry } from "@/lib/account";
 import { GOOD_PROFIT_R, PAPER_LOTS, sequenceState } from "@/lib/sequence";
 import { cn } from "@/lib/utils";
@@ -261,6 +262,9 @@ export function PaperEngine() {
         feed: effectiveState(xau, s.connected, now + s.clockSkewMs),
         now,
       });
+
+      // Lines armed on the Chart desk page fire on a closed 5M bar.
+      chartDeskTick(latest.current.run5.candles, xau, effectiveState(xau, s.connected, now + s.clockSkewMs), now);
 
       // Signals and the bot, on gold at the bot's timeframe.
       if (h.candles.length < 60) return;

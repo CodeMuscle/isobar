@@ -13,7 +13,9 @@ import { CalendarProvider } from "@/hooks/use-calendar";
 import { NewsProvider } from "@/hooks/use-news";
 import { sidebarStore } from "@/hooks/use-ui";
 import { cn } from "@/lib/utils";
+import { pinStore } from "@/hooks/use-insights";
 import { NAV } from "./nav";
+import { PageFinder, pageByHref } from "./page-finder";
 import { PaperEngine } from "./paper-engine";
 import { Mt5AutoImport, SyncEngine } from "./sync-engine";
 
@@ -42,6 +44,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const firstLink = useRef<HTMLAnchorElement>(null);
   const [ui, setUi] = sidebarStore.use();
   const [tip, setTip] = useState<{ label: string; top: number } | null>(null);
+  const [pins] = pinStore.use();
+  const pinned = pins.pins.map(pageByHref).filter((x) => x !== undefined);
+  const groups = pinned.length ? [{ label: "Pinned", items: pinned }, ...NAV] : NAV;
 
   // Close the drawer after a navigation (adjusting state during render, not in an effect).
   if (open && openedAt !== pathname) {
@@ -128,6 +133,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </svg>
                 </button>
               </div>
+              <div className={cn("flex-none pb-1", compact ? "px-2" : "px-2.5")}>
+                <PageFinder compact={compact} />
+              </div>
               <nav
                 onScroll={() => setTip(null)}
                 className={cn(
@@ -135,7 +143,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   "min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:var(--accent)_transparent] overflow-y-auto overscroll-contain pt-1 pb-[max(1.75rem,env(safe-area-inset-bottom))]",
                 )}
               >
-                {NAV.map((g) => (
+                {groups.map((g) => (
                   <div key={g.label} className="mt-4 first:mt-1">
                     {compact ? (
                       <div className="border-sidebar-border mx-3 mb-2 border-t" role="presentation" />
@@ -148,7 +156,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         return (
                           <li key={it.href}>
                             <Link
-                              ref={it.href === FIRST_HREF ? firstLink : undefined}
+                              ref={it.href === FIRST_HREF && g.label !== "Pinned" ? firstLink : undefined}
                               href={it.href}
                               aria-current={active ? "page" : undefined}
                               onMouseEnter={(e) => showTip(it.label, e.currentTarget)}

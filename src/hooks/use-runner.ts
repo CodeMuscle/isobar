@@ -7,6 +7,7 @@ import { istDayStart } from "@/lib/time";
 import type { Candle, FeedState, InstrumentSnapshot } from "@/lib/types";
 import { botStore, guardStateStore, logBot, pushAlert, settingsStore } from "./use-account";
 import { deskStore } from "./use-desk";
+import { recordSignal, scheduleBlock } from "./use-insights";
 import { localStore } from "./use-local";
 import { executeOpen } from "./use-trading";
 
@@ -133,14 +134,45 @@ export function runnerTick(input: {
   const live = catchUp
     ? fresh.filter((x) => now - x.time * 1000 <= (CATCH_UP_BARS + 1) * TF_MS[x.tf] && stillValid(x, price))
     : fresh;
+  const sig = (
+    x: (typeof fresh)[number],
+    outcome: Parameters<typeof recordSignal>[0]["outcome"],
+    note: string,
+    position?: string,
+  ) =>
+    recordSignal({
+      id: x.id,
+      time: x.time * 1000,
+      strategy: x.strategy,
+      side: x.direction === "long" ? "buy" : "sell",
+      outcome,
+      note,
+      position,
+    });
+  for (const x of fresh)
+    if (!live.includes(x) && x.time * 1000 >= r.startDay) sig(x, "missed", "Formed while no tab was open");
   const taken = new Set<string>();
   for (const x of live) {
-    if (r.off.includes(x.strategy) || taken.has(x.strategy)) continue;
+    if (r.off.includes(x.strategy)) {
+      sig(x, "skipped", "Strategy switched off on the runner");
+      continue;
+    }
+    if (taken.has(x.strategy)) {
+      sig(x, "skipped", "Another setup of this strategy was taken in the same pass");
+      continue;
+    }
     taken.add(x.strategy);
     const side = x.direction === "long" ? "BUY" : "SELL";
     const day = strategyDay(deskStore.get(), x.strategy, now);
     if (day.status !== "ready") {
       if (day.status !== "in-trade") logRunner("info", `${x.strategy}: ${side} setup skipped. ${day.detail}.`);
+      sig(x, "skipped", day.status === "in-trade" ? "Already in a trade" : day.detail);
+      continue;
+    }
+    const sched = scheduleBlock(x.strategy, now);
+    if (sched) {
+      logRunner("info", `${x.strategy}: ${side} setup skipped. ${sched}.`);
+      sig(x, "skipped", sched);
       continue;
     }
     const gs = guardStateStore.get();
@@ -153,6 +185,7 @@ export function runnerTick(input: {
           : null;
     if (block) {
       logRunner("warn", `${x.strategy}: ${side} skipped. ${block}`);
+      sig(x, "blocked", block);
       // Once per strategy, reason and day, so a long lock doesn't flood the Alert center.
       pushAlert(
         "skip",
@@ -176,6 +209,7 @@ export function runnerTick(input: {
       feed,
       { ignoreSequence: true },
     );
+    sig(x, out.ok ? "opened" : "refused", out.ok ? "Opened" : out.error, out.ok ? out.position.id : undefined);
     if (!out.ok)
       pushAlert(
         "exec",

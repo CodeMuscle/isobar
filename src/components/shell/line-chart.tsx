@@ -37,7 +37,10 @@ export function LineChart({
   last,
   className,
   label,
+  xLabel,
 }: {
+  /** Labels for the time axis; by default the IST day. */
+  xLabel?: (t: number) => string;
   times: number[];
   series: Series[];
   hlines?: HLine[];
@@ -87,7 +90,7 @@ export function LineChart({
   const days: { i: number; label: string }[] = [];
   let prev = "";
   times.forEach((t, i) => {
-    const d = formatIstDay(t * 1000).replace(/^\w+ /, "");
+    const d = xLabel ? xLabel(t) : formatIstDay(t * 1000).replace(/^\w+ /, "");
     if (d !== prev) days.push({ i, label: d });
     prev = d;
   });
