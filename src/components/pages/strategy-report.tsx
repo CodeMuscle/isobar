@@ -645,6 +645,10 @@ function RunnerPanel({
           <li>Every strategy trades gold on its own: up to three trades a day, one at a time, 0.50 lot each.</li>
           <li>Entries and exits are automatic: a new setup opens a trade, its stop or target closes it.</li>
           <li>Opening a tab picks up setups from the last two bars that price has not yet run through.</li>
+          <li>
+            Liquidity Sweep + MSS and the previous-day reversal always read 5M bars for their entry, whatever the
+            timeframe below; the other strategies use the timeframe below.
+          </li>
           <li>Two wins in a row: that strategy stops for the day; no third trade.</li>
           <li>Three losses: that strategy stops for the day. The others keep going.</li>
           <li>

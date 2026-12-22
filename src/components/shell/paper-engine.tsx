@@ -117,10 +117,12 @@ export function PaperEngine() {
   const hist = useHistory("XAUUSD", bot.tf);
   const [runner] = runnerStore.use();
   const runHist = useHistory("XAUUSD", runner.tf);
+  // Liquidity Sweep + MSS and the previous-day reversal enter on 5M, whatever the runner's timeframe.
+  const run5 = useHistory("XAUUSD", "5m");
   const prevDay = usePrevDay();
-  const latest = useRef({ stream, cal, hist, runHist, prevDay });
+  const latest = useRef({ stream, cal, hist, runHist, run5, prevDay });
   useEffect(() => {
-    latest.current = { stream, cal, hist, runHist, prevDay };
+    latest.current = { stream, cal, hist, runHist, run5, prevDay };
   });
 
   // Stops and targets: checked on every price update.
@@ -253,6 +255,7 @@ export function PaperEngine() {
       // The strategy runner: each strategy trades gold on its own daily rule.
       runnerTick({
         candles: latest.current.runHist.candles,
+        entryBars: { "5m": latest.current.run5.candles },
         prevDay: latest.current.prevDay,
         snap: xau,
         feed: effectiveState(xau, s.connected, now + s.clockSkewMs),

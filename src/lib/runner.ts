@@ -1,5 +1,9 @@
 import type { ClosedTrade, Desk, Position } from "./desk";
+import { runStrategies } from "./strategies";
+import { ENTRY_TF, TF_SEC } from "./strategies/gold-setups";
+import type { Setup } from "./strategies/types";
 import { IST_OFFSET_MS, istDayStart } from "./time";
+import type { Candle } from "./types";
 
 /**
  * The strategy runner: every strategy trades gold on its own, with its own daily rule.
@@ -250,4 +254,34 @@ export function firstStartDay(now: number) {
 export function stillValid(x: { direction: string; stop: number | null; target: number | null }, price: number | null) {
   if (price === null || x.stop === null || x.target === null) return false;
   return x.direction === "long" ? price > x.stop && price < x.target : price < x.stop && price > x.target;
+}
+
+export type RunnerTf = "5m" | "15m" | "1h";
+
+/**
+ * The setups the runner may trade. A gold setup whose entry needs finer bars than the runner's
+ * timeframe (Liquidity Sweep + MSS and the previous-day reversal enter on 5M) is read from
+ * those finer bars instead: on coarser bars its entry can never be confirmed.
+ */
+export function runnerSetups(
+  candles: Candle[],
+  tf: RunnerTf,
+  entryBars: Partial<Record<RunnerTf, Candle[]>>,
+  prevDay: { high: number; low: number } | null,
+): (Setup & { tf: RunnerTf })[] {
+  const finer = (strategy: string) => {
+    const e = ENTRY_TF[strategy];
+    return e !== undefined && TF_SEC[e] < TF_SEC[tf];
+  };
+  const out = runStrategies({ candles, tf, decimals: 2, prevDay })
+    .setups.filter((s) => !finer(s.strategy))
+    .map((s) => ({ ...s, tf }));
+  for (const etf of new Set(Object.values(ENTRY_TF))) {
+    if (TF_SEC[etf] >= TF_SEC[tf]) continue;
+    const bars = entryBars[etf];
+    if (!bars || bars.length < 60) continue;
+    for (const s of runStrategies({ candles: bars, tf: etf, decimals: 2, prevDay }).setups)
+      if (ENTRY_TF[s.strategy] === etf) out.push({ ...s, tf: etf });
+  }
+  return out;
 }

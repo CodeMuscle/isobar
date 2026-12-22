@@ -2,6 +2,7 @@ import { sessionsAt } from "./account";
 import type { ClosedTrade } from "./desk";
 import type { Params } from "./rulebook";
 import { runStrategies } from "./strategies";
+import { GOLD_SETUPS, goldSetups, TF_SEC } from "./strategies/gold-setups";
 import { atr, ema, rsi } from "./strategies/indicators";
 import type { CalendarEvent, Candle, Timeframe } from "./types";
 
@@ -228,6 +229,16 @@ function signal(
       if (r[i - 1] > 70 && r[i] <= 70) return { side: -1, stop: null };
       return null;
     case "scanner": {
+      // The gold setups read the previous New York day's high and low from the bars themselves, so
+      // they get about two days of bars; the wider scanner keeps its usual 300.
+      const gold = Object.values(GOLD_SETUPS).some((g) => g.name === p.scanner);
+      if (gold) {
+        const span = Math.max(300, Math.ceil((52 * 3600) / TF_SEC[tf]));
+        const g = goldSetups(c.slice(Math.max(0, i - span + 1), i + 1), tf).find(
+          (x) => GOLD_SETUPS[x.key].name === p.scanner && x.status === "active" && x.time === k.time && x.stop !== null,
+        );
+        return g ? { side: g.direction === "long" ? 1 : -1, stop: g.stop } : null;
+      }
       const res = runStrategies({ candles: c.slice(Math.max(0, i - 299), i + 1), tf, decimals: 2 });
       const s = res.setups.find((x) => x.strategy === p.scanner && x.status === "active" && x.time === k.time);
       return s ? { side: s.direction === "long" ? 1 : -1, stop: s.stop } : null;
