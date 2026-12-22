@@ -77,6 +77,11 @@ const schema = z.object({
    * read the MT5 bridge. ALERT_PASSPHRASE is the older name and still works.
    */
   ISOBAR_PASSPHRASE: optionalSecret,
+  /**
+   * Lets a scheduler (the GitHub Actions workflow, or any cron service) run one pass of the server
+   * strategy runner: it sends this as a bearer token to POST /api/runner/tick. Unset: no server runner.
+   */
+  RUNNER_TICK_SECRET: optionalSecret,
   ALERT_PASSPHRASE: optionalSecret,
   // Key-value store for sync and the MT5 bridge: Upstash Redis REST. The Vercel Marketplace
   // integration sets KV_REST_API_*; a database made on upstash.com gives UPSTASH_REDIS_REST_*.

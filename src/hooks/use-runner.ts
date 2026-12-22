@@ -30,6 +30,8 @@ export const runnerSchema = z.object({
   resetFor: z.number(),
   /** Set once the start day has been checked against the launch day. */
   launchFixed: z.boolean().optional(),
+  /** Where the runner trades: this browser (while a tab is open) or the server (always on). */
+  where: z.enum(["browser", "server"]).optional(),
 });
 export type Runner = z.infer<typeof runnerSchema>;
 export const runnerStore = localStore("isobar.runner.v1", runnerSchema, {

@@ -1,0 +1,410 @@
+/**
+ * The strategy runner, run on the server on a schedule so it trades with no browser open.
+ *
+ * Pure: the tick takes the saved state and fresh gold bars and returns the new state, so it is tested
+ * without a server. The rules are the browser runner's (lib/runner): each strategy's daily rule, schedules,
+ * the risk guard's lock, pause and stop, the trade rules and sane levels, 0.50 lot a trade.
+ *
+ * It owns the trades it opens (ids start "srv-") and manages their stops and targets on closed 5M bars.
+ * Browsers send it the runner's settings and a compact copy of the account, so the guard sees the same
+ * balance and day as the browser, and fetch its trades, signals, log lines and alerts back.
+ */
+import { z } from "zod";
+import {
+  guardChecks,
+  guardSchema,
+  guardStateSchema,
+  LOCKING,
+  pnlAt,
+  settingsSchema,
+  summarize,
+  type GuardState,
+} from "./account";
+import { deskSchema, validateLevels, type ClosedTrade, type Desk, type Position } from "./desk";
+import { formatNumber } from "./format";
+import { schedulesSchema, scheduleBlockFor, signalSchema, type SignalEvent } from "./insights";
+import { instrumentMeta } from "./instruments";
+import { NOTIFY_CATEGORIES, NOTIFY_SEVERITIES } from "./notify";
+import { RUNNER_ORIGIN, runnerSetups, stillValid, strategyDay, type RunnerTf } from "./runner";
+import { PAPER_LOTS } from "./sequence";
+import { checkTradeRules, ruleBlock } from "./trade-rules";
+import { istDayStart } from "./time";
+import type { Candle } from "./types";
+
+export const SRV_PREFIX = "srv-";
+export const isServerTrade = (t: { id: string }) => t.id.startsWith(SRV_PREFIX);
+
+const TF_MS: Record<RunnerTf, number> = { "5m": 3e5, "15m": 9e5, "1h": 36e5 };
+/** How many bars old a setup may be and still be traded (a late tick). */
+const CATCH_UP_BARS = 2;
+/** The newest 5M bar must have started within this long, or the price counts as stale. */
+export const FRESH_MS = 12 * 60_000;
+const KEEP_CLOSED_MS = 400 * 864e5;
+
+export const runnerConfigSchema = z.object({
+  on: z.boolean(),
+  tf: z.enum(["5m", "15m", "1h"]),
+  off: z.array(z.string()),
+  /** Setups the browser runner already dealt with, so a hand-over doesn't trade them twice. */
+  seen: z.array(z.string()).max(2000).default([]),
+  startDay: z.number(),
+  schedules: schedulesSchema,
+  settings: settingsSchema,
+  guard: guardSchema,
+  guardState: guardStateSchema,
+  /**
+   * The browser's paper account, compact: open positions, the latest closed trades, and the balance and
+   * peak from everything older, so the guard's day loss, drawdown and streak match the browser's.
+   */
+  account: z.object({
+    open: deskSchema.shape.open,
+    closed: deskSchema.shape.closed,
+    baseBalance: z.number(),
+    peak: z.number().nullable(),
+  }),
+  /** The Alert center's Telegram choices, so the server sends what the browser would. */
+  telegram: z
+    .object({
+      on: z.boolean(),
+      cats: z.array(z.enum(NOTIFY_CATEGORIES)).optional(),
+      min: z.enum(NOTIFY_SEVERITIES).optional(),
+    })
+    .optional(),
+  pushedAt: z.number(),
+});
+export type RunnerConfig = z.infer<typeof runnerConfigSchema>;
+
+const logLine = z.object({ time: z.number(), level: z.enum(["info", "warn", "error"]), msg: z.string() });
+export type ServerLog = z.infer<typeof logLine>;
+const alertSchema = z.object({
+  id: z.string(),
+  time: z.number(),
+  type: z.enum(["entry", "stop", "target", "skip", "exec", "dayloss"]),
+  message: z.string(),
+});
+export type ServerAlert = z.infer<typeof alertSchema>;
+
+export const serverStateSchema = z.object({
+  v: z.literal(1),
+  config: runnerConfigSchema.nullable(),
+  /** Trades this runner opened. */
+  own: deskSchema,
+  seen: z.array(z.string()),
+  signals: z.array(signalSchema),
+  log: z.array(logLine),
+  alerts: z.array(alertSchema),
+  /** The guard lock this runner set, kept until a browser that has seen it resets it. */
+  lock: z.object({ reason: z.string(), at: z.number() }).nullable(),
+  lastTick: z.number().nullable(),
+  /** Why entries were held back at the last tick, so a long block is logged once. */
+  lastBlock: z.string().nullable(),
+  ticks: z.number(),
+});
+export type ServerState = z.infer<typeof serverStateSchema>;
+
+export const EMPTY_STATE: ServerState = {
+  v: 1,
+  config: null,
+  own: { open: [], closed: [] },
+  seen: [],
+  signals: [],
+  log: [],
+  alerts: [],
+  lock: null,
+  lastTick: null,
+  lastBlock: null,
+  ticks: 0,
+};
+
+export interface TickInput {
+  now: number;
+  /** Gold 5M bars, oldest first; the last may still be forming. */
+  bars5: Candle[];
+  /** Gold bars at the runner's timeframe (the same array when it is 5M). */
+  barsTf: Candle[];
+  prevDay: { high: number; low: number } | null;
+}
+
+const money = (v: number) => `${v < 0 ? "−" : "+"}$${formatNumber(Math.abs(v), 2)}`;
+const sideWord = (s: 1 | -1) => (s > 0 ? "BUY" : "SELL");
+
+/** Closes an open trade on the first closed 5M bar after entry that touches its stop or target. */
+export function barExit(
+  p: Position,
+  bars5: Candle[],
+  now: number,
+): { price: number; at: number; reason: "stop" | "target" } | null {
+  const nowSec = now / 1000;
+  for (const b of bars5) {
+    // Only bars that started after the entry and have closed.
+    if (b.time * 1000 < p.openedAt || b.time + 300 > nowSec) continue;
+    const at = (b.time + 300) * 1000;
+    const stopHit = p.stop !== null && (p.side > 0 ? b.low <= p.stop : b.high >= p.stop);
+    const targetHit = p.target !== null && (p.side > 0 ? b.high >= p.target : b.low <= p.target);
+    // Both inside one bar: the order inside the bar is unknown, so the stop is assumed (the cautious reading).
+    if (stopHit) {
+      const gapped = p.side > 0 ? b.open < p.stop! : b.open > p.stop!;
+      return { price: gapped ? b.open : p.stop!, at, reason: "stop" };
+    }
+    if (targetHit) {
+      const gapped = p.side > 0 ? b.open > p.target! : b.open < p.target!;
+      return { price: gapped ? b.open : p.target!, at, reason: "target" };
+    }
+  }
+  return null;
+}
+
+export function serverTick(prev: ServerState, input: TickInput): ServerState {
+  const { now, bars5, barsTf, prevDay } = input;
+  const s: ServerState = structuredClone(prev);
+  const log = (level: ServerLog["level"], msg: string) => s.log.unshift({ time: now, level, msg });
+  const alert = (type: ServerAlert["type"], message: string, id: string) => {
+    if (!s.alerts.some((a) => a.id === id)) s.alerts.unshift({ id, time: now, type, message });
+  };
+  const signal = (e: SignalEvent) => {
+    s.signals = [e, ...s.signals.filter((x) => x.id !== e.id)];
+  };
+  const cfg = s.config;
+  s.lastTick = now;
+  s.ticks++;
+  if (!cfg) {
+    finish(s, now);
+    return s;
+  }
+
+  // 1. Trades closed by hand in a browser: take the browser's close.
+  const browserClosed = new Map(cfg.account.closed.filter(isServerTrade).map((c) => [c.id, c]));
+  for (const p of [...s.own.open]) {
+    const c = browserClosed.get(p.id);
+    if (!c) continue;
+    s.own.open = s.own.open.filter((x) => x.id !== p.id);
+    s.own.closed.push(c);
+    log(
+      "info",
+      `${p.strategy ?? "Runner"}: ${sideWord(p.side)} closed in the browser at ${formatNumber(c.exit, 2)}, ${money(c.pnl)}`,
+    );
+  }
+
+  // 2. Stops and targets on closed 5M bars.
+  for (const p of [...s.own.open]) {
+    const hit = barExit(p, bars5, now);
+    if (!hit) continue;
+    const pnl = pnlAt(p, hit.price);
+    const closed: ClosedTrade = { ...p, exit: hit.price, pnl, closedAt: hit.at, reason: hit.reason };
+    s.own.open = s.own.open.filter((x) => x.id !== p.id);
+    s.own.closed.push(closed);
+    const text = `${hit.reason === "stop" ? "Stop-loss" : "Take-profit"} hit: ${p.strategy ?? "Runner"} ${sideWord(p.side)} XAUUSD ${p.lots.toFixed(2)} lot closed at ${formatNumber(hit.price, 2)}, ${money(pnl)}`;
+    log(pnl >= 0 ? "info" : "warn", text);
+    alert(hit.reason, text, `close:${p.id}`);
+  }
+
+  // The whole account as the guard sees it: the browser's trades plus this runner's.
+  const others = (xs: Position[]) => xs.filter((x) => !isServerTrade(x));
+  const ownIds = new Set([...s.own.open, ...s.own.closed].map((t) => t.id));
+  const desk: Desk = {
+    open: [...others(cfg.account.open), ...s.own.open],
+    closed: [...cfg.account.closed.filter((c) => !isServerTrade(c) || !ownIds.has(c.id)), ...s.own.closed].sort(
+      (a, b) => a.closedAt - b.closedAt,
+    ),
+  };
+
+  if (!cfg.on || now < cfg.startDay) {
+    finish(s, now);
+    return s;
+  }
+
+  // 3. A live price: the newest 5M bar's close, if that bar is recent.
+  const last = bars5[bars5.length - 1];
+  const price = last && now - last.time * 1000 <= FRESH_MS ? last.close : null;
+
+  // 4. The risk guard, as the browser runs it: a loss or drawdown limit sets the lock.
+  const settings = { ...cfg.settings, startBalance: cfg.account.baseBalance, pnlFrom: undefined };
+  const gs: GuardState = {
+    ...cfg.guardState,
+    lock: s.lock ?? cfg.guardState.lock,
+    peak: Math.max(cfg.account.peak ?? 0, cfg.guardState.peak ?? 0) || null,
+  };
+  const sum = summarize(desk, settings, price === null ? {} : { XAUUSD: price }, now, gs);
+  const fmt = (v: number) => `${v < 0 ? "−" : ""}$${formatNumber(Math.abs(v), 2)}`;
+  const checks = guardChecks(sum, cfg.guard, gs, null, [], now, fmt);
+  const tripped = checks.find((k) => LOCKING.has(k.id) && !k.ok);
+  if (tripped && !gs.lock) {
+    s.lock = { reason: `${tripped.label} (${tripped.value})`, at: now };
+    gs.lock = s.lock;
+    const text = `${tripped.label} reached: ${tripped.value}. New trades are locked until you reset.`;
+    log("warn", `Risk lock: ${text}`);
+    alert("dayloss", text, `lock:${now}`);
+  }
+
+  // 5. New setups.
+  const found = runnerSetups(barsTf, cfg.tf, { "5m": bars5 }, prevDay);
+  const seen = new Set(s.seen);
+  const fresh = found.filter(
+    (x) => x.status === "active" && x.entry !== null && x.stop !== null && x.target !== null && !seen.has(x.id),
+  );
+  s.seen = [...fresh.map((x) => x.id), ...s.seen].slice(0, 1500);
+  const sig = (x: (typeof fresh)[number], outcome: SignalEvent["outcome"], note: string, position?: string) =>
+    signal({
+      id: x.id,
+      time: x.time * 1000,
+      strategy: x.strategy,
+      side: x.direction === "long" ? "buy" : "sell",
+      outcome,
+      note,
+      position,
+    });
+
+  // On the very first tick, setups already on the chart are history, not missed trades.
+  const firstTick = prev.ticks === 0;
+  const live = fresh.filter((x) => now - x.time * 1000 <= (CATCH_UP_BARS + 1) * TF_MS[x.tf] && stillValid(x, price));
+  if (!firstTick)
+    for (const x of fresh)
+      if (!live.includes(x) && x.time * 1000 >= cfg.startDay)
+        sig(
+          x,
+          "missed",
+          price === null ? "No fresh gold price at the time" : "Formed before this check, and price moved on",
+        );
+
+  const block = gs.lock
+    ? `Risk guard lock: ${gs.lock.reason}`
+    : gs.stopped
+      ? "Automated trading is stopped on the risk guard page"
+      : gs.paused
+        ? "New entries are paused on the risk guard page"
+        : price === null
+          ? "No fresh gold price: market closed or feed down"
+          : null;
+  if (block !== s.lastBlock) {
+    if (block) log("warn", `New entries held back. ${block}.`);
+    else if (s.lastBlock) log("info", "New entries allowed again.");
+    s.lastBlock = block;
+  }
+
+  const taken = new Set<string>();
+  for (const x of live) {
+    const side: 1 | -1 = x.direction === "long" ? 1 : -1;
+    const word = sideWord(side);
+    if (cfg.off.includes(x.strategy)) {
+      sig(x, "skipped", "Strategy switched off on the runner");
+      continue;
+    }
+    if (taken.has(x.strategy)) {
+      sig(x, "skipped", "Another setup of this strategy was taken in the same pass");
+      continue;
+    }
+    taken.add(x.strategy);
+    const day = strategyDay(desk, x.strategy, now);
+    if (day.status !== "ready") {
+      if (day.status !== "in-trade") log("info", `${x.strategy}: ${word} setup skipped. ${day.detail}.`);
+      sig(x, "skipped", day.status === "in-trade" ? "Already in a trade" : day.detail);
+      continue;
+    }
+    const sched = scheduleBlockFor(cfg.schedules, x.strategy, now);
+    if (sched) {
+      log("info", `${x.strategy}: ${word} setup skipped. ${sched}.`);
+      sig(x, "skipped", sched);
+      continue;
+    }
+    if (block) {
+      sig(x, price === null ? "refused" : "blocked", block);
+      alert(
+        "skip",
+        `${x.strategy}: ${word} XAUUSD skipped. ${block}.`,
+        `skip:${x.strategy}:${istDayStart(now)}:${block}`,
+      );
+      continue;
+    }
+    const px = price!;
+    const refuse =
+      validateLevels(side, px, x.stop, x.target) ??
+      ruleBlock(
+        checkTradeRules(
+          {
+            side,
+            price: px,
+            stop: x.stop,
+            target: x.target,
+            lots: PAPER_LOTS,
+            multiplier: instrumentMeta("XAUUSD").lotMultiplier,
+          },
+          cfg.guard.rules,
+          sum.balance,
+        ),
+      );
+    if (refuse) {
+      sig(x, "refused", refuse);
+      log("error", `${x.strategy}: ${word} rejected. ${refuse}`);
+      alert(
+        "exec",
+        `${x.strategy}: ${word} XAUUSD at ${formatNumber(x.entry ?? 0, 2)} was not executed. ${refuse}`,
+        `exec:${x.id}`,
+      );
+      continue;
+    }
+    const position: Position = {
+      id: `${SRV_PREFIX}${x.id}`,
+      symbol: "XAUUSD",
+      side,
+      lots: PAPER_LOTS,
+      entry: px,
+      stop: x.stop,
+      target: x.target,
+      openedAt: now,
+      strategy: x.strategy,
+      tf: x.tf,
+      origin: RUNNER_ORIGIN,
+      note: "Server runner",
+    };
+    s.own.open.push(position);
+    desk.open.push(position);
+    sig(x, "opened", "Opened by the server runner", position.id);
+    log("info", `${x.strategy}: ${word} 0.50 at ${formatNumber(px, 2)} (trade ${day.taken + 1} of 3 today)`);
+    alert(
+      "entry",
+      `Entry executed: ${word} ${PAPER_LOTS.toFixed(2)} XAUUSD at ${formatNumber(px, 2)} (${x.strategy}, server runner)`,
+      `open:${position.id}`,
+    );
+  }
+
+  finish(s, now);
+  return s;
+}
+
+function finish(s: ServerState, now: number) {
+  s.own.closed = s.own.closed.filter((c) => c.closedAt > now - KEEP_CLOSED_MS).slice(-3000);
+  s.signals = s.signals.slice(0, 1000);
+  s.log = s.log.slice(0, 300);
+  s.alerts = s.alerts.slice(0, 200);
+}
+
+/** A config pushed by a browser. A lock this runner set stays until a browser that pushed after it clears it. */
+export function applyConfig(prev: ServerState, cfg: RunnerConfig): ServerState {
+  const known = new Set(prev.seen);
+  const s: ServerState = {
+    ...prev,
+    config: cfg,
+    seen: [...cfg.seen.filter((id) => !known.has(id)), ...prev.seen].slice(0, 1500),
+  };
+  if (s.lock && cfg.pushedAt > s.lock.at && !cfg.guardState.lock) s.lock = null;
+  return s;
+}
+
+/** The account copy a browser sends: open trades, recent closed ones, and the balance and peak from the rest. */
+export function compactAccount(desk: Desk, startBalance: number, pnlFrom: number | undefined, now: number) {
+  const counted = desk.closed
+    .filter((c) => pnlFrom === undefined || now < pnlFrom || c.closedAt >= pnlFrom)
+    .sort((a, b) => a.closedAt - b.closedAt);
+  const cut = now - 7 * 864e5;
+  const recentFrom = Math.min(
+    counted.findIndex((c) => c.closedAt >= cut) === -1 ? counted.length : counted.findIndex((c) => c.closedAt >= cut),
+    Math.max(0, counted.length - 50),
+  );
+  let base = startBalance;
+  let peak = startBalance;
+  for (const c of counted.slice(0, recentFrom)) {
+    base += c.pnl;
+    peak = Math.max(peak, base);
+  }
+  return { open: desk.open, closed: counted.slice(recentFrom), baseBalance: base, peak };
+}

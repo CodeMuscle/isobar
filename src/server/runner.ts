@@ -1,0 +1,117 @@
+import "server-only";
+import { formatIstTime } from "@/lib/time";
+import type { NotifyEvent } from "@/lib/notify";
+import {
+  applyConfig,
+  EMPTY_STATE,
+  serverStateSchema,
+  serverTick,
+  type RunnerConfig,
+  type ServerAlert,
+  type ServerState,
+} from "@/lib/server-runner";
+import { hub } from "./hub";
+import { kv, type Kv } from "./kv";
+import { logger } from "./log";
+import { notify } from "./notify";
+
+const log = logger("runner");
+const VER = "isobar:runner:ver";
+const DATA = "isobar:runner:state";
+const TTL = 400 * 86400;
+
+export async function loadState(store: Kv): Promise<{ version: number; state: ServerState }> {
+  const [v, raw] = await store.mget([VER, DATA]);
+  const version = Number(v ?? 0);
+  if (!raw) return { version, state: EMPTY_STATE };
+  const parsed = serverStateSchema.safeParse(JSON.parse(raw));
+  if (!parsed.success) {
+    log.warn("stored runner state didn't parse; starting fresh");
+    return { version, state: EMPTY_STATE };
+  }
+  return { version, state: parsed.data };
+}
+
+/** Read, change and write back, retrying if another writer got there first. */
+async function update(store: Kv, fn: (s: ServerState) => Promise<ServerState> | ServerState) {
+  for (let i = 0; i < 4; i++) {
+    const { version, state } = await loadState(store);
+    const next = await fn(state);
+    const r = await store.casWrite(VER, DATA, version, JSON.stringify(next), TTL, Date.now());
+    if (r.ok) return { prev: state, next };
+  }
+  throw new Error("The runner state kept changing under this write; try again");
+}
+
+export async function saveConfig(cfg: RunnerConfig) {
+  const store = kv();
+  if (!store) throw new Error("No server store");
+  return (await update(store, (s) => applyConfig(s, cfg))).next;
+}
+
+const META: Record<ServerAlert["type"], Pick<NotifyEvent, "category" | "severity" | "title">> = {
+  entry: { category: "lifecycle", severity: "info", title: "Entry executed" },
+  stop: { category: "lifecycle", severity: "info", title: "Stop-loss hit" },
+  target: { category: "lifecycle", severity: "info", title: "Take-profit hit" },
+  skip: { category: "lifecycle", severity: "warning", title: "Setup skipped" },
+  dayloss: { category: "lifecycle", severity: "warning", title: "Risk limit reached" },
+  exec: { category: "execution", severity: "critical", title: "Trade not executed" },
+};
+
+/** One pass of the server runner: fresh gold bars in, trades and alerts out. */
+export async function runTick(now = Date.now()) {
+  const store = kv();
+  if (!store) throw new Error("No server store");
+  const { state: peek } = await loadState(store);
+  const tf = peek.config?.tf ?? "15m";
+  const h = hub();
+  const [b5, bTf, d1] = await Promise.all([
+    h.getCandles("XAUUSD", "5m"),
+    tf === "5m" ? null : h.getCandles("XAUUSD", tf),
+    h.getCandles("XAUUSD", "1d"),
+  ]);
+  const bars5 = b5.candles ?? [];
+  const barsTf = bTf ? (bTf.candles ?? []) : bars5;
+  const daily = d1.candles ?? [];
+  const prev = daily.length >= 2 ? daily[daily.length - 2] : null;
+  const { prev: before, next } = await update(store, (s) =>
+    serverTick(s, { now, bars5, barsTf, prevDay: prev ? { high: prev.high, low: prev.low } : null }),
+  );
+
+  // New alerts go to Telegram, under the owner's choices from the Alert center.
+  const sent = new Set(before.alerts.map((a) => a.id));
+  const tg = next.config?.telegram;
+  const fresh = next.alerts.filter((a) => !sent.has(a.id));
+  if (tg?.on)
+    for (const a of fresh.slice(0, 5)) {
+      const m = META[a.type];
+      if (tg.cats && !tg.cats.includes(m.category)) continue;
+      if (
+        tg.min &&
+        ["info", "warning", "critical"].indexOf(m.severity) < ["info", "warning", "critical"].indexOf(tg.min)
+      )
+        continue;
+      await notify(
+        {
+          ...m,
+          fields: [
+            ["Event", a.message.slice(0, 300)],
+            ["Source", "Server runner"],
+          ],
+          time: a.time,
+          key: `srv:${a.id}`,
+        },
+        { ownerChose: true },
+      );
+    }
+  return {
+    ok: true,
+    on: next.config?.on ?? false,
+    open: next.own.open.length,
+    opened: fresh.filter((a) => a.type === "entry").length,
+    closed: fresh.filter((a) => a.type === "stop" || a.type === "target").length,
+    bars: bars5.length,
+    lastBar: bars5.length ? formatIstTime(bars5[bars5.length - 1].time * 1000) : null,
+    held: next.lastBlock,
+  };
+}

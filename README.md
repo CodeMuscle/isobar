@@ -32,6 +32,7 @@
 - [AI-written market brief](#ai-written-market-brief)
 - [AI agent](#ai-agent)
 - [Strategy runner and report](#strategy-runner-and-report)
+- [Always-on runner](#always-on-runner)
 - [Insights](#insights)
 - [Trade rules and discipline](#trade-rules-and-discipline)
 - [How it works](#how-it-works)
@@ -80,11 +81,11 @@ The sidebar has 36 pages in seven groups, and **Find a page** (Ctrl/Cmd+K) at it
 | Group                     | Pages                                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Market**                | Gold overview (the dashboard above) · Gold charts (multi-timeframe with indicators) · AI market brief (rule-based read of trend, levels and drivers) · [AI agent](#ai-agent) (chat about the market, trades and alerts you confirm, coaching) · Gold session clock · Economic calendar · News & Fed watch (why gold is moving, DXY, yields, silver, headline sentiment, next Fed decision) |
+| **Insights**              | [Rulebook what-if · Signal funnel · Time machine · Market weather · Strategy overlap · P&L dashboard · Strategy edge · Chart desk · Saved setups & schedules](#insights)                                                                                                                                                                                                                   |
 | **Analysis**              | Gold key levels (pivots, session highs and lows, PDH/PDL, a level ladder and a trade plan) · Liquidity & market structure (swings, BOS/CHoCH, sweeps, FVGs, order blocks) · Signals & setups (scanner on 5m, 15m and 1H with confirmations) · USD strength & DXY · Correlations · Volatility monitor (ATR, ADR, spread)                                                                    |
 | **Trading & automation**  | Algo bot monitor (start, pause and stop a bot that trades the paper account) · Open positions · Risk & position sizing · Risk guard / kill switch (daily loss, drawdown, streak and news limits, and per-trade rules) · Alert center (history, filters and [Telegram](#telegram-alerts)) · Execution monitor (slippage and quote age)                                                      |
 | **Performance & journal** | Strategy analytics · Performance by session (and by IST hour) · Strategy rulebook (versioned strategies) · Backtest and replay (on live-feed candles or imported years of history, with costs and version compare) · Trade journal (manual entry, MT5 bridge or CSV import, CSV export) · Discipline (rule deviations)                                                                     |
 | **Reports**               | [Strategy report](#strategy-runner-and-report) (calendar, verdicts and the day-by-day trade history)                                                                                                                                                                                                                                                                                       |
-| **Insights**              | [Rulebook what-if · Signal funnel · Time machine · Market weather · Strategy overlap · P&L dashboard · Strategy edge · Chart desk · Saved setups & schedules](#insights)                                                                                                                                                                                                                   |
 | **Setup**                 | Sync & connections: owner passphrase, sync between devices, the MT5 bridge, price history imports and the AI brief's status                                                                                                                                                                                                                                                                |
 
 Where a page needs data the free feeds don't have (CME FedWatch odds, bond yields), it says so instead of showing numbers. Paper trades, the journal, the rulebook and settings are kept in the browser's `localStorage` and shared live between tabs; one tab at a time runs the paper engine (stops, targets, the bot and alerts). Turn on [sync](#sync-between-devices) to carry them to your other devices.
@@ -204,7 +205,7 @@ On wide screens the sidebar can be collapsed to icons (the **Collapse** button a
 
 ## Strategy runner and report
 
-The **strategy runner** trades gold on the paper account with every scanner strategy on its own, while Isobar is open in a browser tab:
+The **strategy runner** trades gold on the paper account with every scanner strategy on its own, while Isobar is open in a browser tab, or on the server with no tab open (see [Always-on runner](#always-on-runner)):
 
 - Each strategy takes up to **three trades a day** (IST), one at a time, 0.50 lot each. A new setup opens a trade; its stop or target closes it.
 - **Two wins in a row**: that strategy stops for the day, with no third trade. **Three losses**: it stops for the day too. The other strategies carry on.
@@ -216,6 +217,22 @@ The runner starts by itself every day. On a device's first load it stops the old
 The **Strategy report** page (Reports in the sidebar) shows the runner's P&L on a calendar: each day's result in its box, a weekly view with week totals, and a monthly view by year, for all strategies or one. Each strategy gets a verdict from its own numbers: **Too early** under 10 trades; **Keep** when profitable with a profit factor of 1.2 or more; **Best** for the kept strategy with the highest average per trade; **Improving** when its later trades average clearly more than its earlier ones; **Consider removing** after 20+ trades that lose with a profit factor under 0.9 and no improvement; otherwise **Watch**.
 
 **Day-by-day trade history** (on the same page): pick any day with the date box, the arrows, a calendar box or the list of trading days, and see every trade that closed that IST day: entry and exit times, how long it was held, entry, stop, target, exit, R, P&L and what closed it, with the day's totals, its best and worst trade, how the P&L moved through the day and each strategy's share. Each trade links to its chart, and any day downloads as CSV. Trades count on the day they closed.
+
+## Always-on runner
+
+Set **Runs in** on the Strategy report to **Server, always on** and the runner trades with no browser open. A scheduler calls the server every five minutes; each call reads fresh gold bars, closes the runner's trades whose stop or target a closed 5M bar reached (the stop first when one bar reached both, at the bar's open when price gapped past it), and opens new setups under the same rules as the browser runner: each strategy's daily rule, your schedules, the risk guard's lock, pause and stop, the per-trade rules, and sane stop and target levels. It holds back new entries when the newest 5M bar is over 12 minutes old, and says so. A loss or drawdown limit sets the guard lock on the server too; it stays until you reset it in a browser.
+
+Open browsers send the server the runner's settings and a compact copy of the account (open trades, the last week of closed ones, and the balance from the rest), and every 30 seconds fetch its trades, its signals for the Signal funnel, its log lines (marked "Server:") and its alerts. With Telegram on in the Alert center, the server sends the runner's alerts itself, with your category and severity choices. Switch back to **This browser** any time; the server then only finishes managing trades it opened until the browser takes them over.
+
+Unlike [sync](#sync-between-devices), this isn't end-to-end encrypted: the server has to read the runner's settings and trades to trade them, so they sit in the store as plain JSON (paper trades only; no keys or passwords are in them).
+
+Set-up, all on free plans:
+
+1. A [store](#sync-between-devices) and `ISOBAR_PASSPHRASE` on the server, as for sync.
+2. **`RUNNER_TICK_SECRET`**, a long random string (for example `openssl rand -hex 32`), in the server's environment. Redeploy.
+3. In the GitHub repository, Settings → Secrets and variables → Actions: the secret **`RUNNER_TICK_SECRET`** (the same value) and the variable **`ISOBAR_URL`** (such as `https://isobar-kappa.vercel.app`). The [Runner tick](.github/workflows/runner-tick.yml) workflow then calls `POST /api/runner/tick` every five minutes, Sunday to Friday UTC. Run it once by hand from the Actions tab to check.
+
+GitHub may start scheduled runs a few minutes late, and turns schedules off in a repository with no activity for 60 days (re-enable it from the Actions tab). Any other scheduler works too, such as a free cron-job.org job sending `POST` with `Authorization: Bearer <RUNNER_TICK_SECRET>`.
 
 ## Insights
 
@@ -352,6 +369,7 @@ All variables are read **on the server only** and validated at startup with Zod 
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`                                           | —                            | Bot and chat for [Telegram alerts](#telegram-alerts). Both are needed to send.                                                |
 | `TELEGRAM_ALERT_MIN_SEVERITY`, `TELEGRAM_ALERT_CATEGORIES`                         | `warning`, all               | Which server-side events go to Telegram: `info`/`warning`/`critical`; categories `execution,agent,platform,data,lifecycle`.   |
 | `ISOBAR_PASSPHRASE`                                                                | —                            | Owner passphrase for Telegram, sync and the MT5 bridge; also locks synced data. `ALERT_PASSPHRASE` still works.               |
+| `RUNNER_TICK_SECRET`                                                               | —                            | Lets a scheduler run the [always-on runner](#always-on-runner). Unset: no server runner.                                      |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN`                                             | —                            | Upstash Redis for sync and the MT5 bridge (set by Vercel's Upstash integration). `UPSTASH_REDIS_REST_URL`/`_TOKEN` also work. |
 | `GROQ_API_KEY`, `GROQ_MODEL`                                                       | —, best open model           | Free written brief; tried after Claude and Gemini.                                                                            |
 | `GEMINI_API_KEY`, `GEMINI_MODEL`                                                   | —, newest Flash              | Free written brief; tried after Claude.                                                                                       |
@@ -468,6 +486,8 @@ The app deploys to Vercel as is (import the repository, add the environment vari
 | `GET /api/brief`                       | The shared written brief: `{ provider, model, narrative, price, writtenAt, nextAt, error? }`.                                                                                                  |
 | `GET /api/calendar`                    | `{ events, source, fetchedAt, stale, hasActuals, error? }`. Times are epoch milliseconds (UTC).                                                                                                |
 | `GET /api/news`                        | `{ items, source, fetchedAt, stale, configured, error? }`. Each item has `headline`, `source`, `url`, `time` and market `tags`.                                                                |
+| `GET, PUT /api/runner`                 | The always-on runner: `GET` returns its trades, signals, log and alerts; `PUT` sends the runner's settings and a compact account copy. Owner only.                                             |
+| `POST /api/runner/tick`                | One pass of the always-on runner. Needs `Authorization: Bearer <RUNNER_TICK_SECRET>`.                                                                                                          |
 | `GET /api/health`                      | Liveness, transports per symbol, REST poll interval, credit usage, and whether Telegram, the store, the passphrase and the AI brief are set up. Contains no secrets.                           |
 
 Types for these payloads live in [`src/lib/types.ts`](src/lib/types.ts).
@@ -560,7 +580,7 @@ To report a security issue, please open a private advisory on GitHub rather than
 - [x] AI agent: market chat, trades and alerts you confirm, trade review
 - [x] Strategy runner with per-strategy daily rules, and a calendar P&L report
 - [x] Trade rules checked in code before every order, and a Discipline page
-- [ ] Run the strategy runner on the server, so it trades with no tab open
+- [x] Run the strategy runner on the server, so it trades with no tab open
 - [ ] Chat with the agent from Telegram
 - [ ] Shared credit budget in the store so several instances can split one Twelve Data budget
 

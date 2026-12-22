@@ -30,6 +30,7 @@ import { usePrevDay } from "@/hooks/use-prev-day";
 import { readOwnerKey } from "@/hooks/use-owner";
 import { executeClose, executeOpen } from "@/hooks/use-trading";
 import { runnerStore, runnerTick } from "@/hooks/use-runner";
+import { isServerTrade, useServerRunnerSync } from "@/hooks/use-server-runner";
 import { chartDeskTick } from "@/hooks/use-chart-desk";
 import { pnlAt, riskAtEntry } from "@/lib/account";
 import { GOOD_PROFIT_R, PAPER_LOTS, sequenceState } from "@/lib/sequence";
@@ -112,6 +113,7 @@ async function forward(items: AlertItem[]) {
 
 export function PaperEngine() {
   const leader = useLeader();
+  useServerRunnerSync(leader);
   const stream = useMarketStream();
   const cal = useCalendar();
   const [bot] = botStore.use();
@@ -133,6 +135,8 @@ export function PaperEngine() {
       if (u.price === null || !(u.state === "live" || u.state === "delayed")) return;
       for (const p of deskStore.get().open) {
         if (p.symbol !== u.id) continue;
+        // The always-on runner manages its own trades while it is in charge.
+        if (isServerTrade(p) && runnerStore.get().where === "server") continue;
         const hitStop = p.stop !== null && (p.side > 0 ? u.price <= p.stop : u.price >= p.stop);
         const hitTarget = p.target !== null && (p.side > 0 ? u.price >= p.target : u.price <= p.target);
         if (hitStop || hitTarget) executeClose(p, u, hitStop ? "stop" : "target");
@@ -253,15 +257,17 @@ export function PaperEngine() {
           );
       }
 
-      // The strategy runner: each strategy trades gold on its own daily rule.
-      runnerTick({
-        candles: latest.current.runHist.candles,
-        entryBars: { "5m": latest.current.run5.candles },
-        prevDay: latest.current.prevDay,
-        snap: xau,
-        feed: effectiveState(xau, s.connected, now + s.clockSkewMs),
-        now,
-      });
+      // The strategy runner: each strategy trades gold on its own daily rule. Set to the server, the
+      // server trades instead and this tab only shows what it did.
+      if (runnerStore.get().where !== "server")
+        runnerTick({
+          candles: latest.current.runHist.candles,
+          entryBars: { "5m": latest.current.run5.candles },
+          prevDay: latest.current.prevDay,
+          snap: xau,
+          feed: effectiveState(xau, s.connected, now + s.clockSkewMs),
+          now,
+        });
 
       // Lines armed on the Chart desk page fire on a closed 5M bar.
       chartDeskTick(latest.current.run5.candles, xau, effectiveState(xau, s.connected, now + s.clockSkewMs), now);
