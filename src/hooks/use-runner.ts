@@ -2,8 +2,7 @@
 
 import { z } from "zod";
 import { formatNumber } from "@/lib/format";
-import { firstStartDay, RUNNER_LAUNCH, RUNNER_ORIGIN, stillValid, strategyDay } from "@/lib/runner";
-import { runStrategies } from "@/lib/strategies";
+import { firstStartDay, RUNNER_LAUNCH, RUNNER_ORIGIN, runnerSetups, stillValid, strategyDay } from "@/lib/runner";
 import { istDayStart } from "@/lib/time";
 import type { Candle, FeedState, InstrumentSnapshot } from "@/lib/types";
 import { botStore, guardStateStore, logBot, pushAlert, settingsStore } from "./use-account";
@@ -106,6 +105,8 @@ let primed: string | null = null;
 /** One pass of the runner, called by the background engine every couple of seconds. */
 export function runnerTick(input: {
   candles: Candle[];
+  /** Finer bars for setups that enter on a lower timeframe than the runner's (see runnerSetups). */
+  entryBars?: Partial<Record<Runner["tf"], Candle[]>>;
   prevDay: { high: number; low: number } | null;
   snap: InstrumentSnapshot | undefined;
   feed: FeedState;
@@ -118,8 +119,8 @@ export function runnerTick(input: {
   applyFreshStart(r, now);
   if (!r.on || now < r.startDay || candles.length < 60) return;
 
-  const res = runStrategies({ candles, tf: r.tf, decimals: 2, prevDay });
-  const fresh = res.setups.filter(
+  const found = runnerSetups(candles, r.tf, input.entryBars ?? {}, prevDay);
+  const fresh = found.filter(
     (x) => x.status === "active" && x.entry !== null && x.stop !== null && x.target !== null && !r.seen.includes(x.id),
   );
   if (!fresh.length) return;
@@ -130,7 +131,7 @@ export function runnerTick(input: {
   primed = r.tf;
   const price = snap?.price ?? null;
   const live = catchUp
-    ? fresh.filter((x) => now - x.time * 1000 <= (CATCH_UP_BARS + 1) * TF_MS[r.tf] && stillValid(x, price))
+    ? fresh.filter((x) => now - x.time * 1000 <= (CATCH_UP_BARS + 1) * TF_MS[x.tf] && stillValid(x, price))
     : fresh;
   const taken = new Set<string>();
   for (const x of live) {
@@ -167,7 +168,7 @@ export function runnerTick(input: {
         stop: x.stop,
         target: x.target,
         strategy: x.strategy,
-        tf: r.tf,
+        tf: x.tf,
         origin: RUNNER_ORIGIN,
         requested: x.entry,
       },

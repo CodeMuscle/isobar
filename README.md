@@ -149,6 +149,8 @@ MT5 has to be running for the bridge to report; when it stops, pages say **Not r
 
 The live feeds give a few months of candles. For backtests over years, add history in **Sync & connections → Price history**. It is stored in the browser (IndexedDB, in monthly blocks), and the Backtest page's **Imported history** switch runs on it. 1H, 4H and 1D are built from finer bars when you only have those.
 
+Backtests run on 5M, 15M, 1H, 4H or 1D. Liquidity Sweep + MSS and the previous-day reversal enter on 5M, so test them on 5M; the page offers to switch when another timeframe is picked. The live feed holds only a few days of 5M bars, so import 5M history for a longer test. The strategy runner also reads these two setups from 5M bars whatever its own timeframe; before this, on 15M or 1H it never found their entries.
+
 Each backtest result shows:
 
 - **A candle check** of the exact range it ran on: repeated or out-of-order candles, impossible prices and future candles (errors that can make the result wrong), plus missing candles outside the weekend and unusually large candles. It also gives the data source, timeframe, date range and a short data id, so two results can be traced to the same candles.

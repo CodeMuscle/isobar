@@ -37,8 +37,9 @@ import { cn } from "@/lib/utils";
 import { RuleTable } from "./rulebook";
 import { money, pf, rr } from "./strategy-analytics";
 
-type Tf = "1h" | "4h" | "1d";
-const TF_LABEL: Record<Tf, string> = { "1h": "1H", "4h": "4H", "1d": "1D" };
+type Tf = "5m" | "15m" | "1h" | "4h" | "1d";
+const TFS: Tf[] = ["5m", "15m", "1h", "4h", "1d"];
+const TF_LABEL: Record<Tf, string> = { "5m": "5M", "15m": "15M", "1h": "1H", "4h": "4H", "1d": "1D" };
 const when = (ms: number) => `${formatIstDay(ms)}, ${formatIstTime(ms)}`;
 const dateIn = (ms: number) => new Date(ms + 19_800_000).toISOString().slice(0, 10);
 const fromDate = (s: string, end = false) => Date.parse(`${s}T${end ? "23:59:59" : "00:00:00"}+05:30`);
@@ -49,8 +50,8 @@ const REASON = {
   time: "Time exit",
   end: "Still open at end",
 } as const;
-const TF_HIST: Record<Tf, HistTf> = { "1h": "H1", "4h": "H4", "1d": "D1" };
-const TF_SEC: Record<Tf, number> = { "1h": 3600, "4h": 14_400, "1d": 86_400 };
+const TF_HIST: Record<Tf, HistTf> = { "5m": "M5", "15m": "M15", "1h": "H1", "4h": "H4", "1d": "D1" };
+const TF_SEC: Record<Tf, number> = { "5m": 300, "15m": 900, "1h": 3600, "4h": 14_400, "1d": 86_400 };
 const OOS = ["0", "20", "30", "40"] as const;
 type Oos = (typeof OOS)[number];
 
@@ -171,7 +172,8 @@ export function Backtest() {
         slippage: n(cfg.slippage),
       },
       {
-        tf: "1h",
+        // Strategy scans read 5M and 15M as they are; 4H and 1D bars are scanned as 1H was before.
+        tf: tf === "5m" || tf === "15m" ? tf : "1h",
         events: cal.data?.events ?? [],
         onProgress: async (d) => {
           setBusy(d);
@@ -264,7 +266,7 @@ export function Backtest() {
                     setTf(v);
                     setRun(null);
                   }}
-                  options={(["1h", "4h", "1d"] as const).map((t) => ({ id: t, label: TF_LABEL[t] }))}
+                  options={TFS.map((t) => ({ id: t, label: TF_LABEL[t] }))}
                 />
               </div>
               <div className="grid grid-cols-2 gap-6 @max-[420px]:grid-cols-1">
@@ -384,12 +386,29 @@ export function Backtest() {
         </Panel>
         <Panel title="Entry and exit rules">
           {opt ? <RuleTable p={opt.params} /> : <Empty>Pick a strategy.</Empty>}
-          {opt?.params.entry === "scanner" && ENTRY_TF[opt.params.scanner] === "5m" && (
-            <p className="border-amber/40 bg-amber/8 m-0 mt-3 rounded-lg border px-3 py-2 text-[13px]">
-              {opt.params.scanner} enters on 5M bars, and backtests here run on 1H and higher, so it can&apos;t be
-              tested yet. Its live setups and paper trades are on Signals and Strategy analytics.
-            </p>
-          )}
+          {opt?.params.entry === "scanner" &&
+            ENTRY_TF[opt.params.scanner] &&
+            TF_SEC[ENTRY_TF[opt.params.scanner] as Tf] < TF_SEC[tf] && (
+              <p
+                className="border-amber/40 bg-amber/8 m-0 mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-[13px]"
+                data-testid="bt-entry-tf"
+              >
+                <span className="min-w-0 flex-1">
+                  {opt.params.scanner} enters on {TF_LABEL[ENTRY_TF[opt.params.scanner] as Tf]} bars, so on{" "}
+                  {TF_LABEL[tf]} it finds no entries.
+                </span>
+                <button
+                  type="button"
+                  className="min-h-9 rounded-lg border px-3 text-[13px] pointer-coarse:min-h-10"
+                  onClick={() => {
+                    setTf(ENTRY_TF[opt.params.scanner] as Tf);
+                    setRun(null);
+                  }}
+                >
+                  Use {TF_LABEL[ENTRY_TF[opt.params.scanner] as Tf]}
+                </button>
+              </p>
+            )}
           <Note>
             The news filter uses the economic calendar the app has, which covers this week only. Edit these rules in the
             Strategy rulebook.
