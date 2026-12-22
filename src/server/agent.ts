@@ -8,6 +8,8 @@ import {
   type AgentMessage,
   type AgentProvider,
   type AgentReply,
+  type AgentStreamEvent,
+  type OpsContext,
   type Proposal,
   type TradeFocus,
 } from "@/lib/agent";
@@ -30,9 +32,12 @@ import {
 } from "./ai-brief";
 import { getCalendar } from "./calendar/service";
 import { env } from "./env";
+import { kvStatus } from "./kv";
+import { ownerPassphrase } from "./owner";
+import { telegramStatus } from "./telegram";
 import { hub } from "./hub";
 import { logger, redact } from "./log";
-import { notify, openIncident, resolveIncident } from "./notify";
+import { notify, notifyStatus, openIncident, resolveIncident } from "./notify";
 import { getNews } from "./news/service";
 
 const log = logger("agent");
@@ -220,6 +225,14 @@ const TRADE_SYSTEM = `This conversation is about one trade. Call get_trade_detai
 - Never call a setup high probability or give a success percentage unless get_similar_trades has enough trades to back it, and then quote the numbers.
 - When asked for a first summary, use these short sections, each a sentence or two or a few bullets, with the section name in **bold**: Overview, Why it was taken, Entry, Management, Outcome, What could be better, Lessons.`;
 
+/** Added to the system prompt for a conversation about the app's health and the bot's activity. */
+const OPS_SYSTEM = `This conversation is about how the app itself is running: price feeds, the AI providers, Telegram delivery, open incidents, the bot, the strategy runner, alerts and refused orders.
+- Call get_system_health for the server's view and get_activity_log for what this browser recorded, before you answer.
+- Keep apart what is recorded (with its time), what the tools report now, and your interpretation. If a log doesn't cover something, say so; never fill a gap with a guess.
+- Server-side checks run only while the server is running, and the activity log covers only this browser. Say so when it matters.
+- Never ask for, repeat or guess keys, tokens, chat ids or the passphrase.
+- For a problem, say what happened, when, what it affected, whether it is still open, and the next practical step.`;
+
 const fmt = (v: number | null | undefined, d = 2) => (v == null || !Number.isFinite(v) ? null : Number(v.toFixed(d)));
 const ist = (ms: number) => `${formatIstDay(ms)} ${formatIstTime(ms)} IST`;
 
@@ -228,6 +241,7 @@ interface ToolContext {
   proposals: Proposal[];
   now: number;
   focus?: TradeFocus;
+  ops?: OpsContext;
 }
 
 /** The per-trade rules for a possible order, from the browser's settings and the account balance. */
@@ -539,10 +553,85 @@ export async function runTool(name: string, args: Record<string, unknown>, t: To
       });
       return { shown: true, note: "The trader sees a card and must confirm. The alert is not set yet." };
     }
+    case "get_system_health": {
+      const ago = (ms: number | null | undefined) => (ms ? Math.max(0, Math.round((now - ms) / 1000)) : null);
+      const n = notifyStatus();
+      const h = hub().stats();
+      return {
+        checkedAt: ist(now),
+        feeds: hub()
+          .snapshot()
+          .map((s) => ({
+            symbol: s.id,
+            state: s.state,
+            marketOpen: s.marketOpen,
+            lastQuote: s.updatedAt ? ist(s.updatedAt) : null,
+            secondsSinceQuote: ago(s.updatedAt),
+          })),
+        feedServer: { running: h.running, browsersConnected: h.listeners, transports: h.transports },
+        aiProviders: aiProviders().map((p) => ({
+          provider: p,
+          failuresLast10Min: (failures.get(p) ?? []).filter((x) => now - x < WINDOW_MS).length,
+        })),
+        telegram: {
+          configured: telegramStatus().configured,
+          minimumSeverity: n.minSeverity,
+          categories: n.categories,
+          openIncidents: n.incidents.map((i) => ({ ...i, since: ist(i.since) })),
+          recentDeliveries: n.recent.slice(0, 12).map((d) => ({
+            time: ist(d.time),
+            title: d.title,
+            severity: d.severity,
+            status: d.status,
+            ...(d.error ? { error: d.error.slice(0, 120) } : {}),
+          })),
+        },
+        syncStore: kvStatus().configured ? "set up" : "not set up",
+        ownerPassphrase: ownerPassphrase() ? "set" : "not set",
+        note: "The server keeps these in memory: they cover this server instance since it last started.",
+      };
+    }
+    case "get_activity_log": {
+      if (!t.ops) return { error: "This conversation has no activity log; it is only sent for system conversations" };
+      const line = (x: { time: number; level: string; msg: string }) => ({
+        time: ist(x.time),
+        level: x.level,
+        text: x.msg,
+      });
+      const { bot, runner, alerts, refused } = t.ops;
+      return {
+        bot: { status: bot.status, autoTrade: bot.autoTrade, recent: bot.log.map(line) },
+        strategyRunner: { on: runner.on, recent: runner.log.map(line) },
+        alerts: alerts.map((a) => ({
+          time: ist(a.time),
+          type: a.type,
+          text: a.message,
+          telegram: a.telegram ?? "not sent",
+        })),
+        refusedOrders: refused.map((r) => ({ time: ist(r.time), symbol: r.symbol, reason: r.note })),
+        note: "Recorded in the owner's browser, newest first. Only this browser's activity is here.",
+      };
+    }
     default:
       return { error: `Unknown tool ${name}` };
   }
 }
+
+/** Tools for a conversation about the app's health and activity. */
+export const OPS_TOOLS: ToolDef[] = [
+  {
+    name: "get_system_health",
+    description:
+      "The server's view now: each price feed's state and last quote, the AI providers and their recent failures, Telegram set-up, open incidents and recent Telegram deliveries. No secrets.",
+    parameters: noParams,
+  },
+  {
+    name: "get_activity_log",
+    description:
+      "What the owner's browser recorded: the bot's and the strategy runner's recent log lines, recent alerts with their Telegram delivery, and orders the checks refused.",
+    parameters: noParams,
+  },
+];
 
 // ---------- provider-neutral loop ----------
 
@@ -834,8 +923,13 @@ const clip = (v: unknown) => {
   return s.length > 12_000 ? JSON.stringify({ truncated: true, partial: s.slice(0, 12_000) }) : s;
 };
 
-async function converse(session: Session, ctx: AgentContext, now: number, focus?: TradeFocus) {
-  const t: ToolContext = { ctx, proposals: [], now, focus };
+async function converse(
+  session: Session,
+  ctx: AgentContext,
+  now: number,
+  extra: { focus?: TradeFocus; ops?: OpsContext; onEvent?: (e: AgentStreamEvent) => void } = {},
+) {
+  const t: ToolContext = { ctx, proposals: [], now, focus: extra.focus, ops: extra.ops };
   const used: string[] = [];
   let text = "";
   for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -845,6 +939,7 @@ async function converse(session: Session, ctx: AgentContext, now: number, focus?
     const results = await Promise.all(
       step.calls.slice(0, 6).map(async (call) => {
         used.push(call.name);
+        extra.onEvent?.({ type: "tool", tool: call.name });
         const out = await runTool(call.name, call.args, t).catch((e: unknown) => {
           log.warn("tool failed", { tool: call.name, error: redact(e instanceof Error ? e.message : String(e)) });
           return { error: "That tool failed" };
@@ -864,7 +959,14 @@ export async function askAgent(
   messages: AgentMessage[],
   ctx: AgentContext,
   now = Date.now(),
-  opts: { focus?: TradeFocus; provider?: AgentProvider } = {},
+  opts: {
+    focus?: TradeFocus;
+    provider?: AgentProvider;
+    scope?: "system";
+    ops?: OpsContext;
+    /** Progress as it happens, for a streamed reply. */
+    onEvent?: (e: AgentStreamEvent) => void;
+  } = {},
 ): Promise<AgentReply | { error: string; status: number }> {
   const available = aiProviders();
   if (!available.length) return { error: "No AI provider key is set on the server", status: 503 };
@@ -874,14 +976,20 @@ export async function askAgent(
       ? [opts.provider, ...available.filter((p) => p !== opts.provider)]
       : available;
   const base = SYSTEM.replace("{{now}}", ist(now));
-  const system = opts.focus ? `${base}\n\n${TRADE_SYSTEM}` : base;
-  const toolDefs = opts.focus ? [...TRADE_TOOLS, ...TOOLS] : TOOLS;
+  const ops = opts.scope === "system";
+  const system = opts.focus ? `${base}\n\n${TRADE_SYSTEM}` : ops ? `${base}\n\n${OPS_SYSTEM}` : base;
+  const toolDefs = opts.focus ? [...TRADE_TOOLS, ...TOOLS] : ops ? [...OPS_TOOLS, ...TOOLS] : TOOLS;
   const errors: string[] = [];
   const failed: { provider: AgentProvider; error: string }[] = [];
   for (const provider of providers) {
     try {
+      opts.onEvent?.({ type: "provider", provider });
       const session = await SESSIONS[provider](system, messages, toolDefs);
-      const out = await converse(session, ctx, now, opts.focus);
+      const out = await converse(session, ctx, now, {
+        focus: opts.focus,
+        ops: ops ? opts.ops : undefined,
+        onEvent: opts.onEvent,
+      });
       if (!out.text && !out.proposals.length) throw new ProviderError(`${provider} gave an empty answer`);
       log.info("agent answered", {
         provider,
@@ -889,6 +997,8 @@ export async function askAgent(
         tools: out.tools.length,
         proposals: out.proposals.length,
       });
+      // Doesn't wait for Telegram: a resolved incident is sent in the background.
+      providerWorked(provider);
       return {
         reply: out.text || "I've put the suggestion below for you to confirm or dismiss.",
         proposals: out.proposals,
@@ -897,8 +1007,6 @@ export async function askAgent(
         model: session.model,
         ...(failed.length ? { fallbackFrom: failed } : {}),
       };
-      // Reported after the reply is built, so a slow Telegram never delays it.
-      providerWorked(provider);
     } catch (e) {
       const why = e instanceof ProviderError ? e.message : "The agent failed";
       errors.push(why);
@@ -912,7 +1020,7 @@ export async function askAgent(
     severity: "warning",
     title: "AI agent failure",
     fields: [
-      ["Agent", opts.focus ? "Trade conversation" : "AI agent"],
+      ["Agent", opts.focus ? "Trade conversation" : ops ? "System conversation" : "AI agent"],
       ["Providers tried", providers.join(", ")],
       ["Event", "Every provider failed for one question"],
       ["Reason", errors.join(" · ").slice(0, 280)],
