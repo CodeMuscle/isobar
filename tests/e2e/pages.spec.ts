@@ -4,6 +4,15 @@ const LIVE = "http://127.0.0.1:3100";
 
 /** Every sidebar page. The first test checks this list against the sidebar itself. */
 const ROUTES = [
+  "/what-if",
+  "/signal-funnel",
+  "/time-machine",
+  "/market-weather",
+  "/strategy-overlap",
+  "/pnl",
+  "/strategy-edge",
+  "/chart-desk",
+  "/schedules",
   "/",
   "/gold-charts",
   "/ai-brief",

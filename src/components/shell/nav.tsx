@@ -287,6 +287,95 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    label: "Insights (preview)",
+    items: [
+      {
+        href: "/what-if",
+        label: "Rulebook what-if",
+        icon: (
+          <>
+            <path d="M5 4h10l4 4v12H5z" />
+            <path d="M9 12h6M9 16h4M15 4v4h4" />
+          </>
+        ),
+      },
+      {
+        href: "/signal-funnel",
+        label: "Signal funnel",
+        icon: <path d="M4 5h16l-6 7v6l-4 2v-8z" />,
+      },
+      {
+        href: "/time-machine",
+        label: "Time machine",
+        icon: (
+          <>
+            <path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5" />
+            <path d="M4 4v4.5h4.5M12 8v4l3 2" />
+          </>
+        ),
+      },
+      {
+        href: "/market-weather",
+        label: "Market weather",
+        icon: (
+          <>
+            <path d="M7 18h10a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.6 1.5A3.3 3.3 0 0 0 7 18z" />
+          </>
+        ),
+      },
+      {
+        href: "/strategy-overlap",
+        label: "Strategy overlap",
+        icon: (
+          <>
+            <circle cx="9" cy="12" r="5" />
+            <circle cx="15" cy="12" r="5" />
+          </>
+        ),
+      },
+      {
+        href: "/pnl",
+        label: "P&L dashboard",
+        icon: (
+          <>
+            <rect x="4" y="4" width="16" height="16" rx="2" />
+            <path d="M8 8h2v2H8zM14 8h2v2h-2zM8 14h2v2H8zM14 14h2v2h-2z" />
+          </>
+        ),
+      },
+      {
+        href: "/strategy-edge",
+        label: "Strategy edge",
+        icon: (
+          <>
+            <path d="M4 19h16" />
+            <path d="M7 15l4-5 3 3 5-7" />
+          </>
+        ),
+      },
+      {
+        href: "/chart-desk",
+        label: "Chart desk",
+        icon: (
+          <>
+            <path d="M4 20h16M6 16V9M12 16V5M18 16v-5" />
+            <path d="M3 12h18" strokeDasharray="2 2" />
+          </>
+        ),
+      },
+      {
+        href: "/schedules",
+        label: "Saved setups & schedules",
+        icon: (
+          <>
+            <circle cx="12" cy="13" r="7" />
+            <path d="M12 10v3l2 1.5M9 3h6" />
+          </>
+        ),
+      },
+    ],
+  },
+  {
     label: "Setup",
     items: [
       {

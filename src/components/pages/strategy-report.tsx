@@ -41,6 +41,7 @@ import {
   type Verdict,
 } from "@/lib/runner";
 import { STRATEGY_NAMES } from "@/lib/strategies";
+import { DayHistory } from "./day-history";
 import { formatIstDate, formatIstTime, istDayStart, istFields } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
@@ -93,6 +94,11 @@ export function StrategyReport() {
   const [pick, setPick] = useState<string>("all");
   const [monthPick, setMonth] = useState<number | null>(null);
   const [yearPick, setYear] = useState<number | null>(null);
+  const [historyDay, setHistoryDay] = useState<number | null>(null);
+  const pickDay = (d: number) => {
+    setHistoryDay(d);
+    document.getElementById("day-history")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const month = monthPick ?? monthKey(now);
   const year = yearPick ?? istFields(now).getUTCFullYear();
@@ -190,9 +196,20 @@ export function StrategyReport() {
         {!ready ? null : view === "monthly" ? (
           <YearGrid year={year} setYear={setYear} trades={shown} now={now} />
         ) : (
-          <MonthCalendar month={month} setMonth={setMonth} trades={shown} now={now} weekly={view === "weekly"} />
+          <MonthCalendar
+            month={month}
+            setMonth={setMonth}
+            trades={shown}
+            now={now}
+            weekly={view === "weekly"}
+            onPick={pickDay}
+          />
         )}
       </Panel>
+
+      <div id="day-history" className="scroll-mt-20">
+        {ready && <DayHistory trades={shown} day={historyDay} setDay={setHistoryDay} now={now} />}
+      </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-6 @max-[1100px]:grid-cols-1">
         <Panel title="What to keep, watch or remove">
@@ -340,12 +357,15 @@ function MonthCalendar({
   trades,
   now,
   weekly,
+  onPick,
 }: {
   month: number;
   setMonth: (m: number) => void;
   trades: ClosedTrade[];
   now: number;
   weekly: boolean;
+  /** Opens a day in the day-by-day history. */
+  onPick?: (day: number) => void;
 }) {
   const days = bucketize(trades, dayKey);
   const weeks = bucketize(trades, weekKey);
@@ -381,7 +401,7 @@ function MonthCalendar({
                     role="cell"
                     key={d}
                     className={cn(
-                      "flex min-h-[78px] min-w-0 flex-col items-start gap-0.5 overflow-hidden rounded-lg border p-2 @max-[640px]:min-h-[56px] @max-[640px]:p-1",
+                      "relative flex min-h-[78px] min-w-0 flex-col items-start gap-0.5 overflow-hidden rounded-lg border p-2 @max-[640px]:min-h-[56px] @max-[640px]:p-1",
                       !sameMonth(d, month) && "opacity-35",
                       dayTone(b?.pnl),
                       d === today && "ring-primary ring-2",
@@ -389,6 +409,14 @@ function MonthCalendar({
                     aria-label={`${formatIstDate(d)}: ${b ? `${money(b.pnl)}, ${b.trades} trades` : "no trades"}`}
                   >
                     <span className="text-muted-foreground num text-xs">{dayNum(d)}</span>
+                    {b && onPick && (
+                      <button
+                        type="button"
+                        onClick={() => onPick(d)}
+                        className="focus-visible:ring-ring absolute inset-0 rounded-lg focus-visible:ring-2 focus-visible:outline-none"
+                        aria-label={`Open ${formatIstDate(d)} in the day-by-day history`}
+                      />
+                    )}
                     {b && (
                       <>
                         <span className={cn("num w-full text-sm font-medium whitespace-nowrap", tone(b.pnl))}>
