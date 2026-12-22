@@ -157,7 +157,13 @@ test("a system conversation shows its steps while it works, then answers from he
   const working = page.getByTestId("agent-working");
   await expect(working).toContainText("is checking", { timeout: 15_000 });
   await expect(working.getByText("System health")).toBeVisible();
+  // The answer appears word by word before it is complete.
+  const writing = page.getByTestId("agent-writing");
+  await expect(writing).toContainText("Recorded:", { timeout: 15_000 });
+  await expect(writing).toContainText("is writing…");
+  await expect(writing).not.toContainText("Last refused order");
   await expect(page.getByText(/Recorded: the gold feed is \*?\*?live/)).toBeVisible({ timeout: 15_000 });
+  await expect(writing).toHaveCount(0);
   await expect(page.getByText("Last refused order: Reward-to-risk rule failed: About 1:1.3")).toBeVisible();
   await expect(working).toHaveCount(0);
   // Filed under System, titled from the question.

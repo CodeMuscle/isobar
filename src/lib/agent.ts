@@ -230,6 +230,10 @@ export const TOOL_LABELS: Record<string, string> = {
 export type AgentStreamEvent =
   | { type: "provider"; provider: AgentProvider }
   | { type: "tool"; tool: string }
+  /** The next words of the reply, as the model writes them. */
+  | { type: "text"; text: string }
+  /** Drop the words streamed so far (they led to a tool call, or the provider failed part-way). */
+  | { type: "reset" }
   | { type: "done"; reply: AgentReply }
   | { type: "error"; error: string; status: number };
 

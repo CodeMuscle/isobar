@@ -116,10 +116,7 @@ export function ChatThread({
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   /** What the agent is doing right now, from the streamed progress events. */
-  const [progress, setProgress] = useState<{ provider: AgentProvider | null; tools: string[] }>({
-    provider: null,
-    tools: [],
-  });
+  const [progress, setProgress] = useState<Progress>({ provider: null, tools: [], text: "" });
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const busyRef = useRef(false);
@@ -128,6 +125,12 @@ export function ChatThread({
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [items.length, busy, conversationId]);
+
+  // While the reply is written, follow it, unless the reader scrolled up to read something else.
+  useEffect(() => {
+    const el = listRef.current;
+    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 120) el.scrollTop = el.scrollHeight;
+  }, [progress.text]);
 
   const send = async (text: string) => {
     const content = text.trim().slice(0, AGENT_MAX_CHARS);
@@ -138,7 +141,7 @@ export function ChatThread({
     setError(null);
     appendTo(conversationId, { role: "user", content });
     setBusy(true);
-    setProgress({ provider: null, tools: [] });
+    setProgress({ provider: null, tools: [], text: "" });
     try {
       let focus;
       if (c.kind === "trade" && c.tradeId) {
@@ -173,10 +176,14 @@ export function ChatThread({
         const r = await readReply(res, (e) =>
           setProgress((p) =>
             e.type === "provider"
-              ? { provider: e.provider, tools: [] }
+              ? { provider: e.provider, tools: [], text: "" }
               : e.type === "tool"
                 ? { ...p, tools: [...p.tools, e.tool] }
-                : p,
+                : e.type === "text"
+                  ? { ...p, text: p.text + e.text }
+                  : e.type === "reset"
+                    ? { ...p, text: "" }
+                    : p,
           ),
         );
         if ("error" in r) throw new AgentFailed(r.error);
@@ -357,9 +364,30 @@ async function readReply(
   }
 }
 
-/** Shows what the agent is doing while it works, step by step. */
-function Working({ progress }: { progress: { provider: AgentProvider | null; tools: string[] } }) {
+interface Progress {
+  provider: AgentProvider | null;
+  tools: string[];
+  /** The reply so far, word by word as the model writes it. */
+  text: string;
+}
+
+/** Shows what the agent is doing while it works, step by step, then its reply as it is written. */
+function Working({ progress }: { progress: Progress }) {
   const last = progress.tools[progress.tools.length - 1];
+  const name = progress.provider ? (PROVIDER_NAMES[progress.provider] ?? progress.provider) : "";
+  if (progress.text)
+    return (
+      <div className="grid max-w-[min(100%,720px)] gap-2.5" data-testid="agent-writing">
+        {/* Screen readers hear the finished reply once, not every word: this part is hidden from them. */}
+        <div className="grid gap-2 text-sm leading-relaxed text-pretty" aria-hidden="true">
+          <Rich text={progress.text} />
+        </div>
+        <p className="text-muted-foreground m-0 flex items-center gap-2 text-xs" role="status">
+          <span className="bg-primary inline-block size-2 animate-pulse rounded-full motion-reduce:animate-none" />
+          {name} is writing…
+        </p>
+      </div>
+    );
   return (
     <div className="grid max-w-md gap-2" role="status" data-testid="agent-working">
       <p className="text-muted-foreground m-0 flex items-center gap-2 text-[13px]">
