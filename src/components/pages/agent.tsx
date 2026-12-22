@@ -29,11 +29,20 @@ const PROMPTS = [
   "Set an alert for gold breaking above today's high.",
 ];
 
-type Filter = "all" | "general" | "trade" | "archived";
+/** Starting questions for a conversation about the app itself. */
+const SYSTEM_PROMPTS = [
+  "Is everything running properly right now?",
+  "Why were trades skipped or refused today?",
+  "Have any Telegram alerts failed to send?",
+  "What has the strategy runner done today?",
+];
+
+type Filter = "all" | "general" | "trade" | "system" | "archived";
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "general", label: "General" },
   { id: "trade", label: "Trades" },
+  { id: "system", label: "System" },
   { id: "archived", label: "Archived" },
 ];
 
@@ -93,6 +102,7 @@ function Workspace({
   const active = chats.conversations.find((c) => c.id === activeId) ?? null;
 
   const start = () => setSelected(newConversation("general"));
+  const startSystem = () => setSelected(newConversation("system", { title: "System check" }));
 
   return (
     <div className="bg-card shadow-card grid min-h-[min(72dvh,760px)] grid-cols-[300px_minmax(0,1fr)] overflow-hidden rounded-xl border @max-[860px]:grid-cols-1">
@@ -101,13 +111,23 @@ function Workspace({
         className="flex min-h-0 flex-col border-r @max-[860px]:max-h-[340px] @max-[860px]:border-r-0 @max-[860px]:border-b"
       >
         <div className="grid gap-2 border-b p-3">
-          <button
-            type="button"
-            onClick={start}
-            className="bg-primary text-primary-foreground min-h-10 rounded-lg px-3 text-sm font-medium"
-          >
-            New conversation
-          </button>
+          <div className="grid grid-cols-[1fr_auto] gap-2">
+            <button
+              type="button"
+              onClick={start}
+              className="bg-primary text-primary-foreground min-h-10 rounded-lg px-3 text-sm font-medium"
+            >
+              New conversation
+            </button>
+            <button
+              type="button"
+              onClick={startSystem}
+              title="Ask about feeds, alerts, Telegram, the bot and the strategy runner"
+              className="hover:bg-accent min-h-10 rounded-lg border px-3 text-sm"
+            >
+              System check
+            </button>
+          </div>
           <label className="sr-only" htmlFor="chat-search">
             Search conversations
           </label>
@@ -163,8 +183,11 @@ function Workspace({
                   )}
                 >
                   <span className="flex items-center gap-2">
-                    <Chip tone={c.kind === "trade" ? "amber" : "muted"} className="flex-none">
-                      {c.kind === "trade" ? "Trade" : "General"}
+                    <Chip
+                      tone={c.kind === "trade" ? "amber" : c.kind === "system" ? "blue" : "muted"}
+                      className="flex-none"
+                    >
+                      {c.kind === "trade" ? "Trade" : c.kind === "system" ? "System" : "General"}
                     </Chip>
                     <span className="truncate text-[13px] font-medium">{c.title}</span>
                   </span>
@@ -187,7 +210,7 @@ function Workspace({
               conversationId={active.id}
               ownerKey={ownerKey}
               providers={providers}
-              prompts={active.kind === "general" ? PROMPTS : []}
+              prompts={active.kind === "general" ? PROMPTS : active.kind === "system" ? SYSTEM_PROMPTS : []}
               className="min-h-0 flex-1"
               listClassName="h-[min(56dvh,600px)] @max-[860px]:h-[52dvh]"
             />

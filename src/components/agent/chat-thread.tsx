@@ -6,11 +6,19 @@ import { useMarketStream } from "@/hooks/market-stream";
 import { useCalendar } from "@/hooks/use-calendar";
 import { addPriceAlert, alertsStore, guardStateStore } from "@/hooks/use-account";
 import { buildContext, historyFor, type Card, type ChatItem } from "@/hooks/use-agent";
-import { appendTo, buildTradeFocus, chatsStore, findTrade, getConversation, updateCardIn } from "@/hooks/use-chats";
+import {
+  appendTo,
+  buildOps,
+  buildTradeFocus,
+  chatsStore,
+  findTrade,
+  getConversation,
+  updateCardIn,
+} from "@/hooks/use-chats";
 import { deskStore } from "@/hooks/use-desk";
 import { errorOf, ownerFetch, useOwnerKey, writeOwnerKey } from "@/hooks/use-owner";
 import { executeClose, executeOpen } from "@/hooks/use-trading";
-import { AGENT_MAX_CHARS, TOOL_LABELS, type AgentProvider, type AgentReply } from "@/lib/agent";
+import { AGENT_MAX_CHARS, TOOL_LABELS, type AgentProvider, type AgentReply, type AgentStreamEvent } from "@/lib/agent";
 import { effectiveState, isUsable } from "@/lib/freshness";
 import { formatNumber } from "@/lib/format";
 import { instrumentMeta } from "@/lib/instruments";
@@ -107,6 +115,11 @@ export function ChatThread({
   const calendar = useCalendar();
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  /** What the agent is doing right now, from the streamed progress events. */
+  const [progress, setProgress] = useState<{ provider: AgentProvider | null; tools: string[] }>({
+    provider: null,
+    tools: [],
+  });
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const busyRef = useRef(false);
@@ -125,6 +138,7 @@ export function ChatThread({
     setError(null);
     appendTo(conversationId, { role: "user", content });
     setBusy(true);
+    setProgress({ provider: null, tools: [] });
     try {
       let focus;
       if (c.kind === "trade" && c.tradeId) {
@@ -141,6 +155,8 @@ export function ChatThread({
             context: buildContext(stream.instruments, calendar.data?.events ?? []),
             focus,
             provider: chatsStore.get().provider ?? undefined,
+            ...(c.kind === "system" ? { scope: "system", ops: buildOps() } : {}),
+            stream: true,
           }),
         },
         ownerKey,
@@ -154,7 +170,16 @@ export function ChatThread({
               : await errorOf(res),
         );
       } else {
-        const r = (await res.json()) as AgentReply;
+        const r = await readReply(res, (e) =>
+          setProgress((p) =>
+            e.type === "provider"
+              ? { provider: e.provider, tools: [] }
+              : e.type === "tool"
+                ? { ...p, tools: [...p.tools, e.tool] }
+                : p,
+          ),
+        );
+        if ("error" in r) throw new AgentFailed(r.error);
         appendTo(conversationId, {
           role: "assistant",
           content: r.reply,
@@ -171,9 +196,11 @@ export function ChatThread({
       }
     } catch (e) {
       setError(
-        e instanceof Error && e.message === "gone"
-          ? "This trade is no longer in the paper desk, so the agent can't read it."
-          : "Can't reach the app server. Check your connection and try again.",
+        e instanceof AgentFailed
+          ? e.message
+          : e instanceof Error && e.message === "gone"
+            ? "This trade is no longer in the paper desk, so the agent can't read it."
+            : "Can't reach the app server. Check your connection and try again.",
       );
     }
     busyRef.current = false;
@@ -227,7 +254,7 @@ export function ChatThread({
         ) : (
           items.map((m) => <Message key={m.id} m={m} conversationId={conversationId} />)
         )}
-        {busy && <Loading label="The agent is reading the data…" rows={3} className="max-w-md" />}
+        {busy && <Working progress={progress} />}
       </div>
       {error && (
         <div className="px-5">
@@ -267,7 +294,11 @@ export function ChatThread({
             }
           }}
           placeholder={
-            convo.kind === "trade" ? "Ask about this trade…" : "Ask about gold, a trade idea, or your results…"
+            convo.kind === "trade"
+              ? "Ask about this trade…"
+              : convo.kind === "system"
+                ? "Ask about feeds, alerts, the bot or Telegram…"
+                : "Ask about gold, a trade idea, or your results…"
           }
           className="bg-background focus-visible:border-ring min-h-11 min-w-0 flex-1 resize-none rounded-lg border px-3 py-2.5 text-sm outline-none"
         />
@@ -293,6 +324,62 @@ export function ChatThread({
         )}
       </form>
     </section>
+  );
+}
+
+class AgentFailed extends Error {}
+
+/**
+ * Reads a streamed reply: progress events while the agent works, then the reply.
+ * A server that answers with plain JSON (an older one, or an error before streaming) works too.
+ */
+async function readReply(
+  res: Response,
+  onEvent: (e: AgentStreamEvent) => void,
+): Promise<AgentReply | { error: string }> {
+  if (!res.headers.get("content-type")?.includes("ndjson") || !res.body) return (await res.json()) as AgentReply;
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    buf += dec.decode(value, { stream: !done });
+    const lines = buf.split("\n");
+    buf = done ? "" : (lines.pop() ?? "");
+    for (const l of lines) {
+      if (!l.trim()) continue;
+      const e = JSON.parse(l) as AgentStreamEvent;
+      if (e.type === "done") return e.reply;
+      if (e.type === "error") return { error: e.error };
+      onEvent(e);
+    }
+    if (done) return { error: "The answer was cut off. Try again." };
+  }
+}
+
+/** Shows what the agent is doing while it works, step by step. */
+function Working({ progress }: { progress: { provider: AgentProvider | null; tools: string[] } }) {
+  const last = progress.tools[progress.tools.length - 1];
+  return (
+    <div className="grid max-w-md gap-2" role="status" data-testid="agent-working">
+      <p className="text-muted-foreground m-0 flex items-center gap-2 text-[13px]">
+        <span className="bg-primary inline-block size-2 animate-pulse rounded-full motion-reduce:animate-none" />
+        {!progress.provider
+          ? "Starting…"
+          : last
+            ? `${PROVIDER_NAMES[progress.provider] ?? progress.provider} is checking ${(TOOL_LABELS[last] ?? last).toLowerCase()}…`
+            : `${PROVIDER_NAMES[progress.provider] ?? progress.provider} is thinking…`}
+      </p>
+      {progress.tools.length > 0 && (
+        <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0" aria-label="Steps so far">
+          {progress.tools.map((t, i) => (
+            <li key={i}>
+              <Chip>{TOOL_LABELS[t] ?? t}</Chip>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

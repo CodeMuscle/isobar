@@ -119,3 +119,50 @@ test("the assistant and a trade's detail fit a phone", async ({ page }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test("a system conversation shows its steps while it works, then answers from health and activity", async ({
+  page,
+}) => {
+  await page.goto(`${LIVE}/agent`);
+  await page.evaluate((p) => {
+    localStorage.setItem("isobar.alert-passphrase", p);
+    localStorage.removeItem("isobar.chats.v1");
+    localStorage.setItem(
+      "isobar.exec.v1",
+      JSON.stringify({
+        orders: [
+          {
+            id: "o1",
+            time: Date.now() - 60_000,
+            ticket: "—",
+            symbol: "XAUUSD",
+            side: 1,
+            kind: "open",
+            lots: 0.5,
+            requested: 4000,
+            fill: null,
+            spread: null,
+            quoteAgeMs: null,
+            status: "rejected",
+            note: "Reward-to-risk rule failed: About 1:1.3",
+          },
+        ],
+        mods: [],
+      }),
+    );
+  }, PASS);
+  await page.reload();
+  await page.getByRole("button", { name: "System check" }).click();
+  await page.getByRole("button", { name: "Is everything running properly right now?" }).click();
+  const working = page.getByTestId("agent-working");
+  await expect(working).toContainText("is checking", { timeout: 15_000 });
+  await expect(working.getByText("System health")).toBeVisible();
+  await expect(page.getByText(/Recorded: the gold feed is \*?\*?live/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Last refused order: Reward-to-risk rule failed: About 1:1.3")).toBeVisible();
+  await expect(working).toHaveCount(0);
+  // Filed under System, titled from the question.
+  await page.getByRole("button", { name: "System", exact: true }).click();
+  await expect(page.getByRole("complementary", { name: "Conversations" })).toContainText(
+    "Is everything running properly right now?",
+  );
+});

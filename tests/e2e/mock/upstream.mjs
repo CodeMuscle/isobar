@@ -109,6 +109,30 @@ function agentTurn(messages) {
   });
   const last = messages[messages.length - 1];
   const aboutTrade = String(messages[0]?.content ?? "").includes("This conversation is about one trade");
+  const aboutSystem = String(messages[0]?.content ?? "").includes("This conversation is about how the app itself");
+  if (aboutSystem) {
+    if (last?.role === "tool") {
+      const results = messages.filter((m) => m.role === "tool").map((m) => JSON.parse(m.content));
+      const health = results.find((r) => r && r.feeds);
+      const activity = results.find((r) => r && r.bot);
+      const gold = health?.feeds?.find((f) => f.symbol === "XAUUSD");
+      const refused = activity?.refusedOrders?.[0];
+      return reply({
+        content: [
+          `Recorded: the gold feed is **${gold?.state ?? "unknown"}**.`,
+          `Telegram: ${health?.telegram?.configured ? "set up" : "not set up"}, ${health?.telegram?.openIncidents?.length ?? 0} open incidents.`,
+          refused ? `Last refused order: ${refused.reason}` : "No refused orders recorded.",
+        ].join("\n\n"),
+      });
+    }
+    return reply({
+      content: "",
+      tool_calls: [
+        { id: "s1", type: "function", function: { name: "get_system_health", arguments: "{}" } },
+        { id: "s2", type: "function", function: { name: "get_activity_log", arguments: "{}" } },
+      ],
+    });
+  }
   if (aboutTrade) {
     if (last?.role === "tool") {
       const results = messages.filter((m) => m.role === "tool").map((m) => JSON.parse(m.content));
@@ -279,7 +303,11 @@ const server = http.createServer((req, res) => {
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
       const body = JSON.parse(raw || "{}");
-      if (body.tools) return send(agentTurn(body.messages ?? []));
+      if (body.tools) {
+        // System conversations answer slowly, so the progress shown while the agent works can be tested.
+        const slow = String(body.messages?.[0]?.content ?? "").includes("how the app itself");
+        return setTimeout(() => send(agentTurn(body.messages ?? [])), slow ? 900 : 0);
+      }
       groqBrief();
     });
     return;

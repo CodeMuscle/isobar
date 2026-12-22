@@ -1,17 +1,18 @@
 "use client";
 
 import { z } from "zod";
-import { AI_PROVIDERS, type TradeEvent, type TradeFocus } from "@/lib/agent";
+import { AI_PROVIDERS, type OpsContext, type TradeEvent, type TradeFocus } from "@/lib/agent";
 import type { ClosedTrade, Position } from "@/lib/desk";
 import { formatNumber } from "@/lib/format";
 import { instrumentMeta } from "@/lib/instruments";
 import { agentStore, chatItemSchema, type Card, type ChatItem } from "./use-agent";
-import { botStore } from "./use-account";
+import { alertsStore, botStore, execStore } from "./use-account";
 import { deskStore } from "./use-desk";
 import { localStore } from "./use-local";
 import { runnerStore } from "./use-runner";
 
-export const CHAT_KINDS = ["general", "trade"] as const;
+/** General chat, one trade, or the app itself (feeds, AI, Telegram, the bot and the runner). */
+export const CHAT_KINDS = ["general", "trade", "system"] as const;
 export type ChatKind = (typeof CHAT_KINDS)[number];
 
 const conversationSchema = z.object({
@@ -81,6 +82,31 @@ const trim = (list: Conversation[]) => {
   return sorted.slice(0, MAX_CONVERSATIONS);
 };
 
+/** What this browser recorded about the bot, the runner, alerts and refused orders, for a system conversation. */
+export function buildOps(): OpsContext {
+  const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+  const line = (x: { time: number; level: "info" | "warn" | "error"; msg: string }) => ({
+    time: x.time,
+    level: x.level,
+    msg: clip(x.msg, 300),
+  });
+  const bot = botStore.get();
+  const runner = runnerStore.get();
+  return {
+    bot: { status: bot.status, autoTrade: bot.autoTrade, log: bot.log.slice(0, 40).map(line) },
+    runner: { on: runner.on, log: runner.log.slice(0, 40).map(line) },
+    alerts: alertsStore
+      .get()
+      .items.slice(0, 40)
+      .map((a) => ({ time: a.time, type: a.type, message: clip(a.message, 300), telegram: a.tg })),
+    refused: execStore
+      .get()
+      .orders.filter((o) => o.status === "rejected")
+      .slice(0, 20)
+      .map((o) => ({ time: o.time, symbol: o.symbol.slice(0, 10), note: clip(o.note, 300) })),
+  };
+}
+
 export function newConversation(kind: ChatKind, opts: { tradeId?: string; title?: string } = {}): string {
   const id = crypto.randomUUID();
   const now = Date.now();
@@ -124,7 +150,7 @@ export function appendTo(id: string, item: Omit<ChatItem, "id" | "time">) {
   patch(id, (c) => ({
     ...c,
     // A general conversation is named after its first question.
-    title: c.kind === "general" && !c.items.length && item.role === "user" ? titleFrom(item.content) : c.title,
+    title: c.kind !== "trade" && !c.items.length && item.role === "user" ? titleFrom(item.content) : c.title,
     updatedAt: now,
     items: [...c.items, { ...item, id: crypto.randomUUID(), time: now }].slice(-MAX_ITEMS),
   }));

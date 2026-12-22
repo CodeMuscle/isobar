@@ -116,6 +116,37 @@ export const tradeFocusSchema = z.object({
 });
 export type TradeFocus = z.infer<typeof tradeFocusSchema>;
 
+const logLine = z.object({
+  time: z.number(),
+  level: z.enum(["info", "warn", "error"]),
+  msg: z.string().max(300),
+});
+
+/**
+ * What the browser recorded about the bot, the strategy runner, alerts and refused orders.
+ * Sent only for a system conversation; all of it is already in this browser.
+ */
+export const opsContextSchema = z.object({
+  bot: z.object({
+    status: z.enum(["running", "paused", "stopped"]),
+    autoTrade: z.boolean(),
+    log: z.array(logLine).max(40),
+  }),
+  runner: z.object({ on: z.boolean(), log: z.array(logLine).max(40) }),
+  alerts: z
+    .array(
+      z.object({
+        time: z.number(),
+        type: z.string().max(30),
+        message: z.string().max(300),
+        telegram: z.enum(["sent", "failed"]).optional(),
+      }),
+    )
+    .max(40),
+  refused: z.array(z.object({ time: z.number(), symbol: z.string().max(10), note: z.string().max(300) })).max(20),
+});
+export type OpsContext = z.infer<typeof opsContextSchema>;
+
 export const agentRequestSchema = z.object({
   messages: z.array(agentMessageSchema).min(1).max(AGENT_MAX_MESSAGES),
   context: agentContextSchema,
@@ -123,6 +154,11 @@ export const agentRequestSchema = z.object({
   focus: tradeFocusSchema.optional(),
   /** The provider to try first. The others are tried after it, and the reply says so. */
   provider: z.enum(AI_PROVIDERS).optional(),
+  /** "system" for a conversation about the app's health and the bot's activity. */
+  scope: z.enum(["system"]).optional(),
+  ops: opsContextSchema.optional(),
+  /** Ask for newline-delimited JSON progress events instead of one reply. */
+  stream: z.boolean().optional(),
 });
 export type AgentRequest = z.infer<typeof agentRequestSchema>;
 
@@ -186,7 +222,16 @@ export const TOOL_LABELS: Record<string, string> = {
   get_trade_path: "Price path",
   get_similar_trades: "Similar trades",
   check_trade_rules: "Trade rules",
+  get_system_health: "System health",
+  get_activity_log: "Activity log",
 };
+
+/** One line of a streamed reply: progress while the agent works, then the reply or an error. */
+export type AgentStreamEvent =
+  | { type: "provider"; provider: AgentProvider }
+  | { type: "tool"; tool: string }
+  | { type: "done"; reply: AgentReply }
+  | { type: "error"; error: string; status: number };
 
 // ---------- one trade ----------
 

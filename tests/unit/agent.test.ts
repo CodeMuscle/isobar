@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { agentRequestSchema, reviewTrades, tradePath, type AgentClosedTrade, type AgentContext } from "@/lib/agent";
 
 const snapshot = vi.fn();
-vi.mock("@/server/hub", () => ({ hub: () => ({ snapshot }) }));
+vi.mock("@/server/hub", () => ({
+  hub: () => ({ snapshot, stats: () => ({ running: true, listeners: 2, transports: { XAUUSD: "ws" } }) }),
+}));
+// Secrets the system tools must never repeat.
+vi.stubEnv("TELEGRAM_BOT_TOKEN", "123456:secret-bot-token");
+vi.stubEnv("TELEGRAM_CHAT_ID", "987654321");
+vi.stubEnv("ISOBAR_PASSPHRASE", "owner secret phrase");
 
 const { runTool, agentRateLimit, resetAgentRateLimit } = await import("@/server/agent");
 
@@ -172,6 +178,40 @@ describe("agent proposals", () => {
       (await run("propose_trade", { symbol: "XAUUSD", side: "buy", stop: 3990, target: 4013, reason: "x" })).out,
     ).toMatchObject({
       shown: true,
+    });
+  });
+
+  it("reports system health without any secret, and reads the browser's activity log", async () => {
+    snapshot.mockReturnValue(gold(4000));
+    const health = (await run("get_system_health", {})).out as {
+      feeds: { symbol: string; state: string }[];
+      telegram: { configured: boolean };
+      ownerPassphrase: string;
+    };
+    expect(health.feeds).toEqual([expect.objectContaining({ symbol: "XAUUSD", state: "live" })]);
+    expect(health.telegram.configured).toBe(true);
+    expect(health.ownerPassphrase).toBe("set");
+    const text = JSON.stringify(health);
+    for (const secret of ["secret-bot-token", "987654321", "owner secret phrase"]) expect(text).not.toContain(secret);
+
+    expect((await run("get_activity_log", {})).out).toMatchObject({ error: expect.stringContaining("system") });
+    const t = {
+      ctx,
+      proposals: [],
+      now: T0,
+      ops: {
+        bot: { status: "stopped" as const, autoTrade: false, log: [] },
+        runner: { on: true, log: [{ time: T0, level: "warn" as const, msg: "Entry skipped: news block" }] },
+        alerts: [],
+        refused: [{ time: T0, symbol: "XAUUSD", note: "Risk lock: daily loss limit" }],
+      },
+    };
+    expect(await runTool("get_activity_log", {}, t)).toMatchObject({
+      strategyRunner: {
+        on: true,
+        recent: [expect.objectContaining({ level: "warn", text: "Entry skipped: news block" })],
+      },
+      refusedOrders: [expect.objectContaining({ reason: "Risk lock: daily loss limit" })],
     });
   });
 
