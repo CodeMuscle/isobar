@@ -100,6 +100,35 @@ function calendar() {
  * The agent's scripted turns: first it calls tools (and proposes a trade or an alert when asked),
  * then it answers in words from what the tools returned.
  */
+/** Sends a chat turn the way Groq streams it: server-sent events, the words a few at a time, then [DONE]. */
+function streamTurn(res, turn) {
+  const msg = turn.choices[0].message;
+  res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
+  const chunk = (delta) =>
+    res.write(`data: ${JSON.stringify({ model: turn.model, choices: [{ index: 0, delta }] })}\n\n`);
+  const words = String(msg.content ?? "").match(/\S+\s*/g) ?? [];
+  let i = 0;
+  const next = () => {
+    if (i < words.length) {
+      chunk({ content: words.slice(i, i + 3).join("") });
+      i += 3;
+      return setTimeout(next, 120);
+    }
+    if (msg.tool_calls)
+      msg.tool_calls.forEach((c, index) =>
+        chunk({
+          tool_calls: [
+            { index, id: c.id, type: "function", function: { name: c.function.name, arguments: c.function.arguments } },
+          ],
+        }),
+      );
+    res.write("data: [DONE]\n\n");
+    res.end();
+  };
+  chunk({ role: "assistant", content: "" });
+  next();
+}
+
 function agentTurn(messages) {
   const reply = (message) => ({
     model: "openai/gpt-oss-120b",
@@ -306,7 +335,8 @@ const server = http.createServer((req, res) => {
       if (body.tools) {
         // System conversations answer slowly, so the progress shown while the agent works can be tested.
         const slow = String(body.messages?.[0]?.content ?? "").includes("how the app itself");
-        return setTimeout(() => send(agentTurn(body.messages ?? [])), slow ? 900 : 0);
+        const turn = agentTurn(body.messages ?? []);
+        return setTimeout(() => (body.stream ? streamTurn(res, turn) : send(turn)), slow ? 900 : 0);
       }
       groqBrief();
     });

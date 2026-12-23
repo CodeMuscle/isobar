@@ -688,7 +688,8 @@ interface Step {
 /** One provider's conversation: it adds the model's turn and the tool results in its own format. */
 interface Session {
   model: string;
-  step(final: boolean): Promise<Step>;
+  /** One model turn. With `onText`, the reply's words are passed on as the model writes them. */
+  step(final: boolean, onText?: (text: string) => void): Promise<Step>;
   answer(results: { call: Call; content: string }[]): void;
 }
 
@@ -719,9 +720,9 @@ async function claudeSession(system: string, history: AgentMessage[], toolDefs: 
     get model() {
       return model;
     },
-    async step(final) {
+    async step(final, onText) {
       try {
-        const res = await client.beta.messages.create({
+        const stream = client.beta.messages.stream({
           model: cfg.ANTHROPIC_MODEL,
           max_tokens: 4000,
           betas: ["server-side-fallback-2026-07-01"],
@@ -732,6 +733,8 @@ async function claudeSession(system: string, history: AgentMessage[], toolDefs: 
           output_config: { effort: "low" },
           messages,
         });
+        if (onText) stream.on("text", (delta) => onText(delta));
+        const res = await stream.finalMessage();
         if (res.stop_reason === "refusal") throw new ProviderError("Claude declined to answer");
         model = res.model;
         // Echo the whole turn back unchanged, thinking blocks included.
@@ -778,7 +781,7 @@ async function groqSession(system: string, history: AgentMessage[], toolDefs: To
     get model() {
       return model;
     },
-    async step(final) {
+    async step(final, onText) {
       let last = "Groq failed";
       // Pick the first model that answers, then keep it for the rest of this reply.
       for (const m of chosen ? [model] : candidates) {
@@ -791,6 +794,7 @@ async function groqSession(system: string, history: AgentMessage[], toolDefs: To
             tool_choice: final ? "none" : "auto",
             temperature: 0.3,
             max_completion_tokens: 2000,
+            ...(onText ? { stream: true } : {}),
           }),
         });
         if (res.status === 401 || res.status === 403) throw new ProviderError("Groq refused the API key");
@@ -799,11 +803,10 @@ async function groqSession(system: string, history: AgentMessage[], toolDefs: To
           if (chosen) break;
           continue;
         }
-        const body = (await res.json().catch(() => null)) as {
-          model?: string;
-          choices?: { message?: OpenAiMessage }[];
-        } | null;
-        const msg = body?.choices?.[0]?.message;
+        const msg = isEventStream(res)
+          ? await readOpenAiStream(res, onText)
+          : ((await res.json().catch(() => null)) as { choices?: { message?: OpenAiMessage }[] } | null)?.choices?.[0]
+              ?.message;
         if (!msg) {
           last = `Groq ${m} returned nothing`;
           continue;
@@ -853,29 +856,35 @@ async function geminiSession(system: string, history: AgentMessage[], toolDefs: 
     get model() {
       return model;
     },
-    async step(final) {
+    async step(final, onText) {
       let last = "Gemini failed";
       for (const m of chosen ? [model] : candidates) {
-        const res = await geminiFetch(`/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
-          method: "POST",
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: final ? `${system}\n\n${FINAL_NOTE}` : system }] },
-            contents,
-            tools: [{ functionDeclarations: declarations }],
-            toolConfig: { functionCallingConfig: { mode: final ? "NONE" : "AUTO" } },
-            generationConfig: { temperature: 0.3 },
-          }),
-        });
+        const res = await geminiFetch(
+          `/v1beta/models/${encodeURIComponent(m)}:${onText ? "streamGenerateContent?alt=sse" : "generateContent"}`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: final ? `${system}\n\n${FINAL_NOTE}` : system }] },
+              contents,
+              tools: [{ functionDeclarations: declarations }],
+              toolConfig: { functionCallingConfig: { mode: final ? "NONE" : "AUTO" } },
+              generationConfig: { temperature: 0.3 },
+            }),
+          },
+        );
         if (res.status === 401 || res.status === 403) throw new ProviderError("Google refused the Gemini API key");
         if (!res.ok) {
           last = res.status === 429 ? "Gemini free-tier quota reached" : `Gemini ${m} failed (${res.status})`;
           if (chosen) break;
           continue;
         }
-        const body = (await res.json().catch(() => null)) as {
-          candidates?: { content?: { parts?: GeminiPart[] } }[];
-        } | null;
-        const parts = body?.candidates?.[0]?.content?.parts ?? [];
+        const parts = isEventStream(res)
+          ? await readGeminiStream(res, onText)
+          : ((
+              (await res.json().catch(() => null)) as {
+                candidates?: { content?: { parts?: GeminiPart[] } }[];
+              } | null
+            )?.candidates?.[0]?.content?.parts ?? []);
         if (!parts.length) {
           last = `Gemini ${m} returned nothing`;
           continue;
@@ -911,6 +920,81 @@ async function geminiSession(system: string, history: AgentMessage[], toolDefs: 
   };
 }
 
+const isEventStream = (res: Response) => Boolean(res.headers.get("content-type")?.includes("text/event-stream"));
+
+/** Reads a server-sent events body, handing each `data:` line's JSON to `on`. Ends at `[DONE]` or the end. */
+async function readSse(res: Response, on: (data: unknown) => void) {
+  if (!res.body) return;
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    buf += dec.decode(value, { stream: !done });
+    const lines = buf.split(/\r?\n/);
+    buf = done ? "" : (lines.pop() ?? "");
+    for (const line of lines) {
+      if (!line.startsWith("data:")) continue;
+      const data = line.slice(5).trim();
+      if (!data || data === "[DONE]") continue;
+      try {
+        on(JSON.parse(data));
+      } catch {
+        // A line that isn't JSON is skipped; the rest of the answer still counts.
+      }
+    }
+    if (done) return;
+  }
+}
+
+/** An OpenAI-style streamed answer (Groq), put back together: text passed on as it comes, tool calls whole. */
+async function readOpenAiStream(res: Response, onText?: (t: string) => void): Promise<OpenAiMessage | undefined> {
+  let content = "";
+  let any = false;
+  const calls: { id: string; type: "function"; function: { name: string; arguments: string } }[] = [];
+  await readSse(res, (d) => {
+    const delta = (
+      d as {
+        choices?: {
+          delta?: {
+            content?: string | null;
+            tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[];
+          };
+        }[];
+      }
+    ).choices?.[0]?.delta;
+    if (!delta) return;
+    any = true;
+    if (delta.content) {
+      content += delta.content;
+      onText?.(delta.content);
+    }
+    for (const c of delta.tool_calls ?? []) {
+      const i = c.index ?? calls.length;
+      calls[i] ??= { id: "", type: "function", function: { name: "", arguments: "" } };
+      if (c.id) calls[i].id = c.id;
+      if (c.function?.name) calls[i].function.name += c.function.name;
+      if (c.function?.arguments) calls[i].function.arguments += c.function.arguments;
+    }
+  });
+  if (!any) return undefined;
+  const tool_calls = calls.filter(Boolean);
+  return { role: "assistant", content, ...(tool_calls.length ? { tool_calls } : {}) };
+}
+
+/** Gemini's streamed answer: every part as sent (thought signatures included), text passed on as it comes. */
+async function readGeminiStream(res: Response, onText?: (t: string) => void): Promise<GeminiPart[]> {
+  const parts: GeminiPart[] = [];
+  await readSse(res, (d) => {
+    for (const p of (d as { candidates?: { content?: { parts?: GeminiPart[] } }[] }).candidates?.[0]?.content?.parts ??
+      []) {
+      parts.push(p);
+      if (p.text && !p.thought) onText?.(p.text);
+    }
+  });
+  return parts;
+}
+
 const SESSIONS: Record<AiProvider, (system: string, history: AgentMessage[], tools: ToolDef[]) => Promise<Session>> = {
   claude: claudeSession,
   gemini: geminiSession,
@@ -933,9 +1017,18 @@ async function converse(
   const used: string[] = [];
   let text = "";
   for (let round = 0; round < MAX_ROUNDS; round++) {
-    const step = await session.step(round === MAX_ROUNDS - 1);
+    let streamed = false;
+    const onText = extra.onEvent
+      ? (t: string) => {
+          streamed = true;
+          extra.onEvent!({ type: "text", text: t });
+        }
+      : undefined;
+    const step = await session.step(round === MAX_ROUNDS - 1, onText);
     text = step.text.trim();
     if (!step.calls.length) break;
+    // Words written before a tool call aren't the answer: the browser clears them.
+    if (streamed) extra.onEvent?.({ type: "reset" });
     const results = await Promise.all(
       step.calls.slice(0, 6).map(async (call) => {
         used.push(call.name);
@@ -1008,6 +1101,8 @@ export async function askAgent(
         ...(failed.length ? { fallbackFrom: failed } : {}),
       };
     } catch (e) {
+      // Anything this provider streamed is dropped; the next one starts afresh.
+      opts.onEvent?.({ type: "reset" });
       const why = e instanceof ProviderError ? e.message : "The agent failed";
       errors.push(why);
       failed.push({ provider, error: why.slice(0, 160) });
