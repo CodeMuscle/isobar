@@ -27,7 +27,7 @@ const BASE: Record<AnyTf, HistoryTf> = {
   "15m": "15m",
   "30m": "15m",
   "1h": "1h",
-  "4h": "1h",
+  "4h": "4h",
   "1d": "1d",
 };
 const REFRESH_MS: Record<HistoryTf, number> = {
@@ -35,6 +35,7 @@ const REFRESH_MS: Record<HistoryTf, number> = {
   "5m": 5 * 60_000,
   "15m": 10 * 60_000,
   "1h": 20 * 60_000,
+  "4h": 30 * 60_000,
   "1d": 30 * 60_000,
 };
 

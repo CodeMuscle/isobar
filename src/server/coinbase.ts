@@ -114,6 +114,8 @@ const GRANULARITY: Record<HistoryTf, number> = {
   "5m": 300,
   "15m": 900,
   "1h": 3600,
+  // Coinbase has no 4-hour candles: the hub folds hourly ones.
+  "4h": 3600,
 };
 const cbCandles = z.array(z.tuple([z.number(), z.number(), z.number(), z.number(), z.number(), z.number()]));
 

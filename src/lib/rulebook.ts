@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DAILY_BREAKOUT, LONDON_RANGE, TREND_PULLBACK } from "./strategies/desk-plans";
 
 export const ENTRY_TYPES = {
   pullback: "Pullback to the fast EMA",
@@ -157,6 +158,69 @@ export function playbookStrategies(now: number): RuleStrategy[] {
   ];
 }
 
+/**
+ * The three desk plans, as rulebook entries that backtest through their own engine (lib/plan-backtest).
+ * Only the risk and the plan's name are read from the settings; the rest is the plan's own rule.
+ */
+export function deskPlanStrategies(now: number): RuleStrategy[] {
+  const v = (scanner: string, text: Record<string, string>): Version[] => [
+    {
+      v: 1,
+      savedAt: now,
+      note: "Desk plan",
+      params: {
+        ...BASE_PARAMS,
+        direction: "both",
+        entry: "scanner",
+        scanner,
+        riskPct: 0.5,
+        useTrend: false,
+        useRsi: false,
+        newsFilter: true,
+        sessions: { asian: true, london: true, newyork: true },
+      },
+      text,
+    },
+  ];
+  return [
+    {
+      id: "plan-trend-pullback",
+      name: TREND_PULLBACK,
+      description: "4H direction / 1H entry · Half at 2R, trail the rest",
+      versions: v(TREND_PULLBACK, {
+        entry:
+          "4H: long only above the 200 EMA with the 50 EMA above it; short in reverse. 1H: price pulls back to the 20 or 50 EMA.",
+        confirm: "A 1H candle closes back in the trend's direction, beyond the EMA it touched.",
+        stop: "Beyond the last 1H swing, or 1.5× ATR(14) when there is no swing within 3 ATR.",
+        target: "Half off at 2R with the stop to entry; the rest trails 1.5 ATR behind the best price.",
+      }),
+    },
+    {
+      id: "plan-london-range",
+      name: LONDON_RANGE,
+      description: "15M · Asian range 5:30 AM–12:30 PM IST · Out by the NY close",
+      versions: v(LONDON_RANGE, {
+        entry: "Mark the Asian range high and low, 5:30 AM to 12:30 PM IST.",
+        confirm:
+          "The first 15M close outside it after London opens at 1:30 PM IST. Skip days when the range is unusually wide.",
+        stop: "The other side of the range.",
+        target: "1 to 1.5× the range (set on the Strategy report); anything still open closes at the New York close.",
+      }),
+    },
+    {
+      id: "plan-daily-breakout",
+      name: DAILY_BREAKOUT,
+      description: "Daily · 20-day high/low breakout · Holds days to weeks",
+      versions: v(DAILY_BREAKOUT, {
+        entry: "Buy a daily close above the 20-day high; sell a close below the 20-day low.",
+        confirm: "The close itself. Few trades, wide stops.",
+        stop: "2× ATR(14), trailed behind the best price.",
+        target: "None fixed: the trailing stop takes it out.",
+      }),
+    },
+  ];
+}
+
 /** Starter strategies a new device begins with; the user edits or deletes them. */
 export function starterRulebook(now: number): RuleStrategy[] {
   const v = (n: number, note: string, p: Partial<Params>, at = now): Version => ({
@@ -168,6 +232,7 @@ export function starterRulebook(now: number): RuleStrategy[] {
   });
   return [
     ...playbookStrategies(now),
+    ...deskPlanStrategies(now),
     {
       id: "ema-pullback",
       name: "EMA trend pullback",

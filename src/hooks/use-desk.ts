@@ -21,7 +21,8 @@ export function closePaper(id: string, exit: number, pnl: number, reason: Closed
   deskStore.set((d) => {
     const p = d.open.find((x) => x.id === id);
     if (!p) return d;
-    closed = { ...p, exit, pnl, closedAt: Date.now(), reason };
+    // A plan trade that took half off is recorded at its full entry size.
+    closed = { ...p, lots: p.manage?.lots0 ?? p.lots, exit, pnl, closedAt: Date.now(), reason };
     const cutoff = Date.now() - KEEP_MS;
     return {
       open: d.open.filter((x) => x.id !== id),
@@ -31,7 +32,10 @@ export function closePaper(id: string, exit: number, pnl: number, reason: Closed
   return closed as ClosedTrade | null;
 }
 
-export function updatePaper(id: string, patch: Partial<Pick<Position, "stop" | "target" | "note" | "strategy">>) {
+export function updatePaper(
+  id: string,
+  patch: Partial<Pick<Position, "stop" | "target" | "note" | "strategy" | "lots" | "manage">>,
+) {
   deskStore.set((d) => ({ ...d, open: d.open.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
 }
 

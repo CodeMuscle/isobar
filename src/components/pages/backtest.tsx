@@ -21,6 +21,7 @@ import {
 import { LineChart } from "@/components/shell/line-chart";
 import { useCalendar } from "@/hooks/use-calendar";
 import { useHistory } from "@/hooks/use-history";
+import { planRulesOf, runnerStore } from "@/hooks/use-runner";
 import { backtestPick, useRulebook } from "@/hooks/use-rulebook";
 import { asClosed, backtest, type BtResult, type BtTrade, type Condition } from "@/lib/backtest";
 import { stats, type Stats } from "@/lib/account";
@@ -175,6 +176,7 @@ export function Backtest() {
         // Strategy scans read 5M and 15M as they are; 4H and 1D bars are scanned as 1H was before.
         tf: tf === "5m" || tf === "15m" ? tf : "1h",
         events: cal.data?.events ?? [],
+        plan: planRulesOf(runnerStore.get()),
         onProgress: async (d) => {
           setBusy(d);
           await nextFrame();
@@ -186,7 +188,8 @@ export function Backtest() {
       params,
       res,
       s: stats(asClosed(res.trades), n(cfg.balance)),
-      candles: slice,
+      // A desk plan may fold the bars to its own timeframe; the replay follows the bars it traded.
+      candles: res.candles ?? slice,
       balance: n(cfg.balance),
       oos: cfg.oos,
       quality: checkCandles(slice, TF_SEC[tf], wallClock()),
@@ -667,7 +670,9 @@ function Results({ run, step, setStep }: { run: Run; step: number | null; setSte
                       </td>
                       <td className={cn(td, "text-right")}>{formatNumber(t.entry, 2)}</td>
                       <td className={cn(td, "text-right")}>{formatNumber(t.stop, 2)}</td>
-                      <td className={cn(td, "text-right")}>{formatNumber(t.target, 2)}</td>
+                      <td className={cn(td, "text-right")}>
+                        {t.target === null ? <span className="font-sans">Trailing</span> : formatNumber(t.target, 2)}
+                      </td>
                       <td className={cn(td, "text-right")}>{formatNumber(t.exit, 2)}</td>
                       <td className={cn(td, "text-right")}>{t.lots.toFixed(2)}</td>
                       <td className={cn(td, "font-sans")}>{REASON[t.reason]}</td>
@@ -716,15 +721,17 @@ function ReplayChart({ candles, trades, at }: { candles: Candle[]; trades: BtTra
               strokeDasharray="3 3"
               vectorEffect="non-scaling-stroke"
             />
-            <line
-              x1="0"
-              x2="100"
-              y1={y(open.target)}
-              y2={y(open.target)}
-              stroke="var(--color-up)"
-              strokeDasharray="3 3"
-              vectorEffect="non-scaling-stroke"
-            />
+            {open.target !== null && (
+              <line
+                x1="0"
+                x2="100"
+                y1={y(open.target)}
+                y2={y(open.target)}
+                stroke="var(--color-up)"
+                strokeDasharray="3 3"
+                vectorEffect="non-scaling-stroke"
+              />
+            )}
             <line
               x1="0"
               x2="100"

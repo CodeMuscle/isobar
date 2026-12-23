@@ -22,6 +22,7 @@ import { formatIstDay } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { PAPER_LOTS } from "@/lib/sequence";
 import { PLAYBOOK_NAMES, SCANNER_NAMES, SCANNER_PLANS } from "@/lib/strategies/catalog";
+import { DESK_PLAN_NAMES, DESK_PLAN_TEXT, isDeskPlan } from "@/lib/strategies/desk-plans";
 import { PLAN_BY_NAME } from "@/lib/strategies/gold-setups";
 import { usePerfFilter } from "./perf-filter";
 import { StrategyChart } from "./strategy-chart";
@@ -35,6 +36,7 @@ const MIN_RANKED = 5;
 function planOf(name: string, ts: ClosedTrade[]): string {
   if (PLAN_BY_NAME[name]) return PLAN_BY_NAME[name];
   if (SCANNER_PLANS[name]) return SCANNER_PLANS[name];
+  if (isDeskPlan(name)) return DESK_PLAN_TEXT[name];
   if (name === "Manual") return "Your own entries";
   const tfs = [...new Set(ts.map((t) => t.tf).filter(Boolean))].map((t) => t!.toUpperCase());
   const avg = stats(ts, 0).avgRR;
@@ -59,6 +61,7 @@ export function StrategyAnalytics() {
   };
   const groups = [
     { id: "playbook", label: "Your playbook", rows: PLAYBOOK_NAMES.map(row) },
+    { id: "plans", label: "Desk plans", rows: DESK_PLAN_NAMES.map(row) },
     { id: "scanner", label: "Scanner strategies", rows: SCANNER_NAMES.map(row) },
     { id: "own", label: "Your own and imported", rows: other.map(row) },
   ].filter((g) => g.rows.length);

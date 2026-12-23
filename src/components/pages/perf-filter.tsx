@@ -6,6 +6,7 @@ import { useAccount } from "@/hooks/use-account";
 import { strategyOf } from "@/lib/account";
 import type { ClosedTrade } from "@/lib/desk";
 import { PLAYBOOK_NAMES, SCANNER_NAMES } from "@/lib/strategies/catalog";
+import { DESK_PLAN_NAMES } from "@/lib/strategies/desk-plans";
 import { cn } from "@/lib/utils";
 
 export type Range = "7d" | "30d" | "all";
@@ -23,10 +24,11 @@ export function usePerfFilter() {
   const [strategy, setStrategy] = useState("all");
   const gold = desk.closed.filter((t) => t.symbol === "XAUUSD");
   const inRange = gold.filter((t) => now - t.closedAt <= DAYS[range] * 864e5);
-  const known = new Set<string>([...PLAYBOOK_NAMES, ...SCANNER_NAMES]);
+  const known = new Set<string>([...PLAYBOOK_NAMES, ...DESK_PLAN_NAMES, ...SCANNER_NAMES]);
   const other = [...new Set(gold.map(strategyOf))].filter((n) => !known.has(n)).sort();
   const groups = [
     { label: "Your playbook", names: PLAYBOOK_NAMES },
+    { label: "Desk plans", names: [...DESK_PLAN_NAMES] },
     { label: "Scanner strategies", names: SCANNER_NAMES },
     { label: "Your own and imported", names: other },
   ].filter((g) => g.names.length);

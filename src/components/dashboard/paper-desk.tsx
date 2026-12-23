@@ -58,7 +58,7 @@ export function OpenPositionsCard() {
       meta,
       price,
       snap,
-      pl: price === null ? null : pnlAt(p, price),
+      pl: price === null ? null : pnlAt(p, price) + (p.manage?.banked ?? 0),
       prog: price === null ? null : progress(p, price),
     };
   });

@@ -14,7 +14,7 @@ export class AllTickRest {
   ) {}
 
   /** Candles, oldest first. One request; at most 500 bars. */
-  candles(code: string, tf: Timeframe | "1d", count = 300): Promise<Candle[]> {
+  candles(code: string, tf: Timeframe | "4h" | "1d", count = 300): Promise<Candle[]> {
     return this.gate.run(async () => {
       const url = joinUrl(this.baseUrl, this.klinePath);
       url.searchParams.set("token", this.token);

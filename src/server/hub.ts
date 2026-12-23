@@ -1,5 +1,5 @@
 import "server-only";
-import { applyTick } from "@/lib/candles";
+import { applyTick, fold as foldCandles } from "@/lib/candles";
 import { INSTRUMENT_IDS, isTimeframe, tfSeconds } from "@/lib/instruments";
 import type {
   Candle,
@@ -65,6 +65,7 @@ interface CandleEntry {
 
 const CANDLE_TTL_MS: Record<HistoryTf, number> = {
   "1d": 60 * 60_000,
+  "4h": 30 * 60_000,
   "1m": 5 * 60_000,
   "5m": 10 * 60_000,
   "15m": 20 * 60_000,
@@ -822,7 +823,8 @@ export class MarketHub {
   private async fetchCandles(id: InstrumentId, tf: HistoryTf, entry: CandleEntry) {
     try {
       if (this.sources.get(id) === "coinbase") {
-        entry.candles = await coinbaseCandles(this.cfg.COINBASE_REST_URL, this.cfg.COINBASE_PRODUCT, tf);
+        const raw = await coinbaseCandles(this.cfg.COINBASE_REST_URL, this.cfg.COINBASE_PRODUCT, tf);
+        entry.candles = tf === "4h" ? foldCandles(raw, 14_400) : raw;
         entry.source = "Coinbase";
       } else if (this.sources.get(id) === "biquote") {
         const sym = await this.biquoteSymbol(id);

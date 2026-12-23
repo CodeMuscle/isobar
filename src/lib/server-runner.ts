@@ -5,7 +5,8 @@
  * without a server. The rules are the browser runner's (lib/runner): each strategy's daily rule, schedules,
  * the risk guard's lock, pause and stop, the trade rules and sane levels, 0.50 lot a trade.
  *
- * It owns the trades it opens (ids start "srv-") and manages their stops and targets on closed 5M bars.
+ * It owns the trades it opens (ids start "srv-") and manages their stops and targets on closed 5M bars,
+ * the desk plans' half-off, trailing stop and New York close exit included.
  * Browsers send it the runner's settings and a compact copy of the account, so the guard sees the same
  * balance and day as the browser, and fetch its trades, signals, log lines and alerts back.
  */
@@ -25,16 +26,19 @@ import { formatNumber } from "./format";
 import { schedulesSchema, scheduleBlockFor, signalSchema, type SignalEvent } from "./insights";
 import { instrumentMeta } from "./instruments";
 import { NOTIFY_CATEGORIES, NOTIFY_SEVERITIES } from "./notify";
-import { RUNNER_ORIGIN, runnerSetups, stillValid, strategyDay, type RunnerTf } from "./runner";
+import { managePlan, managedPnl } from "./plan-manage";
+import { barsSchema, isPlanSetup, planGate } from "./plan-runner";
+import { RUNNER_ORIGIN, runnerSetups, stillValid, strategyDay } from "./runner";
+import { DEFAULT_PLAN_RULES, mergeBars, planRulesSchema, planSetups } from "./strategies/desk-plans";
 import { PAPER_LOTS } from "./sequence";
 import { checkTradeRules, ruleBlock } from "./trade-rules";
 import { istDayStart } from "./time";
-import type { Candle } from "./types";
+import type { CalendarEvent, Candle } from "./types";
 
 export const SRV_PREFIX = "srv-";
 export const isServerTrade = (t: { id: string }) => t.id.startsWith(SRV_PREFIX);
 
-const TF_MS: Record<RunnerTf, number> = { "5m": 3e5, "15m": 9e5, "1h": 36e5 };
+const TF_MS: Record<string, number> = { "5m": 3e5, "15m": 9e5, "1h": 36e5, "1d": 864e5 };
 /** How many bars old a setup may be and still be traded (a late tick). */
 const CATCH_UP_BARS = 2;
 /** The newest 5M bar must have started within this long, or the price counts as stale. */
@@ -70,6 +74,8 @@ export const runnerConfigSchema = z.object({
       min: z.enum(NOTIFY_SEVERITIES).optional(),
     })
     .optional(),
+  /** The desk plans' shared rules, as set on the Strategy report. */
+  plans: planRulesSchema.optional(),
   pushedAt: z.number(),
 });
 export type RunnerConfig = z.infer<typeof runnerConfigSchema>;
@@ -79,7 +85,7 @@ export type ServerLog = z.infer<typeof logLine>;
 const alertSchema = z.object({
   id: z.string(),
   time: z.number(),
-  type: z.enum(["entry", "stop", "target", "skip", "exec", "dayloss"]),
+  type: z.enum(["entry", "stop", "target", "skip", "exec", "dayloss", "manage"]),
   message: z.string(),
 });
 export type ServerAlert = z.infer<typeof alertSchema>;
@@ -99,6 +105,8 @@ export const serverStateSchema = z.object({
   /** Why entries were held back at the last tick, so a long block is logged once. */
   lastBlock: z.string().nullable(),
   ticks: z.number(),
+  /** 4H bars kept between ticks: the feed serves about 180 and the trend pullback's 200 EMA needs 201. */
+  h4: barsSchema.default([]),
 });
 export type ServerState = z.infer<typeof serverStateSchema>;
 
@@ -114,6 +122,7 @@ export const EMPTY_STATE: ServerState = {
   lastTick: null,
   lastBlock: null,
   ticks: 0,
+  h4: [],
 };
 
 export interface TickInput {
@@ -123,6 +132,8 @@ export interface TickInput {
   /** Gold bars at the runner's timeframe (the same array when it is 5M). */
   barsTf: Candle[];
   prevDay: { high: number; low: number } | null;
+  /** Bars and the calendar for the desk plans; without them the plans wait. */
+  plans?: { m15: Candle[]; h1: Candle[]; h4: Candle[]; d1: Candle[]; events: CalendarEvent[] };
 }
 
 const money = (v: number) => `${v < 0 ? "−" : "+"}$${formatNumber(Math.abs(v), 2)}`;
@@ -185,8 +196,43 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
     );
   }
 
-  // 2. Stops and targets on closed 5M bars.
+  // 2. Stops and targets on closed 5M bars. A desk plan's trade steps bar by bar: half off, trail, time exit.
+  for (const p0 of [...s.own.open]) {
+    if (!p0.manage) continue;
+    let p = p0;
+    for (const b of bars5) {
+      if (b.time * 1000 < p.openedAt || b.time <= p.manage!.through || b.time + 300 > now / 1000) continue;
+      const step = managePlan(p, b, (b.time + 300) * 1000);
+      p = { ...step.next, manage: { ...step.next.manage!, through: b.time } };
+      if (step.partial) {
+        const text = `${p.strategy}: half (${step.partial.lots.toFixed(2)} lot) taken at ${formatNumber(step.partial.price, 2)}, ${money(step.partial.pnl)}. Stop to entry; the rest trails.`;
+        log("info", text);
+        alert("manage", text, `half:${p.id}`);
+      }
+      if (step.exit) {
+        const pnl = managedPnl(p, step.exit.price);
+        const closed: ClosedTrade = {
+          ...p,
+          lots: p.manage!.lots0,
+          exit: step.exit.price,
+          pnl,
+          closedAt: step.exit.at,
+          reason: step.exit.reason,
+        };
+        s.own.open = s.own.open.filter((x) => x.id !== p.id);
+        s.own.closed.push(closed);
+        const what =
+          step.exit.reason === "time" ? "New York close" : step.exit.reason === "stop" ? "Stop-loss" : "Take-profit";
+        const text = `${what}: ${p.strategy} ${sideWord(p.side)} XAUUSD closed at ${formatNumber(step.exit.price, 2)}, ${money(pnl)}`;
+        log(pnl >= 0 ? "info" : "warn", text);
+        alert(step.exit.reason === "time" ? "manage" : step.exit.reason, text, `close:${p.id}`);
+        break;
+      }
+    }
+    s.own.open = s.own.open.map((x) => (x.id === p.id ? p : x));
+  }
   for (const p of [...s.own.open]) {
+    if (p.manage) continue;
     const hit = barExit(p, bars5, now);
     if (!hit) continue;
     const pnl = pnlAt(p, hit.price);
@@ -236,11 +282,22 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
     alert("dayloss", text, `lock:${now}`);
   }
 
-  // 5. New setups.
-  const found = runnerSetups(barsTf, cfg.tf, { "5m": bars5 }, prevDay);
+  // 5. New setups: the scanner's and playbook's at the runner's timeframe, and the desk plans' on their own.
+  const rules = cfg.plans ?? DEFAULT_PLAN_RULES;
+  const plans = input.plans;
+  if (plans) s.h4 = mergeBars(s.h4, plans.h4);
+  const found = [
+    ...runnerSetups(barsTf, cfg.tf, { "5m": bars5 }, prevDay),
+    ...(plans ? planSetups({ ...plans, h4: s.h4 }, Math.floor(now / 1000), rules).setups : []),
+  ];
   const seen = new Set(s.seen);
   const fresh = found.filter(
-    (x) => x.status === "active" && x.entry !== null && x.stop !== null && x.target !== null && !seen.has(x.id),
+    (x) =>
+      x.status === "active" &&
+      x.entry !== null &&
+      x.stop !== null &&
+      (x.target !== null || isPlanSetup(x)) &&
+      !seen.has(x.id),
   );
   s.seen = [...fresh.map((x) => x.id), ...s.seen].slice(0, 1500);
   const sig = (x: (typeof fresh)[number], outcome: SignalEvent["outcome"], note: string, position?: string) =>
@@ -294,7 +351,8 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
       continue;
     }
     taken.add(x.strategy);
-    const day = strategyDay(desk, x.strategy, now);
+    const plan = isPlanSetup(x) ? x : null;
+    const day = strategyDay(desk, x.strategy, now, plan ? rules.lossesPerDay : undefined);
     if (day.status !== "ready") {
       if (day.status !== "in-trade") log("info", `${x.strategy}: ${word} setup skipped. ${day.detail}.`);
       sig(x, "skipped", day.status === "in-trade" ? "Already in a trade" : day.detail);
@@ -316,6 +374,13 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
       continue;
     }
     const px = price!;
+    const gate = plan ? planGate(plan, rules, plans?.events ?? [], now, sum.balance, px) : null;
+    if (gate && !gate.ok) {
+      log("info", `${x.strategy}: ${word} setup skipped. ${gate.why}.`);
+      sig(x, "skipped", gate.why);
+      continue;
+    }
+    const lots = gate?.ok ? gate.lots : PAPER_LOTS;
     const refuse =
       validateLevels(side, px, x.stop, x.target) ??
       ruleBlock(
@@ -325,7 +390,7 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
             price: px,
             stop: x.stop,
             target: x.target,
-            lots: PAPER_LOTS,
+            lots,
             multiplier: instrumentMeta("XAUUSD").lotMultiplier,
           },
           cfg.guard.rules,
@@ -346,7 +411,7 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
       id: `${SRV_PREFIX}${x.id}`,
       symbol: "XAUUSD",
       side,
-      lots: PAPER_LOTS,
+      lots,
       entry: px,
       stop: x.stop,
       target: x.target,
@@ -355,14 +420,18 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
       tf: x.tf,
       origin: RUNNER_ORIGIN,
       note: "Server runner",
+      ...(gate?.ok ? { manage: gate.manage(px, lots) } : {}),
     };
     s.own.open.push(position);
     desk.open.push(position);
     sig(x, "opened", "Opened by the server runner", position.id);
-    log("info", `${x.strategy}: ${word} 0.50 at ${formatNumber(px, 2)} (trade ${day.taken + 1} of 3 today)`);
+    log(
+      "info",
+      `${x.strategy}: ${word} ${lots.toFixed(2)} at ${formatNumber(px, 2)} (trade ${day.taken + 1} of 3 today)`,
+    );
     alert(
       "entry",
-      `Entry executed: ${word} ${PAPER_LOTS.toFixed(2)} XAUUSD at ${formatNumber(px, 2)} (${x.strategy}, server runner)`,
+      `Entry executed: ${word} ${lots.toFixed(2)} XAUUSD at ${formatNumber(px, 2)} (${x.strategy}, server runner)`,
       `open:${position.id}`,
     );
   }

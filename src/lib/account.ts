@@ -129,7 +129,8 @@ export function summarize(
   for (const p of desk.open) {
     const px = prices[p.symbol];
     if (px == null) continue;
-    floating += pnlAt(p, px);
+    // A plan trade that took half off carries that profit until it closes.
+    floating += pnlAt(p, px) + (p.manage?.banked ?? 0);
     const r = riskFromHere(p, px);
     if (r === null) unprotected++;
     else openRisk += r;

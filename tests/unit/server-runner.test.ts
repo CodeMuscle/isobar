@@ -220,3 +220,56 @@ describe("server runner", () => {
     expect(a.baseBalance + a.closed.reduce((s, c) => s + c.pnl, 0)).toBe(50_000 + 1000 - 5);
   });
 });
+
+describe("server runner: desk plans", () => {
+  // Daily bars to the end of yesterday: flat near 3980, then a close at 4000 above the 20-day high.
+  const D = Date.UTC(2026, 0, 13) / 1000;
+  const d1 = [
+    ...Array.from({ length: 30 }, (_, i) => bar((D - (32 - i) * 86_400) * 1000, 3980, 3985, 3975, 3980)),
+    bar((D - 86_400) * 1000, 3980, 4001, 3979, 4000),
+  ];
+  const plans = (events: { title: string; time: number }[] = []) => ({
+    m15: [],
+    h1: [],
+    h4: [],
+    d1,
+    events: events.map((e) => ({
+      ...e,
+      id: e.title,
+      currency: "USD",
+      impact: "high" as const,
+      forecast: null,
+      previous: null,
+      actual: null,
+    })),
+  });
+  const run = (
+    p: ReturnType<typeof plans>,
+    state = applyConfig({ ...EMPTY_STATE, ticks: 1 }, cfg()),
+    bars5 = flat(),
+    now = NOW,
+  ) => serverTick(state, { now, bars5, barsTf: bars5, prevDay: null, plans: p });
+
+  it("opens a daily breakout sized by risk, with a trailing stop and no target, and trails it on 5M bars", () => {
+    found.current = [];
+    const s = run(plans());
+    expect(s.own.open).toHaveLength(1);
+    const p = s.own.open[0];
+    expect(p).toMatchObject({ strategy: "Daily breakout swing", target: null, entry: 4000 });
+    // 0.5% of $50,000 over the stop distance, not the fixed 0.50 lot.
+    const r = 4000 - p.stop!;
+    expect(p.lots).toBe(Math.floor((250 / (r * 100)) * 100) / 100);
+    expect(p.manage).toMatchObject({ trailFromStart: true, trail: r, best: 4000 });
+    // A 5M bar to 4020 pulls the stop up behind it.
+    const up = [...flat(), bar(NOW, 4000, 4020, 3999, 4019)];
+    const next = run(plans(), s, up, NOW + 3e5 + 1);
+    expect(next.own.open[0].stop).toBeCloseTo(4020 - r, 2);
+  });
+
+  it("stays out around US CPI and says so", () => {
+    found.current = [];
+    const s = run(plans([{ title: "CPI m/m", time: NOW + 20 * 6e4 }]));
+    expect(s.own.open).toHaveLength(0);
+    expect(s.signals[0]).toMatchObject({ outcome: "skipped", note: expect.stringMatching(/CPI m\/m/) });
+  });
+});

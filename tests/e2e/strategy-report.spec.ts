@@ -82,3 +82,24 @@ test("the report puts each day's P&L in the calendar and judges each strategy", 
   await page.getByLabel("Strategy", { exact: true }).selectOption("Judas swing");
   await expect(page.getByText("−$150.00").first()).toBeVisible();
 });
+
+test("the desk plans show their rules, each one changeable, and the 4H history the trend pullback waits for", async ({
+  page,
+}) => {
+  await page.goto(`${LIVE}/strategy-report`);
+  const panel = page.getByRole("heading", { name: "Desk plans" }).locator("xpath=ancestor::section[1]");
+  await expect(panel.getByText("Trend pullback", { exact: true })).toBeVisible();
+  await expect(panel.getByText("London range breakout", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Daily breakout swing", { exact: true })).toBeVisible();
+  // The trend pullback says whether it has the 201 closed 4H bars its 200 EMA needs (the mock feed serves 300).
+  await expect(panel.getByText("4H history ready")).toBeVisible();
+  await panel.getByRole("group", { name: "Risk per trade" }).getByRole("button", { name: "1%" }).click();
+  await panel
+    .getByRole("group", { name: /Stay out either side/ })
+    .getByRole("button", { name: "60 min" })
+    .click();
+  const plans = await page.evaluate(() => JSON.parse(localStorage.getItem("isobar.runner.v1")!).plans);
+  expect(plans).toMatchObject({ riskPct: 1, newsMinutes: 60, lossesPerDay: 2, londonTarget: 1.5, wideRange: 0.6 });
+  // Each plan can be switched off on the runner like any strategy.
+  await expect(page.getByRole("checkbox", { name: "Trend pullback" })).toBeChecked();
+});

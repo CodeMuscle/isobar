@@ -58,7 +58,7 @@ export function watchFeeds(snapshot: () => InstrumentSnapshot[], source: (id: In
 /** Checks fresh candles and sends a data-quality warning for faults that would spoil analysis or a backtest. */
 export function reportCandleQuality(id: InstrumentId, tf: HistoryTf, candles: Candle[], source: string) {
   if (!candles.length) return;
-  const q = checkCandles(candles, tf === "1d" ? 86_400 : tfSeconds(tf));
+  const q = checkCandles(candles, tf === "1d" ? 86_400 : tf === "4h" ? 14_400 : tfSeconds(tf));
   for (const issue of q.issues) {
     if (!SEVERE.has(issue.kind)) continue;
     void notify({

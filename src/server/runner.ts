@@ -10,6 +10,7 @@ import {
   type ServerAlert,
   type ServerState,
 } from "@/lib/server-runner";
+import { getCalendar } from "./calendar/service";
 import { hub } from "./hub";
 import { kv, type Kv } from "./kv";
 import { logger } from "./log";
@@ -53,6 +54,7 @@ const META: Record<ServerAlert["type"], Pick<NotifyEvent, "category" | "severity
   entry: { category: "lifecycle", severity: "info", title: "Entry executed" },
   stop: { category: "lifecycle", severity: "info", title: "Stop-loss hit" },
   target: { category: "lifecycle", severity: "info", title: "Take-profit hit" },
+  manage: { category: "lifecycle", severity: "info", title: "Plan trade managed" },
   skip: { category: "lifecycle", severity: "warning", title: "Setup skipped" },
   dayloss: { category: "lifecycle", severity: "warning", title: "Risk limit reached" },
   exec: { category: "execution", severity: "critical", title: "Trade not executed" },
@@ -65,17 +67,34 @@ export async function runTick(now = Date.now()) {
   const { state: peek } = await loadState(store);
   const tf = peek.config?.tf ?? "15m";
   const h = hub();
-  const [b5, bTf, d1] = await Promise.all([
+  // The desk plans read 15M, 1H, 4H and daily bars, and keep out of the big US releases.
+  const [b5, bTf, d1, m15, h1, h4, cal] = await Promise.all([
     h.getCandles("XAUUSD", "5m"),
     tf === "5m" ? null : h.getCandles("XAUUSD", tf),
     h.getCandles("XAUUSD", "1d"),
+    h.getCandles("XAUUSD", "15m"),
+    h.getCandles("XAUUSD", "1h"),
+    h.getCandles("XAUUSD", "4h"),
+    getCalendar().catch(() => null),
   ]);
   const bars5 = b5.candles ?? [];
   const barsTf = bTf ? (bTf.candles ?? []) : bars5;
   const daily = d1.candles ?? [];
   const prev = daily.length >= 2 ? daily[daily.length - 2] : null;
   const { prev: before, next } = await update(store, (s) =>
-    serverTick(s, { now, bars5, barsTf, prevDay: prev ? { high: prev.high, low: prev.low } : null }),
+    serverTick(s, {
+      now,
+      bars5,
+      barsTf,
+      prevDay: prev ? { high: prev.high, low: prev.low } : null,
+      plans: {
+        m15: m15.candles ?? [],
+        h1: h1.candles ?? [],
+        h4: h4.candles ?? [],
+        d1: daily,
+        events: cal?.events ?? [],
+      },
+    }),
   );
 
   // New alerts go to Telegram, under the owner's choices from the Alert center.
@@ -109,7 +128,7 @@ export async function runTick(now = Date.now()) {
     on: next.config?.on ?? false,
     open: next.own.open.length,
     opened: fresh.filter((a) => a.type === "entry").length,
-    closed: fresh.filter((a) => a.type === "stop" || a.type === "target").length,
+    closed: fresh.filter((a) => a.type === "stop" || a.type === "target" || a.id.startsWith("close:")).length,
     bars: bars5.length,
     lastBar: bars5.length ? formatIstTime(bars5[bars5.length - 1].time * 1000) : null,
     held: next.lastBlock,

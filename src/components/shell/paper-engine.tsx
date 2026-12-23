@@ -28,8 +28,8 @@ import { deskStore } from "@/hooks/use-desk";
 import { useHistory } from "@/hooks/use-history";
 import { usePrevDay } from "@/hooks/use-prev-day";
 import { readOwnerKey } from "@/hooks/use-owner";
-import { executeClose, executeOpen } from "@/hooks/use-trading";
-import { runnerStore, runnerTick } from "@/hooks/use-runner";
+import { executeClose, executeOpen, managePlanTick } from "@/hooks/use-trading";
+import { keep4h, runnerStore, runnerTick } from "@/hooks/use-runner";
 import { isServerTrade, useServerRunnerSync } from "@/hooks/use-server-runner";
 import { chartDeskTick } from "@/hooks/use-chart-desk";
 import { pnlAt, riskAtEntry } from "@/lib/account";
@@ -122,10 +122,15 @@ export function PaperEngine() {
   const runHist = useHistory("XAUUSD", runner.tf);
   // Liquidity Sweep + MSS and the previous-day reversal enter on 5M, whatever the runner's timeframe.
   const run5 = useHistory("XAUUSD", "5m");
+  // The desk plans read 15M, 1H, 4H and daily bars, whatever the runner's timeframe.
+  const p15 = useHistory("XAUUSD", "15m", false);
+  const p1h = useHistory("XAUUSD", "1h", false);
+  const p4h = useHistory("XAUUSD", "4h", false);
+  const p1d = useHistory("XAUUSD", "1d", false);
   const prevDay = usePrevDay();
-  const latest = useRef({ stream, cal, hist, runHist, run5, prevDay });
+  const latest = useRef({ stream, cal, hist, runHist, run5, p15, p1h, p4h, p1d, prevDay });
   useEffect(() => {
-    latest.current = { stream, cal, hist, runHist, run5, prevDay };
+    latest.current = { stream, cal, hist, runHist, run5, p15, p1h, p4h, p1d, prevDay };
   });
 
   // Stops and targets: checked on every price update.
@@ -137,6 +142,10 @@ export function PaperEngine() {
         if (p.symbol !== u.id) continue;
         // The always-on runner manages its own trades while it is in charge.
         if (isServerTrade(p) && runnerStore.get().where === "server") continue;
+        if (p.manage) {
+          managePlanTick(p, u, u.price, Date.now());
+          continue;
+        }
         const hitStop = p.stop !== null && (p.side > 0 ? u.price <= p.stop : u.price >= p.stop);
         const hitTarget = p.target !== null && (p.side > 0 ? u.price >= p.target : u.price <= p.target);
         if (hitStop || hitTarget) executeClose(p, u, hitStop ? "stop" : "target");
@@ -264,6 +273,15 @@ export function PaperEngine() {
           candles: latest.current.runHist.candles,
           entryBars: { "5m": latest.current.run5.candles },
           prevDay: latest.current.prevDay,
+          plans: {
+            bars: {
+              m15: latest.current.p15.candles,
+              h1: latest.current.p1h.candles,
+              h4: keep4h(latest.current.p4h.candles),
+              d1: latest.current.p1d.candles,
+            },
+            events,
+          },
           snap: xau,
           feed: effectiveState(xau, s.connected, now + s.clockSkewMs),
           now,

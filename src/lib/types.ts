@@ -39,7 +39,7 @@ export interface Candle {
 
 export type Timeframe = "1m" | "5m" | "15m" | "1h";
 /** Timeframes the candles API serves: the live chart's, plus daily bars for the analysis pages. */
-export type HistoryTf = Timeframe | "1d";
+export type HistoryTf = Timeframe | "4h" | "1d";
 
 export interface CandlesResponse {
   id: InstrumentId;

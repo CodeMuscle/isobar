@@ -17,6 +17,7 @@ const log = logger("twelvedata.rest");
 
 const INTERVAL: Record<HistoryTf, string> = {
   "1d": "1day",
+  "4h": "4h",
   "1m": "1min",
   "5m": "5min",
   "15m": "15min",
