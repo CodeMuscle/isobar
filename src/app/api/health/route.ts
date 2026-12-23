@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { hub } from "@/server/hub";
 import { kvStatus } from "@/server/kv";
 import { ownerPassphrase } from "@/server/owner";
+import { env } from "@/server/env";
 import { telegramStatus } from "@/server/telegram";
 import { aiStatus } from "@/server/ai-brief";
 
@@ -15,6 +16,7 @@ export async function GET() {
     telegram: telegramStatus(),
     store: kvStatus(),
     passphraseSet: Boolean(ownerPassphrase()),
+    runnerTickSet: Boolean(env().RUNNER_TICK_SECRET),
     ai: aiStatus(),
   });
 }

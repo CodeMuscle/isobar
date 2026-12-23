@@ -42,6 +42,7 @@ import {
 } from "@/lib/runner";
 import { STRATEGY_NAMES } from "@/lib/strategies";
 import { DayHistory } from "./day-history";
+import { RunnerWhere } from "./server-runner-status";
 import { formatIstDate, formatIstTime, istDayStart, istFields } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
@@ -672,7 +673,11 @@ function RunnerPanel({
         <ul className="text-soft-foreground m-0 grid list-disc gap-1.5 pl-5 text-[13px]">
           <li>Every strategy trades gold on its own: up to three trades a day, one at a time, 0.50 lot each.</li>
           <li>Entries and exits are automatic: a new setup opens a trade, its stop or target closes it.</li>
-          <li>Opening a tab picks up setups from the last two bars that price has not yet run through.</li>
+          <li>
+            In this browser, it trades while a tab is open; opening one picks up setups from the last two bars that
+            price has not yet run through. On the server, it checks every few minutes with no tab open, and its stops
+            and targets close on 5M bars.
+          </li>
           <li>
             Liquidity Sweep + MSS and the previous-day reversal always read 5M bars for their entry, whatever the
             timeframe below; the other strategies use the timeframe below.
@@ -687,8 +692,13 @@ function RunnerPanel({
           <Toggle
             checked={runner.on}
             onChange={(v) => setRunner((r) => ({ ...r, on: v }))}
-            label="Run the strategies in this browser (keep it on for one device only)"
+            label={
+              runner.where === "server"
+                ? "Run the strategies (on the server, with or without a tab open)"
+                : "Run the strategies in this browser (keep it on for one device only)"
+            }
           />
+          <RunnerWhere />
           <div className="flex flex-wrap items-center gap-3 text-[13px]">
             <span>Timeframe</span>
             <Seg

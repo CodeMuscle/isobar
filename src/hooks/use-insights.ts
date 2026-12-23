@@ -1,24 +1,19 @@
 "use client";
 
 import { z } from "zod";
-import { istFields } from "@/lib/time";
+import {
+  signalSchema,
+  type SignalEvent,
+  scheduleActive,
+  scheduleBlockFor,
+  scheduleSchema,
+  type Schedule,
+} from "@/lib/insights";
 import { localStore } from "./use-local";
 
 /* ------------------------------------------------------------------ signal log (Signal funnel) */
 
-export const SIGNAL_OUTCOMES = ["opened", "skipped", "blocked", "refused", "missed"] as const;
-export type SignalOutcome = (typeof SIGNAL_OUTCOMES)[number];
-const signalSchema = z.object({
-  id: z.string(),
-  time: z.number(),
-  strategy: z.string(),
-  side: z.enum(["buy", "sell"]),
-  outcome: z.enum(SIGNAL_OUTCOMES),
-  note: z.string(),
-  /** The paper position it opened, to follow it to its close. */
-  position: z.string().optional(),
-});
-export type SignalEvent = z.infer<typeof signalSchema>;
+export { SIGNAL_OUTCOMES, type SignalEvent, type SignalOutcome } from "@/lib/insights";
 export const signalStore = localStore("isobar.signals.v1", z.object({ items: z.array(signalSchema) }), {
   items: [] as SignalEvent[],
 });
@@ -30,50 +25,17 @@ export function recordSignal(e: Omit<SignalEvent, "time"> & { time?: number }) {
 
 /* ------------------------------------------------------------------ schedules */
 
-const scheduleSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  /** Monday = 0 … Sunday = 6 (IST). */
-  days: z.array(z.number().int().min(0).max(6)),
-  /** "HH:MM" IST; `to` before `from` runs past midnight. */
-  from: z.string(),
-  to: z.string(),
-  strategies: z.array(z.string()),
-  on: z.boolean(),
-});
-export type Schedule = z.infer<typeof scheduleSchema>;
 export const scheduleStore = localStore(
   "isobar.schedules.v1",
   z.object({ enabled: z.boolean(), items: z.array(scheduleSchema) }),
   { enabled: false, items: [] as Schedule[] },
 );
-const mins = (s: string) => {
-  const [h, m] = s.split(":").map(Number);
-  return (h || 0) * 60 + (m || 0);
-};
-/** Whether a schedule is running at `now`. */
-export function scheduleActive(s: Schedule, now: number) {
-  if (!s.on) return false;
-  const d = istFields(now);
-  const wd = (d.getUTCDay() + 6) % 7;
-  const m = d.getUTCHours() * 60 + d.getUTCMinutes();
-  const from = mins(s.from);
-  const to = mins(s.to);
-  if (from <= to) return s.days.includes(wd) && m >= from && m < to;
-  // Past midnight: the part after midnight belongs to the previous day's schedule.
-  return (s.days.includes(wd) && m >= from) || (s.days.includes((wd + 6) % 7) && m < to);
-}
 /**
  * Null when the runner may trade `strategy` now; otherwise why not. With schedules switched off,
  * or none saved, everything may trade, as before.
  */
-export function scheduleBlock(strategy: string, now: number): string | null {
-  const s = scheduleStore.get();
-  if (!s.enabled || !s.items.some((x) => x.on)) return null;
-  const live = s.items.filter((x) => scheduleActive(x, now));
-  if (!live.length) return "No schedule is running now";
-  return live.some((x) => x.strategies.includes(strategy)) ? null : "Not in the schedule running now";
-}
+export const scheduleBlock = (strategy: string, now: number) => scheduleBlockFor(scheduleStore.get(), strategy, now);
+export { scheduleActive, type Schedule };
 
 /* ------------------------------------------------------------------ chart desk orders */
 

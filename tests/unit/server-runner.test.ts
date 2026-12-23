@@ -1,0 +1,222 @@
+import { describe, expect, it, vi } from "vitest";
+import type { Candle } from "@/lib/types";
+
+// The strategies are mocked: each test says which setups the scan finds.
+const found: { current: object[] } = { current: [] };
+vi.mock("@/lib/strategies", () => ({ runStrategies: () => ({ setups: found.current }) }));
+
+const { DEFAULT_GUARD, DEFAULT_GUARD_STATE, DEFAULT_SETTINGS } = await import("@/lib/account");
+const { applyConfig, barExit, compactAccount, EMPTY_STATE, serverTick } = await import("@/lib/server-runner");
+type Cfg = Parameters<typeof applyConfig>[1];
+
+// Tuesday 13 Jan 2026, 10:00 UTC (15:30 IST), on a 5M boundary.
+const NOW = Date.UTC(2026, 0, 13, 10, 0);
+const bar = (t: number, o: number, h: number, l: number, c: number): Candle => ({
+  time: t / 1000,
+  open: o,
+  high: h,
+  low: l,
+  close: c,
+});
+/** 80 closed 5M bars ending at NOW, flat at 4000, then whatever the test adds. */
+const flat = (n = 80) => Array.from({ length: n }, (_, i) => bar(NOW - (n - i) * 3e5, 4000, 4001, 3999, 4000));
+
+const cfg = (over: Partial<Cfg> = {}): Cfg => ({
+  on: true,
+  tf: "15m",
+  off: [],
+  seen: [],
+  startDay: NOW - 864e5,
+  schedules: { enabled: false, items: [] },
+  settings: DEFAULT_SETTINGS,
+  guard: DEFAULT_GUARD,
+  guardState: DEFAULT_GUARD_STATE,
+  account: { open: [], closed: [], baseBalance: 50_000, peak: 50_000 },
+  pushedAt: NOW - 6e4,
+  ...over,
+});
+const setup = (over: object = {}) => ({
+  id: "S&D:1",
+  strategy: "Supply and Demand",
+  status: "active",
+  direction: "long",
+  entry: 4000,
+  stop: 3990,
+  target: 4030,
+  time: (NOW - 9e5) / 1000,
+  ...over,
+});
+const tick = (state = applyConfig({ ...EMPTY_STATE, ticks: 1 }, cfg()), bars5 = flat(), now = NOW) =>
+  serverTick(state, { now, bars5, barsTf: bars5, prevDay: null });
+
+describe("server runner", () => {
+  it("opens a fresh setup at the latest price, 0.50 lot, and records it", () => {
+    found.current = [setup()];
+    const s = tick();
+    expect(s.own.open).toHaveLength(1);
+    expect(s.own.open[0]).toMatchObject({ id: "srv-S&D:1", entry: 4000, lots: 0.5, origin: "strategy" });
+    expect(s.signals[0]).toMatchObject({ outcome: "opened", position: "srv-S&D:1" });
+    expect(s.alerts[0].type).toBe("entry");
+    // The next tick doesn't trade it again.
+    expect(tick(s).own.open).toHaveLength(1);
+  });
+
+  it("does nothing while switched off, and treats setups already on the chart as history on its first tick", () => {
+    found.current = [setup()];
+    expect(tick(applyConfig(EMPTY_STATE, cfg({ on: false }))).own.open).toHaveLength(0);
+    const first = tick(applyConfig(EMPTY_STATE, cfg()), flat());
+    expect(first.own.open).toHaveLength(1); // a fresh setup is still traded on the first tick
+    found.current = [setup({ id: "old", time: (NOW - 4 * 36e5) / 1000 })];
+    const s = tick(applyConfig(EMPTY_STATE, cfg()));
+    expect(s.signals.filter((x) => x.outcome === "missed")).toHaveLength(0);
+  });
+
+  it("holds back entries on a stale price, and while paused or locked, and says why", () => {
+    found.current = [setup()];
+    const stale = flat().map((b) => ({ ...b, time: b.time - 3600 }));
+    const s = tick(undefined, stale);
+    expect(s.own.open).toHaveLength(0);
+    expect(s.lastBlock).toMatch(/No fresh gold price/);
+    const paused = tick(
+      applyConfig({ ...EMPTY_STATE, ticks: 1 }, cfg({ guardState: { ...DEFAULT_GUARD_STATE, paused: true } })),
+    );
+    expect(paused.own.open).toHaveLength(0);
+    expect(paused.signals[0]).toMatchObject({ outcome: "blocked" });
+  });
+
+  it("sets the risk lock itself when the day's loss passes the limit", () => {
+    found.current = [setup()];
+    const loss = {
+      id: "x",
+      symbol: "XAUUSD" as const,
+      side: 1 as const,
+      lots: 0.5,
+      entry: 4100,
+      stop: null,
+      target: null,
+      openedAt: NOW - 36e5,
+      exit: 4080,
+      pnl: -1500,
+      closedAt: NOW - 18e5,
+    };
+    const s = tick(
+      applyConfig(
+        { ...EMPTY_STATE, ticks: 1 },
+        cfg({ account: { open: [], closed: [loss], baseBalance: 50_000, peak: 50_000 } }),
+      ),
+    );
+    expect(s.lock?.reason).toMatch(/loss/i);
+    expect(s.own.open).toHaveLength(0);
+  });
+
+  it("follows the strategy switches, schedules and trade rules", () => {
+    found.current = [setup()];
+    expect(tick(applyConfig({ ...EMPTY_STATE, ticks: 1 }, cfg({ off: ["Supply and Demand"] }))).own.open).toHaveLength(
+      0,
+    );
+    const sched = cfg({
+      schedules: {
+        enabled: true,
+        items: [
+          {
+            id: "a",
+            name: "Night",
+            days: [0, 1, 2, 3, 4],
+            from: "01:00",
+            to: "02:00",
+            strategies: ["Supply and Demand"],
+            on: true,
+          },
+        ],
+      },
+    });
+    expect(tick(applyConfig({ ...EMPTY_STATE, ticks: 1 }, sched)).signals[0].note).toBe("No schedule is running now");
+    const rr = cfg({ guard: { ...DEFAULT_GUARD, rules: { requireStop: true, minRR: 5, maxRiskPct: 0 } } });
+    const s = tick(applyConfig({ ...EMPTY_STATE, ticks: 1 }, rr));
+    expect(s.own.open).toHaveLength(0);
+    expect(s.signals[0].outcome).toBe("refused");
+  });
+
+  it("doesn't trade setups the browser runner already handled", () => {
+    found.current = [setup()];
+    expect(tick(applyConfig({ ...EMPTY_STATE, ticks: 1 }, cfg({ seen: ["S&D:1"] }))).own.open).toHaveLength(0);
+  });
+
+  it("closes on the first closed 5M bar that reaches the stop or target, stop first when both", () => {
+    const p = {
+      id: "srv-a",
+      symbol: "XAUUSD" as const,
+      side: 1 as const,
+      lots: 0.5,
+      entry: 4000,
+      stop: 3990,
+      target: 4030,
+      openedAt: NOW,
+    };
+    const later = (k: number, h: number, l: number) => bar(NOW + k * 3e5, 4000, h, l, 4000);
+    expect(barExit(p, [later(0, 4031, 3995)], NOW + 6e5)).toMatchObject({ reason: "target", price: 4030 });
+    expect(barExit(p, [later(0, 4031, 3989)], NOW + 6e5)).toMatchObject({ reason: "stop", price: 3990 });
+    // Still forming: not yet.
+    expect(barExit(p, [later(0, 4031, 3995)], NOW + 1e5)).toBeNull();
+    // Gapped through the stop: filled at the bar's open.
+    expect(barExit(p, [bar(NOW, 3980, 3985, 3975, 3982)], NOW + 6e5)).toMatchObject({ price: 3980 });
+  });
+
+  it("takes a close made by hand in the browser", () => {
+    found.current = [];
+    const open = {
+      id: "srv-a",
+      symbol: "XAUUSD" as const,
+      side: 1 as const,
+      lots: 0.5,
+      entry: 4000,
+      stop: 3990,
+      target: 4030,
+      openedAt: NOW - 6e5,
+      origin: "strategy" as const,
+    };
+    const state = {
+      ...applyConfig(
+        { ...EMPTY_STATE, ticks: 1 },
+        cfg({
+          account: {
+            open: [],
+            closed: [{ ...open, exit: 4010, pnl: 500, closedAt: NOW - 1e5, reason: "manual" as const }],
+            baseBalance: 50_000,
+            peak: 50_000,
+          },
+        }),
+      ),
+    };
+    state.own = { open: [open], closed: [] };
+    const s = tick(state);
+    expect(s.own.open).toHaveLength(0);
+    expect(s.own.closed[0]).toMatchObject({ exit: 4010, reason: "manual" });
+  });
+
+  it("keeps its own risk lock until a browser pushes after it without one", () => {
+    const locked = { ...EMPTY_STATE, lock: { reason: "Daily loss", at: NOW } };
+    expect(applyConfig(locked, cfg({ pushedAt: NOW - 1 })).lock).not.toBeNull();
+    expect(applyConfig(locked, cfg({ pushedAt: NOW + 1 })).lock).toBeNull();
+  });
+
+  it("sends a compact account: recent trades, the rest folded into the balance", () => {
+    const t = (i: number, pnl: number, closedAt: number) => ({
+      id: `t${i}`,
+      symbol: "XAUUSD" as const,
+      side: 1 as const,
+      lots: 0.5,
+      entry: 1,
+      stop: null,
+      target: null,
+      openedAt: closedAt - 1,
+      exit: 1,
+      pnl,
+      closedAt,
+    });
+    const closed = [...Array.from({ length: 100 }, (_, i) => t(i, 10, NOW - 30 * 864e5 + i)), t(200, -5, NOW - 1000)];
+    const a = compactAccount({ open: [], closed }, 50_000, undefined, NOW);
+    expect(a.closed.length).toBeLessThanOrEqual(51);
+    expect(a.baseBalance + a.closed.reduce((s, c) => s + c.pnl, 0)).toBe(50_000 + 1000 - 5);
+  });
+});

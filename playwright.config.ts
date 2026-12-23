@@ -40,6 +40,7 @@ export default defineConfig({
         // Short, so the suite sees the planned reconnect a serverless host needs.
         STREAM_ROTATE_SECONDS: "5",
         ISOBAR_PASSPHRASE: "e2e passphrase",
+        RUNNER_TICK_SECRET: "e2e tick",
         KV_DRIVER: "memory",
         GEMINI_API_KEY: "test-gemini",
         GEMINI_API_URL: `${MOCK}/gm`,

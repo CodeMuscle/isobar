@@ -1,0 +1,36 @@
+# Calls the app's always-on strategy runner every five minutes (GitHub may start a run a few minutes
+# late). Needs, in the repository's Settings → Secrets and variables → Actions:
+#   secret   RUNNER_TICK_SECRET  the same value as the RUNNER_TICK_SECRET set on the server
+#   variable ISOBAR_URL          the app's address, such as https://isobar-kappa.vercel.app
+# Without both it does nothing. Gold trades from Sunday evening to Friday evening (UTC).
+name: Runner tick
+
+on:
+  schedule:
+    - cron: "*/5 * * * 0-5"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: runner-tick
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Run one pass of the runner
+        env:
+          SECRET: ${{ secrets.RUNNER_TICK_SECRET }}
+          URL: ${{ vars.ISOBAR_URL }}
+        run: |
+          if [ -z "$SECRET" ] || [ -z "$URL" ]; then
+            echo "RUNNER_TICK_SECRET or ISOBAR_URL isn't set; nothing to do."
+            exit 0
+          fi
+          curl --fail-with-body -sS -m 60 -X POST \
+            -H "Authorization: Bearer $SECRET" \
+            "${URL%/}/api/runner/tick"
+          echo

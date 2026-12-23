@@ -3,6 +3,7 @@
  * strategy overlap and the daily report. All of them read closed paper trades as they are;
  * nothing here invents a trade or a price.
  */
+import { z } from "zod";
 import type { ClosedTrade } from "./desk";
 import type { Candle } from "./types";
 import { IST_OFFSET_MS, istDayStart, istFields } from "./time";
@@ -443,4 +444,55 @@ export function edges(trades: ClosedTrade[]): Edge[] {
       };
     })
     .sort((a, b) => b.pnl - a.pnl);
+}
+
+/* ------------------------------------------------------------------ signal log and schedules (shared with the server runner) */
+
+export const SIGNAL_OUTCOMES = ["opened", "skipped", "blocked", "refused", "missed"] as const;
+export type SignalOutcome = (typeof SIGNAL_OUTCOMES)[number];
+export const signalSchema = z.object({
+  id: z.string(),
+  time: z.number(),
+  strategy: z.string(),
+  side: z.enum(["buy", "sell"]),
+  outcome: z.enum(SIGNAL_OUTCOMES),
+  note: z.string(),
+  /** The paper position it opened, to follow it to its close. */
+  position: z.string().optional(),
+});
+export type SignalEvent = z.infer<typeof signalSchema>;
+
+export const scheduleSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** Monday = 0 … Sunday = 6 (IST). */
+  days: z.array(z.number().int().min(0).max(6)),
+  /** "HH:MM" IST; `to` before `from` runs past midnight. */
+  from: z.string(),
+  to: z.string(),
+  strategies: z.array(z.string()),
+  on: z.boolean(),
+});
+export type Schedule = z.infer<typeof scheduleSchema>;
+export const schedulesSchema = z.object({ enabled: z.boolean(), items: z.array(scheduleSchema) });
+export type Schedules = z.infer<typeof schedulesSchema>;
+
+/** Whether a schedule is running at `now`. */
+export function scheduleActive(s: Schedule, now: number) {
+  if (!s.on) return false;
+  const d = istFields(now);
+  const wd = (d.getUTCDay() + 6) % 7;
+  const m = d.getUTCHours() * 60 + d.getUTCMinutes();
+  const from = hhmm(s.from);
+  const to = hhmm(s.to);
+  if (from <= to) return s.days.includes(wd) && m >= from && m < to;
+  // Past midnight: the part after midnight belongs to the previous day's schedule.
+  return (s.days.includes(wd) && m >= from) || (s.days.includes((wd + 6) % 7) && m < to);
+}
+/** Null when `strategy` may trade now under these schedules; otherwise why not. */
+export function scheduleBlockFor(s: Schedules, strategy: string, now: number): string | null {
+  if (!s.enabled || !s.items.some((x) => x.on)) return null;
+  const live = s.items.filter((x) => scheduleActive(x, now));
+  if (!live.length) return "No schedule is running now";
+  return live.some((x) => x.strategies.includes(strategy)) ? null : "Not in the schedule running now";
 }
