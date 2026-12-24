@@ -42,6 +42,7 @@ import {
 } from "@/lib/runner";
 import { STRATEGY_NAMES } from "@/lib/strategies";
 import { DayHistory } from "./day-history";
+import { DeskPlansPanel } from "./desk-plans-panel";
 import { RunnerWhere } from "./server-runner-status";
 import { formatIstDate, formatIstTime, istDayStart, istFields } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -671,7 +672,10 @@ function RunnerPanel({
     <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-6 @max-[1100px]:grid-cols-1">
       <Panel title="Runner rules and settings">
         <ul className="text-soft-foreground m-0 grid list-disc gap-1.5 pl-5 text-[13px]">
-          <li>Every strategy trades gold on its own: up to three trades a day, one at a time, 0.50 lot each.</li>
+          <li>
+            Every strategy trades gold on its own: up to three trades a day, one at a time, 0.50 lot each. The desk
+            plans size each trade by risk instead (below).
+          </li>
           <li>Entries and exits are automatic: a new setup opens a trade, its stop or target closes it.</li>
           <li>
             In this browser, it trades while a tab is open; opening one picks up setups from the last two bars that
@@ -683,7 +687,10 @@ function RunnerPanel({
             timeframe below; the other strategies use the timeframe below.
           </li>
           <li>Two wins in a row: that strategy stops for the day; no third trade.</li>
-          <li>Three losses: that strategy stops for the day. The others keep going.</li>
+          <li>
+            Three losses: that strategy stops for the day (a desk plan stops after its own number, two by default). The
+            others keep going.
+          </li>
           <li>
             The risk guard&apos;s lock, pause and stop still block new entries. Days run midnight to midnight IST.
           </li>
@@ -740,6 +747,7 @@ function RunnerPanel({
         </div>
         <RunnerLog log={runner.log} />
       </Panel>
+      <DeskPlansPanel />
     </div>
   );
 }

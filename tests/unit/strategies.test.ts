@@ -283,12 +283,12 @@ describe("gold playbook setups", () => {
       expect(STRATEGY_NAMES).toContain(n);
   });
 
-  it("names and describes every strategy the scanner can report, all 18", () => {
+  it("names and describes every strategy the runner trades: 15 scanner, 3 playbook, 3 desk plans", () => {
     const src = readFileSync(fileURLToPath(new URL("../../src/lib/strategies/index.ts", import.meta.url)), "utf8");
     const emitted = [...new Set([...src.matchAll(/strategy: "([^"]+)"/g)].map((m) => m[1]))].sort();
     expect([...SCANNER_NAMES].sort()).toEqual(emitted);
-    expect(STRATEGY_NAMES).toHaveLength(18);
-    expect(new Set(STRATEGY_NAMES).size).toBe(18);
+    expect(STRATEGY_NAMES).toHaveLength(21);
+    expect(new Set(STRATEGY_NAMES).size).toBe(21);
     for (const n of SCANNER_NAMES) expect(SCANNER_PLANS[n]).toMatch(/· 5M/);
   });
 });

@@ -139,12 +139,13 @@ test("clicking a strategy shows its gold chart with timeframe tabs on the chart"
   const cards = page.getByTestId("strategy-cards");
   for (const name of ["Liquidity Sweep + MSS", "Previous Day High/Low Reversal", "Supply and Demand"])
     await expect(cards).toContainText(name);
-  // All 18 show before any trade: the 3 playbook setups and the scanner's 15.
+  // All 21 show before any trade: the 3 playbook setups, the 3 desk plans and the scanner's 15.
   await expect(page.getByTestId("strategy-group-playbook").getByRole("button")).toHaveCount(3);
+  await expect(page.getByTestId("strategy-group-plans").getByRole("button")).toHaveCount(3);
   const scanner = page.getByTestId("strategy-group-scanner");
   await expect(scanner.getByRole("button")).toHaveCount(15);
   await expect(scanner.getByRole("button", { name: /ICT Silver Bullet/ })).toContainText("No trades yet");
-  await expect(page.getByLabel("Strategy").locator("option")).toHaveCount(19);
+  await expect(page.getByLabel("Strategy").locator("option")).toHaveCount(22);
   await expect(page.getByTestId("strategy-chart")).toHaveCount(0);
   await cards.getByRole("button", { name: /Supply and Demand/ }).click();
   const chart = page.getByTestId("strategy-chart");

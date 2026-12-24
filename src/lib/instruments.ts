@@ -60,6 +60,6 @@ export const TIMEFRAMES: readonly {
 
 export const tfSeconds = (tf: Timeframe) => TIMEFRAMES.find((t) => t.id === tf)!.seconds;
 
-export const isHistoryTf = (v: unknown): v is HistoryTf => v === "1d" || isTimeframe(v);
+export const isHistoryTf = (v: unknown): v is HistoryTf => v === "1d" || v === "4h" || isTimeframe(v);
 
 export const isTimeframe = (v: unknown): v is Timeframe => typeof v === "string" && TIMEFRAMES.some((t) => t.id === v);

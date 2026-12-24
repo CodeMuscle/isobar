@@ -1,3 +1,4 @@
+import { DESK_PLAN_NAMES } from "./desk-plans";
 import { hm, inWindow, KILL_ZONES, nyClock, nyTime, SILVER_BULLETS } from "./clock";
 import { aggregate, CRT_TF, crtSignals } from "./crt";
 import { atr, bollinger, ema, quantile, rsi } from "./indicators";
@@ -12,8 +13,8 @@ export { CRT_TF } from "./crt";
 /** The user's default plan: risk 1 to make 3 when there is no structural target. */
 export const DEFAULT_RR = 3;
 
-/** Every strategy the scanner can report, for pickers and analytics: its own fifteen, then the gold playbook. */
-export const STRATEGY_NAMES: readonly string[] = [...SCANNER_NAMES, ...PLAYBOOK_NAMES];
+/** Every strategy the runner trades, for pickers and analytics: the scanner's fifteen, the gold playbook, the desk plans. */
+export const STRATEGY_NAMES: readonly string[] = [...SCANNER_NAMES, ...PLAYBOOK_NAMES, ...DESK_PLAN_NAMES];
 
 const rr = (dir: Direction, entry: number, stop: number, target: number) => {
   const risk = dir === "long" ? entry - stop : stop - entry;

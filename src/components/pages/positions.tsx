@@ -41,6 +41,7 @@ const REASON = {
   kill: "Emergency close",
   import: "Imported",
   rule: "Sequence rule",
+  time: "Time exit",
 } as const;
 const dur = (ms: number) => {
   const d = splitDuration(Math.max(0, ms));
@@ -130,7 +131,7 @@ export function Positions() {
                 {desk.open.map((p) => {
                   const px = prices[p.symbol] ?? null;
                   const d = instrumentMeta(p.symbol).decimals;
-                  const fl = px !== null ? pnlAt(p, px) : null;
+                  const fl = px !== null ? pnlAt(p, px) + (p.manage?.banked ?? 0) : null;
                   const risk = px !== null ? riskFromHere(p, px) : null;
                   return (
                     <Fragment key={p.id}>

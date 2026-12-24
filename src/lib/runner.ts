@@ -33,8 +33,13 @@ export interface StrategyDay {
 export const isRunnerTrade = (t: Pick<Position, "origin">) => t.origin === RUNNER_ORIGIN;
 const outcome = (t: ClosedTrade): Outcome => (t.pnl > 0 ? "win" : "loss");
 
-/** Where one strategy stands today under the runner's rule. */
-export function strategyDay(desk: Desk, strategy: string, now: number): StrategyDay {
+const LOSS_WORDS = ["", "One loss", "Two losses", "Three losses", "Four losses", "Five losses"];
+
+/**
+ * Where one strategy stands today. `lossLimit` is three for the scanner's strategies and the desk plans'
+ * own setting (two by default) for theirs.
+ */
+export function strategyDay(desk: Desk, strategy: string, now: number, lossLimit = RUNNER_MAX_TRADES): StrategyDay {
   const start = istDayStart(now);
   const mine = (t: Position) => isRunnerTrade(t) && t.strategy === strategy && t.openedAt >= start;
   const open = desk.open.filter(mine);
@@ -52,9 +57,9 @@ export function strategyDay(desk: Desk, strategy: string, now: number): Strategy
   } else if (twoWins) {
     status = "done-wins";
     detail = "Two wins in a row: done for today";
-  } else if (losses >= RUNNER_MAX_TRADES) {
+  } else if (losses >= lossLimit) {
     status = "done-losses";
-    detail = "Three losses: done for today";
+    detail = `${LOSS_WORDS[lossLimit] ?? `${lossLimit} losses`}: done for today`;
   } else if (taken >= RUNNER_MAX_TRADES) {
     status = "done-max";
     detail = "Three trades taken: done for today";
@@ -250,9 +255,16 @@ export function firstStartDay(now: number) {
   return Math.max(RUNNER_LAUNCH, istDayStart(now));
 }
 
-/** True while the live price sits between a setup's stop and target. */
-export function stillValid(x: { direction: string; stop: number | null; target: number | null }, price: number | null) {
-  if (price === null || x.stop === null || x.target === null) return false;
+/**
+ * True while the live price sits between a setup's stop and target. A setup with no fixed target (the daily
+ * breakout swing trails instead) only needs the price on the right side of its stop.
+ */
+export function stillValid(
+  x: { direction: string; stop: number | null; target: number | null; spec?: unknown },
+  price: number | null,
+) {
+  if (price === null || x.stop === null) return false;
+  if (x.target === null) return x.spec !== undefined && (x.direction === "long" ? price > x.stop : price < x.stop);
   return x.direction === "long" ? price > x.stop && price < x.target : price < x.stop && price > x.target;
 }
 

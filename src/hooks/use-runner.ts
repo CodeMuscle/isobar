@@ -1,10 +1,20 @@
 "use client";
 
 import { z } from "zod";
+import { summarize } from "@/lib/account";
 import { formatNumber } from "@/lib/format";
+import { barsSchema, isPlanSetup, planGate } from "@/lib/plan-runner";
 import { firstStartDay, RUNNER_LAUNCH, RUNNER_ORIGIN, runnerSetups, stillValid, strategyDay } from "@/lib/runner";
+import {
+  DEFAULT_PLAN_RULES,
+  planRulesSchema,
+  mergeBars,
+  planSetups,
+  type PlanBars,
+  type PlanRules,
+} from "@/lib/strategies/desk-plans";
 import { istDayStart } from "@/lib/time";
-import type { Candle, FeedState, InstrumentSnapshot } from "@/lib/types";
+import type { CalendarEvent, Candle, FeedState, InstrumentSnapshot } from "@/lib/types";
 import { botStore, guardStateStore, logBot, pushAlert, settingsStore } from "./use-account";
 import { deskStore } from "./use-desk";
 import { recordSignal, scheduleBlock } from "./use-insights";
@@ -32,6 +42,8 @@ export const runnerSchema = z.object({
   launchFixed: z.boolean().optional(),
   /** Where the runner trades: this browser (while a tab is open) or the server (always on). */
   where: z.enum(["browser", "server"]).optional(),
+  /** The desk plans' shared rules: risk, losses per day, news window, London target and range limit. */
+  plans: planRulesSchema.optional(),
 });
 export type Runner = z.infer<typeof runnerSchema>;
 export const runnerStore = localStore("isobar.runner.v1", runnerSchema, {
@@ -44,6 +56,26 @@ export const runnerStore = localStore("isobar.runner.v1", runnerSchema, {
   resetFor: 0,
 });
 
+/**
+ * 4H bars kept between visits. The feed serves about 180, and the trend pullback's 200 EMA needs 201 closed
+ * ones, so the runner keeps every 4H bar it sees until the history is long enough.
+ */
+export const bars4hStore = localStore("isobar.bars-4h.v1", barsSchema, []);
+
+/** Saves fresh 4H bars with the kept ones and returns the whole history. */
+export function keep4h(fresh: Candle[]): Candle[] {
+  const saved = bars4hStore.get();
+  if (!fresh.length) return saved;
+  const merged = mergeBars(saved, fresh);
+  const last = merged[merged.length - 1];
+  const prev = saved[saved.length - 1];
+  if (merged.length !== saved.length || last?.time !== prev?.time || last?.close !== prev?.close)
+    bars4hStore.set(merged);
+  return merged;
+}
+
+export const planRulesOf = (r: Pick<Runner, "plans">): PlanRules => r.plans ?? DEFAULT_PLAN_RULES;
+
 export function logRunner(level: RunnerLog["level"], msg: string) {
   runnerStore.set((r) => ({ ...r, log: [{ time: Date.now(), level, msg }, ...r.log].slice(0, 300) }));
 }
@@ -51,7 +83,7 @@ export function logRunner(level: RunnerLog["level"], msg: string) {
 const DAY = 864e5;
 /** How many bars old a setup may be when a tab opens and still be traded. */
 const CATCH_UP_BARS = 2;
-const TF_MS: Record<Runner["tf"], number> = { "5m": 3e5, "15m": 9e5, "1h": 36e5 };
+const TF_MS: Record<string, number> = { "5m": 3e5, "15m": 9e5, "1h": 36e5, "1d": 864e5 };
 
 /** Sets the runner's first start on a new device, without stopping today's trading. */
 function firstStart(now: number) {
@@ -111,6 +143,8 @@ export function runnerTick(input: {
   /** Finer bars for setups that enter on a lower timeframe than the runner's (see runnerSetups). */
   entryBars?: Partial<Record<Runner["tf"], Candle[]>>;
   prevDay: { high: number; low: number } | null;
+  /** Bars and the calendar for the desk plans; without them the plans wait. */
+  plans?: { bars: PlanBars; events: CalendarEvent[] };
   snap: InstrumentSnapshot | undefined;
   feed: FeedState;
   now: number;
@@ -122,9 +156,18 @@ export function runnerTick(input: {
   applyFreshStart(r, now);
   if (!r.on || now < r.startDay || candles.length < 60) return;
 
-  const found = runnerSetups(candles, r.tf, input.entryBars ?? {}, prevDay);
+  const rules = planRulesOf(r);
+  const found = [
+    ...runnerSetups(candles, r.tf, input.entryBars ?? {}, prevDay),
+    ...(input.plans ? planSetups(input.plans.bars, Math.floor(now / 1000), rules).setups : []),
+  ];
   const fresh = found.filter(
-    (x) => x.status === "active" && x.entry !== null && x.stop !== null && x.target !== null && !r.seen.includes(x.id),
+    (x) =>
+      x.status === "active" &&
+      x.entry !== null &&
+      x.stop !== null &&
+      (x.target !== null || isPlanSetup(x)) &&
+      !r.seen.includes(x.id),
   );
   if (!fresh.length) return;
   runnerStore.set((x) => ({ ...x, seen: [...fresh.map((s) => s.id), ...x.seen].slice(0, 600) }));
@@ -165,7 +208,8 @@ export function runnerTick(input: {
     }
     taken.add(x.strategy);
     const side = x.direction === "long" ? "BUY" : "SELL";
-    const day = strategyDay(deskStore.get(), x.strategy, now);
+    const plan = isPlanSetup(x) ? x : null;
+    const day = strategyDay(deskStore.get(), x.strategy, now, plan ? rules.lossesPerDay : undefined);
     if (day.status !== "ready") {
       if (day.status !== "in-trade") logRunner("info", `${x.strategy}: ${side} setup skipped. ${day.detail}.`);
       sig(x, "skipped", day.status === "in-trade" ? "Already in a trade" : day.detail);
@@ -196,6 +240,22 @@ export function runnerTick(input: {
       );
       continue;
     }
+    // A desk plan stays out around the big US releases and sizes the trade by risk.
+    const gate = plan
+      ? planGate(
+          plan,
+          rules,
+          input.plans?.events ?? [],
+          now,
+          summarize(deskStore.get(), settingsStore.get(), {}, now).balance,
+          snap?.price ?? null,
+        )
+      : null;
+    if (gate && !gate.ok) {
+      logRunner("info", `${x.strategy}: ${side} setup skipped. ${gate.why}.`);
+      sig(x, "skipped", gate.why);
+      continue;
+    }
     const out = executeOpen(
       {
         symbol: "XAUUSD",
@@ -209,7 +269,7 @@ export function runnerTick(input: {
       },
       snap,
       feed,
-      { ignoreSequence: true },
+      { ignoreSequence: true, ...(gate?.ok ? { lots: gate.lots, manage: gate.manage } : {}) },
     );
     sig(x, out.ok ? "opened" : "refused", out.ok ? "Opened" : out.error, out.ok ? out.position.id : undefined);
     if (!out.ok)
@@ -221,7 +281,7 @@ export function runnerTick(input: {
     logRunner(
       out.ok ? "info" : "error",
       out.ok
-        ? `${x.strategy}: ${side} 0.50 at ${formatNumber(out.position.entry, 2)} (trade ${day.taken + 1} of 3 today)`
+        ? `${x.strategy}: ${side} ${out.position.lots.toFixed(2)} at ${formatNumber(out.position.entry, 2)} (trade ${day.taken + 1} of 3 today)`
         : `${x.strategy}: ${side} rejected. ${out.error}`,
     );
   }

@@ -19,7 +19,14 @@ export class AllTickError extends Error {
 }
 
 /** kline_type values from the K-line API. */
-export const KLINE_TYPE: Record<Timeframe | "1d", number> = { "1m": 1, "5m": 2, "15m": 3, "1h": 5, "1d": 8 };
+export const KLINE_TYPE: Record<Timeframe | "4h" | "1d", number> = {
+  "1m": 1,
+  "5m": 2,
+  "15m": 3,
+  "1h": 5,
+  "4h": 7,
+  "1d": 8,
+};
 
 const num = z.coerce.number().finite();
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { manageSchema } from "./strategies/desk-plans";
 import { istDayStart } from "./time";
 
 export const positionSchema = z.object({
@@ -15,6 +16,8 @@ export const positionSchema = z.object({
   tf: z.string().optional(),
   note: z.string().optional(),
   origin: z.enum(["desk", "bot", "manual", "import", "sizing", "signal", "mt5", "agent", "strategy"]).optional(),
+  /** A desk plan's management after entry: half off, trailing stop, time exit. */
+  manage: manageSchema.optional(),
 });
 export type Position = z.infer<typeof positionSchema>;
 
@@ -22,7 +25,7 @@ export const closedSchema = positionSchema.extend({
   exit: z.number(),
   pnl: z.number(),
   closedAt: z.number(),
-  reason: z.enum(["manual", "stop", "target", "kill", "import", "rule"]).optional(),
+  reason: z.enum(["manual", "stop", "target", "kill", "import", "rule", "time"]).optional(),
 });
 export type ClosedTrade = z.infer<typeof closedSchema>;
 

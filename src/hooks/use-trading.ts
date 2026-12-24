@@ -10,7 +10,8 @@ import type { FeedState, InstrumentSnapshot } from "@/lib/types";
 import { formatNumber } from "@/lib/format";
 import { PAPER_LOTS, sequenceState } from "@/lib/sequence";
 import { guardStateStore, guardStore, logOrder, pushAlert, settingsStore } from "./use-account";
-import { closePaper, deskStore, openPaper } from "./use-desk";
+import { managePlan } from "@/lib/plan-manage";
+import { closePaper, deskStore, openPaper, updatePaper } from "./use-desk";
 
 /** `lots` is optional: every paper trade opens at PAPER_LOTS. */
 export type OpenRequest = Omit<Position, "id" | "openedAt" | "entry" | "lots"> & {
@@ -30,6 +31,7 @@ export function tradeRuleChecks(
   req: Pick<OpenRequest, "symbol" | "side" | "stop" | "target">,
   price: number,
   now: number,
+  lots = PAPER_LOTS,
 ): RuleCheck[] {
   const balance = summarize(deskStore.get(), settingsStore.get(), {}, now).balance;
   return checkTradeRules(
@@ -38,7 +40,7 @@ export function tradeRuleChecks(
       price,
       stop: req.stop,
       target: req.target,
-      lots: PAPER_LOTS,
+      lots,
       multiplier: instrumentMeta(req.symbol).lotMultiplier,
     },
     guardStore.get().rules,
@@ -47,8 +49,11 @@ export function tradeRuleChecks(
 }
 
 /** Why the per-trade rules refuse an order at this price, or null. */
-export const tradeRuleBlock = (req: Pick<OpenRequest, "symbol" | "side" | "stop" | "target">, price: number) =>
-  ruleBlock(tradeRuleChecks(req, price, Date.now()));
+export const tradeRuleBlock = (
+  req: Pick<OpenRequest, "symbol" | "side" | "stop" | "target">,
+  price: number,
+  lots = PAPER_LOTS,
+) => ruleBlock(tradeRuleChecks(req, price, Date.now(), lots));
 
 /** A risk lock or a pause stops every new entry, manual ones included. */
 export function lockBlock(): string | null {
@@ -73,10 +78,17 @@ export function executeOpen(
   snap: InstrumentSnapshot | undefined,
   state: FeedState,
   /** The strategy runner has its own per-strategy rule instead of the account's sequence rule. */
-  opts: { ignoreSequence?: boolean } = {},
+  opts: {
+    ignoreSequence?: boolean;
+    /** A desk plan's risk-sized lots, in place of the fixed paper size. */
+    lots?: number;
+    /** A desk plan's management, measured from the fill. */
+    manage?: (fill: number, lots: number) => Position["manage"];
+  } = {},
 ): { ok: true; position: Position } | { ok: false; error: string } {
   const meta = instrumentMeta(req.symbol);
-  req = { ...req, lots: PAPER_LOTS };
+  const lots = opts.lots ?? PAPER_LOTS;
+  req = { ...req, lots };
   const price = snap?.price ?? null;
   const reject = (error: string) => {
     logOrder({
@@ -84,7 +96,7 @@ export function executeOpen(
       symbol: req.symbol,
       side: req.side,
       kind: "open",
-      lots: PAPER_LOTS,
+      lots,
       requested: req.requested ?? price,
       fill: null,
       spread: snap?.spread ?? null,
@@ -100,18 +112,19 @@ export function executeOpen(
   if (bad) return reject(bad);
   const locked = lockBlock();
   if (locked) return reject(locked);
-  const rules = tradeRuleBlock(req, price);
+  const rules = tradeRuleBlock(req, price, lots);
   if (rules) return reject(rules);
   const seq = opts.ignoreSequence ? null : sequenceBlock();
   if (seq) return reject(seq);
   const { requested, ...rest } = req;
-  const position = openPaper({ ...rest, lots: PAPER_LOTS, entry: price });
+  const manage = opts.manage?.(price, lots);
+  const position = openPaper({ ...rest, lots, entry: price, ...(manage ? { manage } : {}) });
   logOrder({
     ticket: position.id.slice(0, 8),
     symbol: req.symbol,
     side: req.side,
     kind: "open",
-    lots: PAPER_LOTS,
+    lots,
     requested: requested ?? price,
     fill: price,
     spread: snap?.spread ?? null,
@@ -128,7 +141,7 @@ export function executeOpen(
   });
   pushAlert(
     "entry",
-    `Entry executed: ${req.side > 0 ? "BUY" : "SELL"} ${PAPER_LOTS.toFixed(2)} ${req.symbol} at ${formatNumber(price, meta.decimals)}`,
+    `Entry executed: ${req.side > 0 ? "BUY" : "SELL"} ${lots.toFixed(2)} ${req.symbol} at ${formatNumber(price, meta.decimals)}`,
   );
   return { ok: true, position };
 }
@@ -136,12 +149,13 @@ export function executeOpen(
 export function executeClose(
   p: Position,
   snap: InstrumentSnapshot | undefined,
-  reason: "manual" | "stop" | "target" | "kill" | "rule",
+  reason: "manual" | "stop" | "target" | "kill" | "rule" | "time",
   at?: number,
 ) {
   const price = at ?? snap?.price ?? null;
   if (price === null) return null;
-  const pnl = pnlAt(p, price);
+  // A desk plan that already took half off adds that profit to the close.
+  const pnl = pnlAt(p, price) + (p.manage?.banked ?? 0);
   const closed = closePaper(p.id, price, pnl, reason);
   if (!closed) return null;
   const meta = instrumentMeta(p.symbol);
@@ -165,7 +179,9 @@ export function executeClose(
             ? "Emergency close"
             : reason === "rule"
               ? "Sequence rule"
-              : "Manual",
+              : reason === "time"
+                ? "Time exit"
+                : "Manual",
   });
   const sign = pnl >= 0 ? "+" : "−";
   const money = `${sign}$${formatNumber(Math.abs(pnl), 2)}`;
@@ -179,10 +195,54 @@ export function executeClose(
       "rule",
       `Sequence rule closed ${p.symbol} ${p.lots.toFixed(2)} lot at ${formatNumber(price, meta.decimals)}, ${money}`,
     );
+  if (reason === "time")
+    pushAlert(
+      "manage",
+      `${p.strategy ?? p.symbol}: closed at the New York close, ${formatNumber(price, meta.decimals)}, ${money}`,
+    );
   if (reason === "target")
     pushAlert(
       "target",
       `Take-profit hit: ${p.symbol} ${p.lots.toFixed(2)} lot closed at ${formatNumber(price, meta.decimals)}, ${money}`,
     );
   return closed;
+}
+
+/**
+ * A desk plan's trade on a live price: the New York close exit, the stop, half off at 2R and the trailing
+ * stop, in that order. Run on every price update by the leader tab.
+ */
+export function managePlanTick(p: Position, snap: InstrumentSnapshot | undefined, price: number, now: number) {
+  const step = managePlan(p, { open: price, high: price, low: price, close: price }, now);
+  const meta = instrumentMeta(p.symbol);
+  if (step.partial) {
+    logOrder({
+      ticket: p.id.slice(0, 8),
+      symbol: p.symbol,
+      side: (p.side * -1) as 1 | -1,
+      kind: "close",
+      lots: step.partial.lots,
+      requested: step.partial.price,
+      fill: step.partial.price,
+      spread: snap?.spread ?? null,
+      quoteAgeMs: snap?.updatedAt ? Math.max(0, Date.now() - snap.updatedAt) : null,
+      status: "filled",
+      note: "Half off at 2R",
+    });
+    pushAlert(
+      "manage",
+      `${p.strategy ?? p.symbol}: half (${step.partial.lots.toFixed(2)} lot) taken at ${formatNumber(step.partial.price, meta.decimals)}, +$${formatNumber(step.partial.pnl, 2)}. Stop to entry; the rest trails.`,
+    );
+  }
+  if (step.exit) {
+    executeClose(step.next, snap, step.exit.reason, step.exit.price);
+    return;
+  }
+  if (step.partial || step.moved)
+    updatePaper(p.id, {
+      lots: step.next.lots,
+      stop: step.next.stop,
+      target: step.next.target,
+      manage: step.next.manage,
+    });
 }

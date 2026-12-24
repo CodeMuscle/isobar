@@ -1,7 +1,9 @@
 import { sessionsAt } from "./account";
 import type { ClosedTrade } from "./desk";
 import type { Params } from "./rulebook";
+import { planBacktest } from "./plan-backtest";
 import { runStrategies } from "./strategies";
+import { DEFAULT_PLAN_RULES, isDeskPlan, type PlanRules } from "./strategies/desk-plans";
 import { GOLD_SETUPS, goldSetups, TF_SEC } from "./strategies/gold-setups";
 import { atr, ema, rsi } from "./strategies/indicators";
 import type { CalendarEvent, Candle, Timeframe } from "./types";
@@ -31,7 +33,8 @@ export interface BtTrade {
   entry: number;
   exit: number;
   stop: number;
-  target: number;
+  /** Null for a desk plan with no fixed target (the daily breakout swing trails instead). */
+  target: number | null;
   lots: number;
   pnl: number;
   /** Spread, slippage on both fills and commission, in dollars (already in pnl). */
@@ -46,6 +49,8 @@ export interface BtResult {
   bars: number;
   /** Signals skipped by a filter, by reason. */
   skipped: Record<string, number>;
+  /** The bars the trades' indices point into, when a desk plan folded the given ones to its own timeframe. */
+  candles?: Candle[];
 }
 
 const OZ_PER_LOT = 100;
@@ -63,8 +68,17 @@ export async function backtest(
   c: Candle[],
   p: Params,
   costs: Costs,
-  opts: { tf: Timeframe; events?: CalendarEvent[]; onProgress?: (done: number) => Promise<void> | void } = { tf: "1h" },
+  opts: {
+    tf: Timeframe;
+    events?: CalendarEvent[];
+    onProgress?: (done: number) => Promise<void> | void;
+    /** The desk plans' rules as set on the Strategy report (risk comes from the strategy's own setting). */
+    plan?: Partial<PlanRules>;
+  } = { tf: "1h" },
 ): Promise<BtResult> {
+  // A desk plan trades on its own timeframe with its own exits and risk sizing.
+  if (p.entry === "scanner" && isDeskPlan(p.scanner))
+    return planBacktest(c, p.scanner, { ...DEFAULT_PLAN_RULES, ...opts.plan, riskPct: p.riskPct }, costs, opts);
   const closes = c.map((k) => k.close);
   const emaF = ema(closes, p.fast);
   const emaS = ema(closes, p.slow);

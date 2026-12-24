@@ -33,6 +33,7 @@
 - [AI agent](#ai-agent)
 - [Strategy runner and report](#strategy-runner-and-report)
 - [Always-on runner](#always-on-runner)
+- [Desk plans](#desk-plans)
 - [Insights](#insights)
 - [Trade rules and discipline](#trade-rules-and-discipline)
 - [How it works](#how-it-works)
@@ -207,8 +208,8 @@ On wide screens the sidebar can be collapsed to icons (the **Collapse** button a
 
 The **strategy runner** trades gold on the paper account with every scanner strategy on its own, while Isobar is open in a browser tab, or on the server with no tab open (see [Always-on runner](#always-on-runner)):
 
-- Each strategy takes up to **three trades a day** (IST), one at a time, 0.50 lot each. A new setup opens a trade; its stop or target closes it.
-- **Two wins in a row**: that strategy stops for the day, with no third trade. **Three losses**: it stops for the day too. The other strategies carry on.
+- Each strategy takes up to **three trades a day** (IST), one at a time, 0.50 lot each (the [desk plans](#desk-plans) size by risk instead). A new setup opens a trade; its stop or target closes it.
+- **Two wins in a row**: that strategy stops for the day, with no third trade. **Three losses**: it stops for the day too (a desk plan stops after its own number, two by default). The other strategies carry on.
 - The risk guard's lock, pause and stop still block new entries. Runner trades don't count towards the account-wide trade sequence rule.
 - New strategies added to the scanner join the runner automatically; any strategy can be switched off.
 
@@ -233,6 +234,28 @@ Set-up, all on free plans:
 3. In the GitHub repository, Settings → Secrets and variables → Actions: the secret **`RUNNER_TICK_SECRET`** (the same value) and the variable **`ISOBAR_URL`** (such as `https://isobar-kappa.vercel.app`). The [Runner tick](.github/workflows/runner-tick.yml) workflow then calls `POST /api/runner/tick` every five minutes, Sunday to Friday UTC. Run it once by hand from the Actions tab to check.
 
 GitHub may start scheduled runs a few minutes late, and turns schedules off in a repository with no activity for 60 days (re-enable it from the Actions tab). Any other scheduler works too, such as a free cron-job.org job sending `POST` with `Authorization: Bearer <RUNNER_TICK_SECRET>`.
+
+## Desk plans
+
+Three written trading plans that the runner trades alongside the scanner, each on its own timeframe, with exits managed after entry. They show in the runner's strategy list (switch any off), on Strategy analytics and the performance filters under **Desk plans**, and in the Rulebook for the Backtest page.
+
+| Plan                      | Chart                  | Entry                                                                                                                                                                                        | Stop                                                                                   | Exit                                                                                                     |
+| ------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| **Trend pullback**        | 4H direction, 1H entry | Long only while the last closed 4H bar is above its 200 EMA and the 50 EMA is above the 200 (short in reverse). A closed 1H candle dips to the 20 or 50 EMA and closes back the trend's way. | Beyond the last 1H swing (plus 0.1 ATR); 1.5× ATR(14) when no swing lies within 3 ATR. | Half off at **2R** with the stop to entry; the rest trails 1.5 ATR behind the best price.                |
+| **London range breakout** | 15M                    | The Asian range is 5:30 AM–12:30 PM IST. The first 15M close outside it after London opens at 1:30 PM IST. A day whose range is wider than 60% of the 14-day ATR is skipped, and shown so.   | The other side of the range.                                                           | 1.5× the range (1×, 1.25× or 1.5×); anything still open closes at the **New York close**, 5 PM New York. |
+| **Daily breakout swing**  | Daily                  | A daily close above the prior 20 days' high buys; below their low sells.                                                                                                                     | 2× ATR(14), trailed behind the best price.                                             | The trailing stop; no fixed target. Few trades, wide stops, holds for days or weeks.                     |
+
+Rules for all three, shown and changeable under **Desk plans** on the Strategy report:
+
+- **Risk**: each trade is sized to risk 0.5% of the balance (0.75% or 1% to choose), rounded down to 0.01 lot; a stop too wide for 0.01 lot skips the setup and says so.
+- **Two losses** in an IST day stop that plan for the day (1–3 to choose). The runner's three-trade cap and two-wins rule still apply.
+- **News**: no new plan entries 30 minutes either side of US CPI, non-farm payrolls and FOMC releases (statement, rate decision, press conference, minutes), read from the calendar (off, 15, 30 or 60 minutes). Gold moves hard on US yields and the dollar around them.
+
+Both runners manage plan trades: in the browser on every price tick, on the server bar by bar on closed 5M bars (a bar touching the stop and the 2R level counts as the stop). The half taken at 2R is booked into the trade's result when the rest closes, and counts in the account's equity meanwhile; the journal records the trade at its full size.
+
+The 200 EMA needs 201 closed 4H bars and the price feed serves about 180, so the trend pullback waits ("4H history 180 of 201") while the runner keeps every 4H bar it sees, in the browser and in the server's store; it is ready after a few trading days. To **backtest** the trend pullback, import 1H history first (see [Deep price history](#deep-price-history)): it needs about 250 4H bars, some nine weeks of 1H bars, and says so when there are fewer. The London breakout backtests on 15M or 5M bars and the daily swing on daily or finer bars; each folds the bars to its own timeframe, sizes by risk and applies the rules above. The backtest's news window only knows this week's calendar.
+
+The scanner's older **London breakout** (holding outside the Asian range during London, 1:3 target) stays as it was; the desk plan is the new **London range breakout**.
 
 ## Insights
 
@@ -400,18 +423,18 @@ The scanner runs in the browser on the chart's own candles, so it updates with e
 | SMC      | Order block                    | The last opposite candle before a break of structure, until price closes through it.                                                                                                                                                                                                                                                                             |
 | Trend    | VWAP + EMA                     | EMA 20 above EMA 50 and price above session VWAP (or the reverse), entry on a pullback to the EMA 20.                                                                                                                                                                                                                                                            |
 | Momentum | Bollinger squeeze              | Band width in its tightest 20% of the last 120 bars, then a close outside the bands.                                                                                                                                                                                                                                                                             |
-| Breakout | London breakout, ORB           | Holding outside the Asian range during London; close outside the 9:30–9:45 New York opening range.                                                                                                                                                                                                                                                               |
+| Breakout | London breakout, ORB           | Holding outside the Asian range during London; close outside the 9:30–9:45 New York opening range. (The [London range breakout](#desk-plans) desk plan is a separate, stricter version.)                                                                                                                                                                         |
 | Reversal | RSI divergence                 | Higher high with lower RSI (or the reverse) on the last two swings: a warning, not an entry.                                                                                                                                                                                                                                                                     |
 
 Context shown above the list: market structure on the chart timeframe and the CRT timeframe, premium or discount against the New York midnight open, and the current or next kill zone. Levels drawn on the chart: CRT high, low and 50%, nearby FVGs, equal highs and lows, OTE, equilibrium, VWAP, the Asian and opening ranges.
 
 These are mechanical readings of price patterns, not signals to trade. Backtest and forward-test any strategy before risking money on it.
 
-**Strategy analytics** lists all 18 strategies as cards, trades or not: the three playbook setups first, then the scanner's fifteen, then Manual and any imported strategy names once they have trades. The strategy filter on the performance pages offers the same list. Clicking one filters the page and shows its gold chart at the bottom, with timeframe tabs (5M to 1D) on the chart, its live setup's entry, stop and target, and its closed paper trades as entry arrows and exit dots.
+**Strategy analytics** lists all 21 strategies as cards, trades or not: the three playbook setups first, then the three [desk plans](#desk-plans), then the scanner's fifteen, then Manual and any imported strategy names once they have trades. The strategy filter on the performance pages offers the same list. Clicking one filters the page and shows its gold chart at the bottom, with timeframe tabs (5M to 1D) on the chart, its live setup's entry, stop and target, and its closed paper trades as entry arrows and exit dots.
 
 ### Paper trading rules
 
-- **Every paper trade is 0.50 lot**, whoever opens it: the bot, a signal, the sizing page or the desk. The sizing page still works out the lot size your risk setting would give, and shows what 0.50 lot risks at your stop. Backtests default to 0.50 lot too (leave the field blank to size by risk).
+- **Every paper trade is 0.50 lot**, whoever opens it: the bot, a signal, the sizing page or the desk. The runner's [desk plans](#desk-plans) are the exception: they size each trade by risk. The sizing page still works out the lot size your risk setting would give, and shows what 0.50 lot risks at your stop. Backtests default to 0.50 lot too (leave the field blank to size by risk).
 - **Trade sequence rule**, per IST day, on paper trades only (MT5 and imported trades don't count). The third trade waits until the first two have closed:
   - two wins in a row: no third trade, and anything still open closes once it is **1R** in profit;
   - two losses in a row: a third trade is allowed, and when it closes every trade closes, whatever it did;
@@ -581,6 +604,7 @@ To report a security issue, please open a private advisory on GitHub rather than
 - [x] Strategy runner with per-strategy daily rules, and a calendar P&L report
 - [x] Trade rules checked in code before every order, and a Discipline page
 - [x] Run the strategy runner on the server, so it trades with no tab open
+- [x] Desk plans: trend pullback, London range breakout and daily breakout swing, with risk sizing, half off at 2R, trailing stops and a US news blackout
 - [ ] Chat with the agent from Telegram
 - [ ] Shared credit budget in the store so several instances can split one Twelve Data budget
 

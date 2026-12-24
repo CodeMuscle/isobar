@@ -61,6 +61,7 @@ export function buildConfig(now: number, on = runnerStore.get().on): RunnerConfi
     guardState: { ...DEFAULT_GUARD_STATE, ...gs },
     account: compactAccount(deskStore.get(), settings.startBalance, settings.pnlFrom, now),
     telegram: { on: a.enabled && a.telegram, cats: a.tgCats, min: a.tgMin },
+    ...(r.plans ? { plans: r.plans } : {}),
     pushedAt: now,
   };
 }
