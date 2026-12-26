@@ -3,7 +3,7 @@ import type { ClosedTrade } from "./desk";
 import type { Params } from "./rulebook";
 import { planBacktest } from "./plan-backtest";
 import { runStrategies } from "./strategies";
-import { DEFAULT_PLAN_RULES, isDeskPlan, type PlanRules } from "./strategies/desk-plans";
+import { DEFAULT_PLAN_RULES, isPlanName, type PlanRules } from "./strategies/desk-plans";
 import { GOLD_SETUPS, goldSetups, TF_SEC } from "./strategies/gold-setups";
 import { atr, ema, rsi } from "./strategies/indicators";
 import type { CalendarEvent, Candle, Timeframe } from "./types";
@@ -77,7 +77,7 @@ export async function backtest(
   } = { tf: "1h" },
 ): Promise<BtResult> {
   // A desk plan trades on its own timeframe with its own exits and risk sizing.
-  if (p.entry === "scanner" && isDeskPlan(p.scanner))
+  if (p.entry === "scanner" && isPlanName(p.scanner))
     return planBacktest(c, p.scanner, { ...DEFAULT_PLAN_RULES, ...opts.plan, riskPct: p.riskPct }, costs, opts);
   const closes = c.map((k) => k.close);
   const emaF = ema(closes, p.fast);

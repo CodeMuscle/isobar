@@ -4,6 +4,7 @@ import { Chip, Note, Panel, Seg } from "@/components/shell/page";
 import { useNow } from "@/hooks/use-now";
 import { bars4hStore, planRulesOf, runnerStore } from "@/hooks/use-runner";
 import {
+  BACKTEST_PLAN_NAMES,
   DESK_PLAN_NAMES,
   DESK_PLAN_TEXT,
   type PlanRules,
@@ -102,6 +103,10 @@ export function DeskPlansPanel() {
           </li>
         ))}
       </ul>
+      <p className="text-muted-foreground mt-3 mb-0 text-[13px]" data-testid="backtest-only-plans">
+        Backtest only, not traded by the runner: {BACKTEST_PLAN_NAMES.join(" and ")}. Test them on the Backtest page
+        with imported 15M or 1H history first.
+      </p>
       <div className="mt-4 grid gap-3">
         {CHOICES.map((c) => (
           <div key={c.key} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
@@ -116,11 +121,12 @@ export function DeskPlansPanel() {
         ))}
       </div>
       <Note>
-        These rules apply to the three desk plans only; the scanner and playbook strategies keep 0.50 lot and their
-        three-loss rule. The trend pullback takes half off at 2R, moves the stop to entry and trails the rest 1.5 ATR
-        behind; the London breakout closes anything still open at the New York close; the daily swing trails 2× ATR. The
-        feed serves about 180 4H bars, so the trend pullback waits until 201 have closed: the runner keeps every 4H bar
-        it sees until then. Calendar times come from this week&apos;s Forex Factory feed.
+        These rules apply to the desk plans only; the scanner and playbook strategies keep 0.50 lot and their three-loss
+        rule. The trend pullback takes half off at 2R, moves the stop to entry and trails the rest 1.5 ATR behind; the
+        London breakout closes anything still open at the New York close; the daily swing trails 2× ATR; the Turtle
+        moves its stop to the 20-day low or high each day. The feed serves about 180 4H bars, so the trend pullback
+        waits until 201 have closed: the runner keeps every 4H bar it sees until then. Calendar times come from this
+        week&apos;s Forex Factory feed.
       </Note>
     </Panel>
   );

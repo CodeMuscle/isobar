@@ -7,30 +7,49 @@ import { swings } from "./structure";
 import type { Direction, Setup } from "./types";
 
 /**
- * The three desk plans: written-down trading plans with their own timeframes, exits and risk.
+ * The desk plans: written-down trading plans with their own timeframes, exits and risk.
  * Unlike the scanner's setups they manage the trade after entry (half off at 2R, a trailing stop,
  * a New York close exit), size it by risk, and keep out of the biggest US releases.
  */
 export const TREND_PULLBACK = "Trend pullback";
 export const LONDON_RANGE = "London range breakout";
 export const DAILY_BREAKOUT = "Daily breakout swing";
-export const DESK_PLAN_NAMES = [TREND_PULLBACK, LONDON_RANGE, DAILY_BREAKOUT] as const;
+export const TURTLE = "Turtle 55/20 breakout";
+export const DESK_PLAN_NAMES = [TREND_PULLBACK, LONDON_RANGE, DAILY_BREAKOUT, TURTLE] as const;
 export type DeskPlanName = (typeof DESK_PLAN_NAMES)[number];
 export const isDeskPlan = (name: string | undefined): name is DeskPlanName =>
   (DESK_PLAN_NAMES as readonly string[]).includes(name ?? "");
 
+/**
+ * Plans that only backtest, until imported history shows whether they work: the runner never trades them.
+ * Their rules are textbook ones, not yet tested on gold over a long enough period.
+ */
+export const NY_OPEN_RANGE = "NY opening range breakout";
+export const NR7 = "NR7 breakout";
+export const BACKTEST_PLAN_NAMES = [NY_OPEN_RANGE, NR7] as const;
+export type PlanName = DeskPlanName | (typeof BACKTEST_PLAN_NAMES)[number];
+export const isPlanName = (name: string | undefined): name is PlanName =>
+  isDeskPlan(name) || (BACKTEST_PLAN_NAMES as readonly string[]).includes(name ?? "");
+
 /** The timeframe each plan enters on. */
-export const PLAN_TF: Record<DeskPlanName, "15m" | "1h" | "1d"> = {
+export const PLAN_TF: Record<PlanName, "15m" | "1h" | "1d"> = {
   [TREND_PULLBACK]: "1h",
   [LONDON_RANGE]: "15m",
   [DAILY_BREAKOUT]: "1d",
+  [TURTLE]: "1d",
+  [NY_OPEN_RANGE]: "15m",
+  [NR7]: "1h",
 };
 
 /** One line each, shown under the name in lists. */
-export const DESK_PLAN_TEXT: Record<DeskPlanName, string> = {
+export const DESK_PLAN_TEXT: Record<PlanName, string> = {
   [TREND_PULLBACK]: "4H 50/200 EMA trend, 1H pullback to the 20 or 50 EMA · Half at 2R, trail the rest",
   [LONDON_RANGE]: "Asian range 5:30 AM–12:30 PM IST, first 15M close outside after 1:30 PM · Out by the NY close",
   [DAILY_BREAKOUT]: "Daily close beyond the 20-day high or low · 2× ATR stop, trailed",
+  [TURTLE]: "Daily close beyond the 55-day high or low · 2× ATR(20) stop, out at the 20-day low or high",
+  [NY_OPEN_RANGE]:
+    "Range of 9:30–10:00 AM New York, first 15M close outside it by noon · 2R target, out by the NY close",
+  [NR7]: "Day after the narrowest range of 7 days, first 1H close outside it · 2R target, out by the NY close",
 };
 
 /** The rules shared by all three plans. Every one is shown on the Strategy report and can be changed there. */
@@ -70,6 +89,8 @@ export const manageSchema = z.object({
   lots0: z.number().positive(),
   /** Last 5M bar (epoch seconds) the server has applied, so a bar is never counted twice. */
   through: z.number().default(0),
+  /** Days of the exit channel (the Turtle's 20-day low or high): the stop moves up to it each day. */
+  channel: z.number().int().positive().nullable().default(null),
 });
 export type Manage = z.infer<typeof manageSchema>;
 
@@ -79,9 +100,11 @@ export interface PlanSpec {
   trailR: number | null;
   trailFromStart: boolean;
   exitBy: number | null;
+  /** Days of an exit channel the stop follows, or none. */
+  channel?: number | null;
 }
 
-export type PlanSetup = Setup & { tf: "15m" | "1h" | "1d"; spec: PlanSpec };
+export type PlanSetup = Setup & { strategy: PlanName; tf: "15m" | "1h" | "1d"; spec: PlanSpec };
 
 const H4 = 14_400;
 const DAY = 86_400;
@@ -89,7 +112,7 @@ const round = (v: number) => Math.round(v * 100) / 100;
 const fmt = (v: number) => v.toFixed(2);
 
 function make(
-  strategy: DeskPlanName,
+  strategy: PlanName,
   family: Setup["family"],
   direction: Direction,
   time: number,
@@ -346,7 +369,152 @@ export function dailyBreakout(d1All: Candle[], nowSec: number, scan = 5): PlanSe
   return out;
 }
 
-// ---------- all three ----------
+// ---------- backtest-only: NY opening range ----------
+
+/**
+ * Backtest only. 15M chart. The opening range is the two bars from 9:30 to 10:00 AM New York (the US stock
+ * open, gold's busiest hour). The first 15M close outside it between 10:00 AM and noon is the entry; the stop
+ * is the other side of the range, the target 2R, and anything open closes at the New York close (5 PM).
+ */
+export function nyOpenRange(m15All: Candle[], nowSec: number): PlanSetup[] {
+  const m15 = closedBars(m15All, 900, nowSec);
+  const byDay = new Map<number, Candle[]>();
+  for (const k of m15) {
+    const d = nyClock(k.time).day;
+    const list = byDay.get(d);
+    if (list) list.push(k);
+    else byDay.set(d, [k]);
+  }
+  const out: PlanSetup[] = [];
+  for (const [day, bars] of byDay) {
+    const from = nyTime(day, hm(9, 30));
+    const range = bars.filter((k) => k.time >= from && k.time < from + 1800);
+    if (range.length < 2) continue;
+    const hi = Math.max(...range.map((k) => k.high));
+    const lo = Math.min(...range.map((k) => k.low));
+    if (!(hi > lo)) continue;
+    const noon = nyTime(day, hm(12));
+    const brk = bars.find((k) => k.time >= from + 1800 && k.time + 900 <= noon && (k.close > hi || k.close < lo));
+    if (!brk) continue;
+    const up = brk.close > hi;
+    const stop = up ? lo : hi;
+    out.push(
+      make(
+        NY_OPEN_RANGE,
+        "Breakout",
+        up ? "long" : "short",
+        brk.time,
+        brk.close,
+        stop,
+        brk.close + 2 * (brk.close - stop),
+        { partialR: null, trailR: null, trailFromStart: false, exitBy: nyTime(day, hm(17)) * 1000 },
+        `First 15M close ${up ? "above" : "below"} the 9:30–10:00 AM New York range (${fmt(lo)}–${fmt(hi)}).`,
+        [`Opening range ${fmt(lo)}–${fmt(hi)}`, "Target 2R", "Closes by the New York close"],
+      ),
+    );
+  }
+  return out.sort((a, b) => a.time - b.time);
+}
+
+// ---------- backtest-only: NR7 ----------
+
+/**
+ * Backtest only. A day whose high-to-low range is the narrowest of the last seven (Crabel's NR7) marks a coil.
+ * On the next UTC day, the first 1H close outside that day's range is the entry; the stop is the other side,
+ * the target 2R, and anything open closes at the New York close.
+ */
+export function nr7(h1All: Candle[], nowSec: number): PlanSetup[] {
+  const h1 = closedBars(h1All, 3600, nowSec);
+  const last = h1.at(-1)?.time ?? 0;
+  const d1 = fold(h1, DAY).filter((d) => d.time + DAY <= last + 3600);
+  const out: PlanSetup[] = [];
+  const r = (x: Candle) => x.high - x.low;
+  let at = 0;
+  for (let k = 6; k < d1.length; k++) {
+    const bar = d1[k];
+    if (!(r(bar) > 0) || !d1.slice(k - 6, k).every((x) => r(bar) < r(x))) continue;
+    const next = bar.time + DAY;
+    while (at < h1.length && h1[at].time < next) at++;
+    let brk: Candle | undefined;
+    for (let j = at; j < h1.length && h1[j].time < next + DAY; j++)
+      if (h1[j].close > bar.high || h1[j].close < bar.low) {
+        brk = h1[j];
+        break;
+      }
+    if (!brk) continue;
+    const up = brk.close > bar.high;
+    const stop = up ? bar.low : bar.high;
+    out.push(
+      make(
+        NR7,
+        "Breakout",
+        up ? "long" : "short",
+        brk.time,
+        brk.close,
+        stop,
+        brk.close + 2 * (brk.close - stop),
+        { partialR: null, trailR: null, trailFromStart: false, exitBy: nyCloseAfter(brk.time + 3600) * 1000 },
+        `First 1H close ${up ? "above" : "below"} the narrowest daily range of 7 days (${fmt(bar.low)}–${fmt(bar.high)}).`,
+        [`NR7 day ${fmt(bar.low)}–${fmt(bar.high)}`, "Target 2R", "Closes by the New York close"],
+      ),
+    );
+  }
+  return out;
+}
+
+// ---------- Turtle 55/20 ----------
+
+/**
+ * The Turtles' System 2, on daily closes (the original entered on an intraday stop order; this one waits
+ * for the close, like the other plans). A close above the prior 55 days' high buys; one below their low
+ * sells. The stop starts 2N away, N being ATR(20), and moves up to the 20-day low (down to the 20-day high
+ * for a short) each day, which is the Turtles' exit. No adding to the position and no fixed target.
+ */
+export function turtle(d1All: Candle[], nowSec: number, scan = 5): PlanSetup[] {
+  const d1 = closedBars(d1All, DAY, nowSec);
+  if (d1.length < 57) return [];
+  const n = atr(d1, 20);
+  const out: PlanSetup[] = [];
+  for (let k = Math.max(55, d1.length - scan); k < d1.length; k++) {
+    const win = d1.slice(k - 55, k);
+    const hi = Math.max(...win.map((x) => x.high));
+    const lo = Math.min(...win.map((x) => x.low));
+    const bar = d1[k];
+    if (!Number.isFinite(n[k])) continue;
+    const up = bar.close > hi;
+    if (!up && !(bar.close < lo)) continue;
+    const s = up ? 1 : -1;
+    out.push(
+      make(
+        TURTLE,
+        "Breakout",
+        up ? "long" : "short",
+        bar.time,
+        bar.close,
+        bar.close - s * 2 * n[k],
+        null,
+        { partialR: null, trailR: null, trailFromStart: false, exitBy: null, channel: 20 },
+        `Daily close ${up ? "above the 55-day high" : "below the 55-day low"} (${fmt(up ? hi : lo)}).`,
+        [
+          `55-day ${up ? "high" : "low"} ${fmt(up ? hi : lo)}`,
+          `Stop 2N = 2× ATR(20) = ${fmt(2 * n[k])}`,
+          `Exit at the 20-day ${up ? "low" : "high"}`,
+        ],
+      ),
+    );
+  }
+  return out;
+}
+
+/** The exit channel's level for a trade: the lowest low (highest high for a short) of the last `days` closed days. */
+export function channelLevel(side: 1 | -1, d1All: Candle[], nowSec: number, days: number): number | null {
+  const d1 = closedBars(d1All, DAY, nowSec);
+  if (d1.length < days) return null;
+  const win = d1.slice(-days);
+  return side > 0 ? Math.min(...win.map((x) => x.low)) : Math.max(...win.map((x) => x.high));
+}
+
+// ---------- all of them ----------
 
 export interface PlanBars {
   m15: Candle[];
@@ -362,7 +530,12 @@ export function planSetups(
 ): { setups: PlanSetup[]; waiting: Partial<Record<DeskPlanName, string>> } {
   const tp = trendPullback(bars.h1, bars.h4, nowSec);
   return {
-    setups: [...tp.setups, ...londonRange(bars.m15, bars.d1, nowSec, rules), ...dailyBreakout(bars.d1, nowSec)],
+    setups: [
+      ...tp.setups,
+      ...londonRange(bars.m15, bars.d1, nowSec, rules),
+      ...dailyBreakout(bars.d1, nowSec),
+      ...turtle(bars.d1, nowSec),
+    ],
     waiting: tp.waiting ? { [TREND_PULLBACK]: tp.waiting } : {},
   };
 }
@@ -418,5 +591,6 @@ export function manageFor(spec: PlanSpec, side: 1 | -1, entry: number, stop: num
     banked: 0,
     lots0: lots,
     through: 0,
+    channel: spec.channel ?? null,
   };
 }

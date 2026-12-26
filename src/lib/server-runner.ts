@@ -26,10 +26,10 @@ import { formatNumber } from "./format";
 import { schedulesSchema, scheduleBlockFor, signalSchema, type SignalEvent } from "./insights";
 import { instrumentMeta } from "./instruments";
 import { NOTIFY_CATEGORIES, NOTIFY_SEVERITIES } from "./notify";
-import { managePlan, managedPnl } from "./plan-manage";
+import { channelStop, managePlan, managedPnl } from "./plan-manage";
 import { barsSchema, isPlanSetup, planGate } from "./plan-runner";
 import { RUNNER_ORIGIN, runnerSetups, stillValid, strategyDay } from "./runner";
-import { DEFAULT_PLAN_RULES, mergeBars, planRulesSchema, planSetups } from "./strategies/desk-plans";
+import { channelLevel, DEFAULT_PLAN_RULES, mergeBars, planRulesSchema, planSetups } from "./strategies/desk-plans";
 import { PAPER_LOTS } from "./sequence";
 import { checkTradeRules, ruleBlock } from "./trade-rules";
 import { istDayStart } from "./time";
@@ -195,6 +195,19 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
       `${p.strategy ?? "Runner"}: ${sideWord(p.side)} closed in the browser at ${formatNumber(c.exit, 2)}, ${money(c.pnl)}`,
     );
   }
+
+  // A Turtle trade's stop follows its 20-day channel, day by day.
+  if (input.plans)
+    s.own.open = s.own.open.map((p) => {
+      if (!p.manage?.channel) return p;
+      const stop = channelStop(p, channelLevel(p.side, input.plans!.d1, Math.floor(now / 1000), p.manage.channel));
+      if (stop === null) return p;
+      log(
+        "info",
+        `${p.strategy}: stop moved to the ${p.manage.channel}-day ${p.side > 0 ? "low" : "high"}, ${formatNumber(stop, 2)}`,
+      );
+      return { ...p, stop };
+    });
 
   // 2. Stops and targets on closed 5M bars. A desk plan's trade steps bar by bar: half off, trail, time exit.
   for (const p0 of [...s.own.open]) {

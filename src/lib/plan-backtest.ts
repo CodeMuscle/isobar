@@ -5,16 +5,22 @@ import { managePlan } from "./plan-manage";
 import {
   dailyBreakout,
   DAILY_BREAKOUT,
-  type DeskPlanName,
   londonRange,
   LONDON_RANGE,
   manageFor,
   newsBlackout,
+  NR7,
+  nr7,
+  NY_OPEN_RANGE,
+  nyOpenRange,
+  type PlanName,
   type PlanRules,
   type PlanSetup,
   riskLots,
   TREND_EMA_BARS,
   trendPullback,
+  TURTLE,
+  turtle,
 } from "./strategies/desk-plans";
 import { atr, ema } from "./strategies/indicators";
 import { istDayStart } from "./time";
@@ -37,14 +43,18 @@ export function barSeconds(c: Candle[]): number {
 }
 
 /** The bars a plan trades on, folded from finer ones, or why these bars can't serve. */
-function planBars(c: Candle[], plan: DeskPlanName) {
+function planBars(c: Candle[], plan: PlanName) {
   const sec = barSeconds(c);
-  if (plan === LONDON_RANGE) {
-    if (sec > 900 || !sec) return { error: "The London range breakout needs 15M or 5M bars" };
+  if (plan === LONDON_RANGE || plan === NY_OPEN_RANGE) {
+    if (sec > 900 || !sec) return { error: `The ${plan} needs 15M or 5M bars` };
     return { bars: sec === 900 ? c : fold(c, 900), sec: 900, d1: fold(c, 86_400) };
   }
-  if (plan === DAILY_BREAKOUT) {
-    if (!sec || sec > 86_400) return { error: "The daily breakout swing needs daily or finer bars" };
+  if (plan === NR7) {
+    if (!sec || sec > 3600) return { error: "The NR7 breakout needs 1H or finer bars" };
+    return { bars: sec === 3600 ? c : fold(c, 3600), sec: 3600, d1: [] as Candle[] };
+  }
+  if (plan === DAILY_BREAKOUT || plan === TURTLE) {
+    if (!sec || sec > 86_400) return { error: `The ${plan} needs daily or finer bars` };
     const d1 = sec === 86_400 ? c : fold(c, 86_400);
     return { bars: d1, sec: 86_400, d1 };
   }
@@ -66,7 +76,7 @@ function planBars(c: Candle[], plan: DeskPlanName) {
  */
 export async function planBacktest(
   c: Candle[],
-  plan: DeskPlanName,
+  plan: PlanName,
   rules: PlanRules,
   costs: Costs,
   opts: { events?: CalendarEvent[]; onProgress?: (done: number) => Promise<void> | void } = {},
@@ -86,6 +96,9 @@ export async function planBacktest(
     const days = Math.ceil((bars[bars.length - 1].time - bars[0].time) / 86_400) + 1;
     setups = londonRange(bars, prep.d1, FAR, rules, days);
   } else if (plan === DAILY_BREAKOUT) setups = dailyBreakout(bars, FAR, bars.length);
+  else if (plan === TURTLE) setups = turtle(bars, FAR, bars.length);
+  else if (plan === NY_OPEN_RANGE) setups = nyOpenRange(bars, FAR);
+  else if (plan === NR7) setups = nr7(bars, FAR);
   else setups = trendPullback(bars, prep.h4!, FAR, bars.length).setups;
   for (const s of setups) if (s.status === "watch") skip("Asian range too wide");
   setups = setups.filter((s) => s.status === "active").sort((a, b) => a.time - b.time);
@@ -153,6 +166,13 @@ export async function planBacktest(
     let exitIndex = bars.length - 1;
     let reason: BtTrade["reason"] = "end";
     for (let j = i + 1; j < bars.length; j++) {
+      // The Turtle's stop moves to the 20-day low (high for a short) known before this bar.
+      const ch = p.manage?.channel;
+      if (ch && j >= ch) {
+        const win = bars.slice(j - ch, j);
+        const level = side > 0 ? Math.min(...win.map((k) => k.low)) : Math.max(...win.map((k) => k.high));
+        if (p.stop === null || (level - p.stop) * side > 0) p = { ...p, stop: level };
+      }
       const step = managePlan(p, bars[j], (bars[j].time + prep.sec) * 1000);
       p = step.next;
       if (step.partial)

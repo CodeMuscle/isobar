@@ -237,15 +237,16 @@ GitHub may start scheduled runs a few minutes late, and turns schedules off in a
 
 ## Desk plans
 
-Three written trading plans that the runner trades alongside the scanner, each on its own timeframe, with exits managed after entry. They show in the runner's strategy list (switch any off), on Strategy analytics and the performance filters under **Desk plans**, and in the Rulebook for the Backtest page.
+Four written trading plans that the runner trades alongside the scanner, each on its own timeframe, with exits managed after entry. They show in the runner's strategy list (switch any off), on Strategy analytics and the performance filters under **Desk plans**, and in the Rulebook for the Backtest page.
 
-| Plan                      | Chart                  | Entry                                                                                                                                                                                        | Stop                                                                                   | Exit                                                                                                     |
-| ------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| **Trend pullback**        | 4H direction, 1H entry | Long only while the last closed 4H bar is above its 200 EMA and the 50 EMA is above the 200 (short in reverse). A closed 1H candle dips to the 20 or 50 EMA and closes back the trend's way. | Beyond the last 1H swing (plus 0.1 ATR); 1.5× ATR(14) when no swing lies within 3 ATR. | Half off at **2R** with the stop to entry; the rest trails 1.5 ATR behind the best price.                |
-| **London range breakout** | 15M                    | The Asian range is 5:30 AM–12:30 PM IST. The first 15M close outside it after London opens at 1:30 PM IST. A day whose range is wider than 60% of the 14-day ATR is skipped, and shown so.   | The other side of the range.                                                           | 1.5× the range (1×, 1.25× or 1.5×); anything still open closes at the **New York close**, 5 PM New York. |
-| **Daily breakout swing**  | Daily                  | A daily close above the prior 20 days' high buys; below their low sells.                                                                                                                     | 2× ATR(14), trailed behind the best price.                                             | The trailing stop; no fixed target. Few trades, wide stops, holds for days or weeks.                     |
+| Plan                      | Chart                  | Entry                                                                                                                                                                                        | Stop                                                                                                  | Exit                                                                                                     |
+| ------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| **Trend pullback**        | 4H direction, 1H entry | Long only while the last closed 4H bar is above its 200 EMA and the 50 EMA is above the 200 (short in reverse). A closed 1H candle dips to the 20 or 50 EMA and closes back the trend's way. | Beyond the last 1H swing (plus 0.1 ATR); 1.5× ATR(14) when no swing lies within 3 ATR.                | Half off at **2R** with the stop to entry; the rest trails 1.5 ATR behind the best price.                |
+| **London range breakout** | 15M                    | The Asian range is 5:30 AM–12:30 PM IST. The first 15M close outside it after London opens at 1:30 PM IST. A day whose range is wider than 60% of the 14-day ATR is skipped, and shown so.   | The other side of the range.                                                                          | 1.5× the range (1×, 1.25× or 1.5×); anything still open closes at the **New York close**, 5 PM New York. |
+| **Daily breakout swing**  | Daily                  | A daily close above the prior 20 days' high buys; below their low sells.                                                                                                                     | 2× ATR(14), trailed behind the best price.                                                            | The trailing stop; no fixed target. Few trades, wide stops, holds for days or weeks.                     |
+| **Turtle 55/20 breakout** | Daily                  | The Turtles' System 2 on daily closes: a close above the prior 55 days' high buys; below their low sells. No adding units.                                                                   | 2N, where N is ATR(20); each day it moves up to the 20-day low (down to the 20-day high for a short). | The 20-day exit; no fixed target. Rare trades that hold for weeks.                                       |
 
-Rules for all three, shown and changeable under **Desk plans** on the Strategy report:
+Rules for all four, shown and changeable under **Desk plans** on the Strategy report:
 
 - **Risk**: each trade is sized to risk 0.5% of the balance (0.75% or 1% to choose), rounded down to 0.01 lot; a stop too wide for 0.01 lot skips the setup and says so.
 - **Two losses** in an IST day stop that plan for the day (1–3 to choose). The runner's three-trade cap and two-wins rule still apply.
@@ -254,6 +255,13 @@ Rules for all three, shown and changeable under **Desk plans** on the Strategy r
 Both runners manage plan trades: in the browser on every price tick, on the server bar by bar on closed 5M bars (a bar touching the stop and the 2R level counts as the stop). The half taken at 2R is booked into the trade's result when the rest closes, and counts in the account's equity meanwhile; the journal records the trade at its full size.
 
 The 200 EMA needs 201 closed 4H bars and the price feed serves about 180, so the trend pullback waits ("4H history 180 of 201") while the runner keeps every 4H bar it sees, in the browser and in the server's store; it is ready after a few trading days. To **backtest** the trend pullback, import 1H history first (see [Deep price history](#deep-price-history)): it needs about 250 4H bars, some nine weeks of 1H bars, and says so when there are fewer. The London breakout backtests on 15M or 5M bars and the daily swing on daily or finer bars; each folds the bars to its own timeframe, sizes by risk and applies the rules above. The backtest's news window only knows this week's calendar.
+
+**Backtest-only plans.** Two more plans run on the Backtest page (pick them in the Rulebook) but the runner never trades them, until imported history shows whether they work on gold:
+
+- **NY opening range breakout** (15M or 5M bars): the range of 9:30–10:00 AM New York; the first 15M close outside it between 10:00 AM and noon; stop at the other side, target 2R, out by the New York close. It is separate from the scanner's ORB setup (a 9:30–9:45 range, 1:3 target).
+- **NR7 breakout** (1H or finer bars): a day with the narrowest range of the last seven (Toby Crabel's NR7); on the next day the first 1H close outside it; stop at the other side, target 2R, out by the New York close.
+
+Why these: the published evidence for trend-following on gold is the strongest of the ideas tested (time-series momentum, Moskowitz, Ooi and Pedersen 2012, whose 58 futures include gold), which is why the Turtle trades on the runner. The intraday ideas rest on practitioner books (Crabel's opening range and NR7 work) rather than gold-specific research, so they stay in the backtester. None of them is proven profitable: on the 500 daily bars the feed serves (May 2025 to Dec 2026), the Turtle's 55/20 rule took only four trades.
 
 The scanner's older **London breakout** (holding outside the Asian range during London, 1:3 target) stays as it was; the desk plan is the new **London range breakout**.
 
@@ -430,7 +438,7 @@ Context shown above the list: market structure on the chart timeframe and the CR
 
 These are mechanical readings of price patterns, not signals to trade. Backtest and forward-test any strategy before risking money on it.
 
-**Strategy analytics** lists all 21 strategies as cards, trades or not: the three playbook setups first, then the three [desk plans](#desk-plans), then the scanner's fifteen, then Manual and any imported strategy names once they have trades. The strategy filter on the performance pages offers the same list. Clicking one filters the page and shows its gold chart at the bottom, with timeframe tabs (5M to 1D) on the chart, its live setup's entry, stop and target, and its closed paper trades as entry arrows and exit dots.
+**Strategy analytics** lists all 22 strategies as cards, trades or not: the three playbook setups first, then the four [desk plans](#desk-plans), then the scanner's fifteen, then Manual and any imported strategy names once they have trades. The strategy filter on the performance pages offers the same list. Clicking one filters the page and shows its gold chart at the bottom, with timeframe tabs (5M to 1D) on the chart, its live setup's entry, stop and target, and its closed paper trades as entry arrows and exit dots.
 
 ### Paper trading rules
 
@@ -605,6 +613,7 @@ To report a security issue, please open a private advisory on GitHub rather than
 - [x] Trade rules checked in code before every order, and a Discipline page
 - [x] Run the strategy runner on the server, so it trades with no tab open
 - [x] Desk plans: trend pullback, London range breakout and daily breakout swing, with risk sizing, half off at 2R, trailing stops and a US news blackout
+- [x] Turtle 55/20 desk plan; NY opening range and NR7 breakouts as backtest-only plans
 - [ ] Chat with the agent from Telegram
 - [ ] Shared credit budget in the store so several instances can split one Twelve Data budget
 

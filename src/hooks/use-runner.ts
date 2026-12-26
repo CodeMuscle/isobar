@@ -6,6 +6,7 @@ import { formatNumber } from "@/lib/format";
 import { barsSchema, isPlanSetup, planGate } from "@/lib/plan-runner";
 import { firstStartDay, RUNNER_LAUNCH, RUNNER_ORIGIN, runnerSetups, stillValid, strategyDay } from "@/lib/runner";
 import {
+  channelLevel,
   DEFAULT_PLAN_RULES,
   planRulesSchema,
   mergeBars,
@@ -16,7 +17,8 @@ import {
 import { istDayStart } from "@/lib/time";
 import type { CalendarEvent, Candle, FeedState, InstrumentSnapshot } from "@/lib/types";
 import { botStore, guardStateStore, logBot, pushAlert, settingsStore } from "./use-account";
-import { deskStore } from "./use-desk";
+import { channelStop } from "@/lib/plan-manage";
+import { deskStore, updatePaper } from "./use-desk";
 import { recordSignal, scheduleBlock } from "./use-insights";
 import { localStore } from "./use-local";
 import { executeOpen } from "./use-trading";
@@ -154,6 +156,20 @@ export function runnerTick(input: {
   if (!r.startDay) firstStart(now);
   r = fixLaunchStart(runnerStore.get(), now);
   applyFreshStart(r, now);
+  // A Turtle trade's stop follows its 20-day channel, day by day.
+  if (input.plans)
+    for (const p of deskStore.get().open) {
+      if (!p.manage?.channel || p.symbol !== "XAUUSD") continue;
+      const level = channelLevel(p.side, input.plans.bars.d1, Math.floor(now / 1000), p.manage.channel);
+      const stop = channelStop(p, level);
+      if (stop !== null) {
+        updatePaper(p.id, { stop });
+        logRunner(
+          "info",
+          `${p.strategy}: stop moved to the ${p.manage.channel}-day ${p.side > 0 ? "low" : "high"}, ${formatNumber(stop, 2)}`,
+        );
+      }
+    }
   if (!r.on || now < r.startDay || candles.length < 60) return;
 
   const rules = planRulesOf(r);

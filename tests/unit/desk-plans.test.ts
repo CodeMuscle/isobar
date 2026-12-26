@@ -309,3 +309,95 @@ describe("plan backtest", () => {
     expect(res.candles![1].time - res.candles![0].time).toBe(900);
   });
 });
+
+describe("Turtle 55/20 and the backtest-only plans", () => {
+  const costs = { balance: 50_000, riskPct: null, spread: 0.2, commission: 7, slippage: 0.05 };
+  const flat = (n: number, from: number) =>
+    Array.from({ length: n }, (_, i) => bar(from + i * 86_400, 2000, 2005, 1995, 2000));
+
+  it("buys a close above the 55-day high with a 2N stop and a 20-day channel exit", async () => {
+    const { turtle } = await import("@/lib/strategies/desk-plans");
+    const d1 = flat(60, T0 - 61 * 86_400);
+    d1.push(bar(T0 - 86_400, 2000, 2022, 1999, 2020));
+    const s = turtle(d1, T0 + 1).at(-1)!;
+    expect(s).toMatchObject({ strategy: "Turtle 55/20 breakout", direction: "long", entry: 2020, target: null });
+    expect(s.spec).toMatchObject({ channel: 20, trailR: null });
+    expect(manageFor(s.spec, 1, 2020, s.stop!, 0.1).channel).toBe(20);
+    // A 20-day high is not enough: the 55-day high must break.
+    const shortRun = flat(60, T0 - 61 * 86_400);
+    shortRun[20] = bar(shortRun[20].time, 2000, 2030, 1995, 2000);
+    shortRun.push(bar(T0 - 86_400, 2000, 2022, 1999, 2020));
+    expect(turtle(shortRun, T0 + 1)).toHaveLength(0);
+  });
+
+  it("moves a Turtle stop only toward the trade, to the 20-day low", async () => {
+    const { channelStop } = await import("@/lib/plan-manage");
+    const { channelLevel } = await import("@/lib/strategies/desk-plans");
+    const d1 = flat(25, T0 - 25 * 86_400);
+    const level = channelLevel(1, d1, T0, 20);
+    expect(level).toBe(1995);
+    const p = position({
+      stop: 1980,
+      manage: manageFor(
+        { partialR: null, trailR: null, trailFromStart: false, exitBy: null, channel: 20 },
+        1,
+        2000,
+        1980,
+        1,
+      ),
+    });
+    expect(channelStop(p, level)).toBe(1995);
+    expect(channelStop({ ...p, stop: 1998 }, level)).toBeNull();
+    expect(channelStop({ ...p, manage: { ...p.manage!, channel: null } }, level)).toBeNull();
+  });
+
+  it("backtests the Turtle with the channel exit closing it as a stop", async () => {
+    const { planBacktest } = await import("@/lib/plan-backtest");
+    // Flat, a long climb that breaks the 55-day high, then a slide back.
+    const d1: Candle[] = [];
+    for (let i = 0; i < 200; i++) {
+      const c = i < 70 ? 2000 : i < 130 ? 2000 + (i - 70) * 5 : 2300 - (i - 130) * 5;
+      d1.push(bar(T0 - (200 - i) * 86_400, c, c + 3, c - 3, c));
+    }
+    const res = await planBacktest(d1, "Turtle 55/20 breakout", DEFAULT_PLAN_RULES, costs);
+    const long = res.trades.find((t) => t.side === 1)!;
+    expect(long.reason).toBe("stop");
+    // Out near the 20-day low once the slide starts, far above the 2N stop it began with.
+    expect(long.exit).toBeGreaterThan(long.stop + 100);
+    expect(long.pnl).toBeGreaterThan(0);
+  });
+
+  it("finds the NY opening range break after 10 AM and before noon, out by the NY close", async () => {
+    const { nyOpenRange } = await import("@/lib/strategies/desk-plans");
+    // T0 is a Monday in EST: 9:30 AM New York is 14:30 UTC.
+    const open = T0 + 14.5 * 3600;
+    const m15: Candle[] = [];
+    for (let t = open - 3600; t < open + 4 * 3600; t += 900) {
+      if (t < open + 1800) m15.push(bar(t, 2005, 2010, 2000, 2005));
+      else if (t === open + 2700) m15.push(bar(t, 2008, 2013, 2007, 2012));
+      else m15.push(bar(t, 2005, 2008, 2002, 2005));
+    }
+    const s = nyOpenRange(m15, open + 6 * 3600);
+    expect(s).toHaveLength(1);
+    expect(s[0]).toMatchObject({ direction: "long", entry: 2012, stop: 2000, target: 2036, time: open + 2700 });
+    expect(s[0].spec.exitBy).toBe((T0 + 22 * 3600) * 1000);
+  });
+
+  it("trades the day after an NR7 on its first 1H close outside, and the runner never sees either", async () => {
+    const { nr7, planSetups } = await import("@/lib/strategies/desk-plans");
+    const h1: Candle[] = [];
+    for (let d = 0; d < 9; d++)
+      for (let h = 0; h < 24; h++) {
+        const t = T0 + d * 86_400 + h * 3600;
+        // Days 0-6: ranges narrowing from 40 to 4 (day 6 is the NR7); day 7 breaks above it at 10:00 UTC.
+        const half = d < 7 ? (h === 12 ? 20 - d * 3 : 1) : 1;
+        const c = d === 7 && h >= 10 ? 2010 : 2000;
+        h1.push(bar(t, c, c + half, c - half, c));
+      }
+    const s = nr7(h1, T0 + 9 * 86_400);
+    expect(s[0]).toMatchObject({ strategy: "NR7 breakout", direction: "long", time: T0 + 7 * 86_400 + 10 * 3600 });
+    expect(s[0].stop).toBe(1998);
+    const all = planSetups({ m15: h1, h1, h4: [], d1: [] }, T0 + 9 * 86_400, DEFAULT_PLAN_RULES).setups;
+    expect(all.some((x) => x.strategy === "NR7 breakout" || x.strategy === "NY opening range breakout")).toBe(false);
+  });
+});
