@@ -227,7 +227,7 @@ Open browsers send the server the runner's settings and a compact copy of the ac
 
 Unlike [sync](#sync-between-devices), this isn't end-to-end encrypted: the server has to read the runner's settings and trades to trade them, so they sit in the store as plain JSON (paper trades only; no keys or passwords are in them).
 
-Set-up, all on free plans:
+Set-up, all on free plans (the **Keys & config** page lists each value, where it goes and whether the server has it, never the value itself):
 
 1. A [store](#sync-between-devices) and `ISOBAR_PASSPHRASE` on the server, as for sync.
 2. **`RUNNER_TICK_SECRET`**, a long random string (for example `openssl rand -hex 32`), in the server's environment. Redeploy.
