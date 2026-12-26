@@ -91,6 +91,8 @@ test("the desk plans show their rules, each one changeable, and the 4H history t
   await expect(panel.getByText("Trend pullback", { exact: true })).toBeVisible();
   await expect(panel.getByText("London range breakout", { exact: true })).toBeVisible();
   await expect(panel.getByText("Daily breakout swing", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Turtle 55/20 breakout", { exact: true })).toBeVisible();
+  await expect(panel.getByTestId("backtest-only-plans")).toContainText("NY opening range breakout and NR7 breakout");
   // The trend pullback says whether it has the 201 closed 4H bars its 200 EMA needs (the mock feed serves 300).
   await expect(panel.getByText("4H history ready")).toBeVisible();
   await panel.getByRole("group", { name: "Risk per trade" }).getByRole("button", { name: "1%" }).click();

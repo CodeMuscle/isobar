@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DAILY_BREAKOUT, LONDON_RANGE, TREND_PULLBACK } from "./strategies/desk-plans";
+import { DAILY_BREAKOUT, LONDON_RANGE, NR7, NY_OPEN_RANGE, TREND_PULLBACK, TURTLE } from "./strategies/desk-plans";
 
 export const ENTRY_TYPES = {
   pullback: "Pullback to the fast EMA",
@@ -159,7 +159,7 @@ export function playbookStrategies(now: number): RuleStrategy[] {
 }
 
 /**
- * The three desk plans, as rulebook entries that backtest through their own engine (lib/plan-backtest).
+ * The desk plans and the backtest-only plans, as rulebook entries that backtest through their own engine (lib/plan-backtest).
  * Only the risk and the plan's name are read from the settings; the rest is the plan's own rule.
  */
 export function deskPlanStrategies(now: number): RuleStrategy[] {
@@ -216,6 +216,40 @@ export function deskPlanStrategies(now: number): RuleStrategy[] {
         confirm: "The close itself. Few trades, wide stops.",
         stop: "2× ATR(14), trailed behind the best price.",
         target: "None fixed: the trailing stop takes it out.",
+      }),
+    },
+    {
+      id: "plan-turtle",
+      name: TURTLE,
+      description: "Daily · 55-day breakout, 20-day exit · The Turtles' System 2",
+      versions: v(TURTLE, {
+        entry: "Buy a daily close above the 55-day high; sell a close below the 55-day low.",
+        confirm:
+          "The close itself. The original Turtles entered intraday on a stop order and added units; this does neither.",
+        stop: "2N, where N is ATR(20). Each day the stop moves up to the 20-day low (down to the 20-day high for a short).",
+        target: "None fixed: the 20-day exit takes it out.",
+      }),
+    },
+    {
+      id: "plan-ny-open-range",
+      name: NY_OPEN_RANGE,
+      description: "Backtest only · 15M · 9:30–10:00 AM New York range",
+      versions: v(NY_OPEN_RANGE, {
+        entry: "Mark the high and low of 9:30 to 10:00 AM New York.",
+        confirm: "The first 15M close outside it between 10:00 AM and noon New York.",
+        stop: "The other side of the range.",
+        target: "2R; anything still open closes at the New York close. The runner does not trade it.",
+      }),
+    },
+    {
+      id: "plan-nr7",
+      name: NR7,
+      description: "Backtest only · 1H · Breakout from the narrowest day of 7",
+      versions: v(NR7, {
+        entry: "A day with the narrowest high-to-low range of the last seven (NR7).",
+        confirm: "On the next day, the first 1H close outside the NR7 day's range.",
+        stop: "The other side of the NR7 day's range.",
+        target: "2R; anything still open closes at the New York close. The runner does not trade it.",
       }),
     },
   ];

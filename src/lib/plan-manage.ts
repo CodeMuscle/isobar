@@ -74,6 +74,16 @@ export function managePlan(
   return { next, partial, exit: null, moved };
 }
 
+/**
+ * The Turtle's exit: the stop moves to the exit channel (the last 20 closed days' low for a long, high for a
+ * short) when that is tighter than where it stands. Returns the new stop, or null when it stays.
+ */
+export function channelStop(p: Position, level: number | null): number | null {
+  if (!p.manage?.channel || level === null) return null;
+  const want = p.stop === null ? level : better(p.side, p.stop, level);
+  return want !== p.stop ? want : null;
+}
+
 /** Closed P&L of a managed trade: the rest at `exit` plus what the partial already took. */
 export const managedPnl = (p: Position, exit: number) =>
   (exit - p.entry) * p.side * p.lots * OZ_PER_LOT + (p.manage?.banked ?? 0);
