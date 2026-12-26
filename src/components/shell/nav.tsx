@@ -11,8 +11,8 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-/** Sidebar pages, in the order and wording of the design. */
-export const NAV: NavGroup[] = [
+/** Sidebar pages as first designed; NAV below is the order shown. */
+const SIDEBAR: NavGroup[] = [
   {
     label: "Market",
     items: [
@@ -389,8 +389,35 @@ export const NAV: NavGroup[] = [
           </>
         ),
       },
+      {
+        href: "/config",
+        label: "Keys & config",
+        icon: (
+          <>
+            <circle cx="8" cy="15" r="4" />
+            <path d="M11 12l8-8M16 7l2 2M14 9l2 2" />
+          </>
+        ),
+      },
     ],
   },
 ];
+
+/** Moves Market weather and the P&L dashboard into Market, and Insights to just below Analysis. */
+function arrange(groups: NavGroup[]): NavGroup[] {
+  const moved = ["/market-weather", "/pnl"];
+  const all = groups.flatMap((g) => g.items);
+  const out = groups.map((g) => ({ ...g, items: g.items.filter((i) => !moved.includes(i.href)) }));
+  out.find((g) => g.label === "Market")!.items.push(...moved.map((h) => all.find((i) => i.href === h)!));
+  const insights = out.splice(
+    out.findIndex((g) => g.label === "Insights"),
+    1,
+  )[0];
+  out.splice(out.findIndex((g) => g.label === "Analysis") + 1, 0, insights);
+  return out;
+}
+
+/** Sidebar pages, by section. */
+export const NAV: NavGroup[] = arrange(SIDEBAR);
 
 export const NAV_ITEMS = NAV.flatMap((g) => g.items);

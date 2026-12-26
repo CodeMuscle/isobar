@@ -40,6 +40,7 @@ const ROUTES = [
   "/journal",
   "/discipline",
   "/settings",
+  "/config",
 ];
 
 const VIEWPORTS = {

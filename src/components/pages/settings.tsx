@@ -47,7 +47,7 @@ const btn = "min-h-10 rounded-lg border px-4 text-sm disabled:opacity-40";
 const primary = "bg-primary text-primary-foreground min-h-10 rounded-lg px-4 text-sm font-medium disabled:opacity-40";
 const when = (ms: number) => `${formatIstDay(ms)}, ${formatIstTime(ms)} IST`;
 
-interface Health {
+export interface Health {
   passphraseSet: boolean;
   store: { configured: boolean; kind: string | null };
   ai: { provider: AiProvider | null; model: string | null; providers?: AiProvider[] };
@@ -112,7 +112,7 @@ export function Settings() {
 
 // ---------- passphrase ----------
 
-function OwnerPanel({ health, saved }: { health: Health | null; saved: string }) {
+export function OwnerPanel({ health, saved }: { health: Health | null; saved: string }) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
