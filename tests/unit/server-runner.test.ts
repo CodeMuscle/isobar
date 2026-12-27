@@ -194,6 +194,28 @@ describe("server runner", () => {
     expect(s.own.closed[0]).toMatchObject({ exit: 4010, reason: "manual" });
   });
 
+  it("does not lock on a trade carried over from an earlier day that has not moved since the day began", () => {
+    found.current = [];
+    const carried = {
+      id: "old",
+      symbol: "XAUUSD" as const,
+      side: 1 as const,
+      lots: 0.5,
+      entry: 4040,
+      stop: 3900,
+      target: 4200,
+      openedAt: NOW - 3 * 864e5,
+    };
+    // Down $2,000 since entry, flat all day: no daily loss, so no lock.
+    const s = tick(
+      applyConfig(
+        { ...EMPTY_STATE, ticks: 1 },
+        cfg({ account: { open: [carried], closed: [], baseBalance: 50_000, peak: 50_000 } }),
+      ),
+    );
+    expect(s.lock).toBeNull();
+  });
+
   it("keeps its own risk lock until a browser pushes after it without one", () => {
     const locked = { ...EMPTY_STATE, lock: { reason: "Daily loss", at: NOW } };
     expect(applyConfig(locked, cfg({ pushedAt: NOW - 1 })).lock).not.toBeNull();

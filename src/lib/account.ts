@@ -5,7 +5,7 @@ import { instrumentMeta } from "./instruments";
 import { sequenceState, type SequenceState } from "./sequence";
 import { SESSIONS, sessionWindows } from "./sessions";
 import { istDayStart } from "./time";
-import type { CalendarEvent, InstrumentId } from "./types";
+import type { CalendarEvent, Candle, InstrumentId } from "./types";
 
 // ---------- settings ----------
 
@@ -75,9 +75,56 @@ export const guardStateSchema = z.object({
   lock: z.object({ reason: z.string(), at: z.number() }).nullable(),
   dayHigh: z.object({ day: z.number(), equity: z.number() }).nullable(),
   peak: z.number().nullable(),
+  /**
+   * Each open trade's price when the IST day `day` began, by position id, so the daily loss limit counts only
+   * how far a carried-over trade moved today, not its whole loss since entry.
+   */
+  dayMarks: z
+    .object({ day: z.number(), marks: z.record(z.string(), z.number()) })
+    .nullable()
+    .default(null),
 });
 export type GuardState = z.infer<typeof guardStateSchema>;
-export const DEFAULT_GUARD_STATE: GuardState = { paused: false, stopped: false, lock: null, dayHigh: null, peak: null };
+export const DEFAULT_GUARD_STATE: GuardState = {
+  paused: false,
+  stopped: false,
+  lock: null,
+  dayHigh: null,
+  peak: null,
+  dayMarks: null,
+};
+
+/** The last 5M close at or before the IST day's start, or null when the bars don't reach back that far. */
+export function priceAtDayStart(c5: Candle[], dayStart: number): number | null {
+  let px: number | null = null;
+  for (const k of c5) {
+    if (k.time * 1000 + 300_000 > dayStart) break;
+    px = k.close;
+  }
+  return px;
+}
+
+/**
+ * Today's marks for trades opened before the IST day began: kept where already set, otherwise gold's last 5M close
+ * before the day began, or failing that the price now (the first moment this device saw the day).
+ */
+export function dayMarksFor(
+  open: Position[],
+  dayStart: number,
+  prices: Prices,
+  c5: Candle[],
+  prev: GuardState["dayMarks"],
+): NonNullable<GuardState["dayMarks"]> {
+  const kept = prev?.day === dayStart ? prev.marks : {};
+  const startGold = priceAtDayStart(c5, dayStart);
+  const marks: Record<string, number> = {};
+  for (const p of open) {
+    if (p.openedAt >= dayStart) continue;
+    const m = kept[p.id] ?? (p.symbol === "XAUUSD" ? startGold : null) ?? prices[p.symbol] ?? null;
+    if (m != null) marks[p.id] = m;
+  }
+  return { day: dayStart, marks };
+}
 
 // ---------- account maths ----------
 
@@ -96,6 +143,8 @@ export interface Summary {
   openCount: number;
   balance: number;
   floating: number;
+  /** How far open trades moved since the IST day began (trades opened today: since entry). */
+  floatingToday: number;
   equity: number;
   /** Loss if every stop is hit from current prices; positions without a stop count their whole floating value. */
   openRisk: number;
@@ -124,19 +173,26 @@ export function summarize(
     .sort((a, b) => a.closedAt - b.closedAt);
   const balance = settings.startBalance + closed.reduce((a, c) => a + c.pnl, 0);
   let floating = 0;
+  let floatingToday = 0;
   let openRisk = 0;
   let unprotected = 0;
+  const dayStart = istDayStart(now);
+  const marks = guardState?.dayMarks?.day === dayStart ? guardState.dayMarks.marks : {};
   for (const p of desk.open) {
     const px = prices[p.symbol];
     if (px == null) continue;
     // A plan trade that took half off carries that profit until it closes.
-    floating += pnlAt(p, px) + (p.manage?.banked ?? 0);
+    const f = pnlAt(p, px) + (p.manage?.banked ?? 0);
+    floating += f;
+    // A trade carried over from an earlier day counts from its price at the day's start; without a mark yet,
+    // its whole result counts, the stricter reading.
+    const mark = p.openedAt < dayStart ? marks[p.id] : undefined;
+    floatingToday += mark === undefined ? f : pnlAt(p, px) - pnlAt(p, mark);
     const r = riskFromHere(p, px);
     if (r === null) unprotected++;
     else openRisk += r;
   }
   const equity = balance + floating;
-  const dayStart = istDayStart(now);
   const today = closed.filter((c) => c.closedAt >= dayStart);
   const bookedToday = today.reduce((a, c) => a + c.pnl, 0);
   const tradesToday =
@@ -155,6 +211,7 @@ export function summarize(
     openCount: desk.open.length,
     balance,
     floating,
+    floatingToday,
     equity,
     openRisk,
     exposurePct: equity > 0 ? (openRisk / equity) * 100 : 0,
@@ -230,7 +287,7 @@ export function guardChecks(
   now: number,
   fmt: (v: number) => string,
 ): Check[] {
-  const dayLoss = s.bookedToday + s.floating;
+  const dayLoss = s.bookedToday + s.floatingToday;
   const lossLimit = (s.dayStartBalance * guard.dailyLossPct) / 100;
   const dayHigh = gs.dayHigh && gs.dayHigh.day === istDayStart(now) ? Math.max(gs.dayHigh.equity, s.equity) : s.equity;
   const ddDay = dayHigh > 0 ? ((dayHigh - s.equity) / dayHigh) * 100 : 0;
@@ -248,7 +305,7 @@ export function guardChecks(
       ok: -dayLoss < lossLimit,
       warn: near(-dayLoss, lossLimit),
       value: `${fmt(dayLoss)} · limit ${fmt(lossLimit)} (${guard.dailyLossPct}%)`,
-      detail: "Today's result including open trades",
+      detail: "Since the IST day began: trades closed today, plus how far open trades moved since then",
     },
     {
       id: "dailydd",
