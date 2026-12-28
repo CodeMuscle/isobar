@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
+import { tpLevels } from "@/lib/tp-levels";
 import { deskSchema, type ClosedTrade, type Desk, type Position } from "@/lib/desk";
 import { localStore } from "./use-local";
 
@@ -11,7 +12,8 @@ const KEEP_MS = 400 * 864e5; // the journal keeps about a year of closed trades
 export const deskStore = localStore("isobar.desk.v1", deskSchema, EMPTY);
 
 export function openPaper(p: Omit<Position, "id" | "openedAt"> & { openedAt?: number }): Position {
-  const pos: Position = { ...p, id: crypto.randomUUID(), openedAt: p.openedAt ?? Date.now() };
+  const tps = p.tps ?? tpLevels(p.side, p.entry, p.stop, p.target) ?? undefined;
+  const pos: Position = { ...p, ...(tps ? { tps } : {}), id: crypto.randomUUID(), openedAt: p.openedAt ?? Date.now() };
   deskStore.set((d) => ({ ...d, open: [...d.open, pos] }));
   return pos;
 }
@@ -34,7 +36,7 @@ export function closePaper(id: string, exit: number, pnl: number, reason: Closed
 
 export function updatePaper(
   id: string,
-  patch: Partial<Pick<Position, "stop" | "target" | "note" | "strategy" | "lots" | "manage">>,
+  patch: Partial<Pick<Position, "stop" | "target" | "note" | "strategy" | "lots" | "manage" | "tps" | "tpHit">>,
 ) {
   deskStore.set((d) => ({ ...d, open: d.open.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
 }

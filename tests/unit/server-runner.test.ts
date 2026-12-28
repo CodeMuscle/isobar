@@ -61,6 +61,22 @@ describe("server runner", () => {
     expect(tick(s).own.open).toHaveLength(1);
   });
 
+  it("gives SL and TP1–TP3 in the entry alert, and alerts once as each TP is reached", () => {
+    found.current = [setup()];
+    const s = tick();
+    expect(s.own.open[0].tps).toEqual([4010, 4020, 4030]);
+    expect(s.alerts[0].message).toContain("SL 3,990.00 · TP1 4,010.00 · TP2 4,020.00 · TP3 4,030.00");
+    found.current = [];
+    const up = [...flat(), bar(NOW, 4000, 4012, 3999, 4011), bar(NOW + 3e5, 4011, 4013, 4008, 4010)];
+    const s2 = tick(s, up, NOW + 6e5);
+    expect(s2.own.open[0].tpHit).toBe(1);
+    const tp = s2.alerts.filter((a) => a.type === "tp");
+    expect(tp).toHaveLength(1);
+    expect(tp[0].message).toContain("TP1 4,010.00 reached");
+    // The same bars again: no second alert.
+    expect(tick(s2, up, NOW + 6e5).alerts.filter((a) => a.type === "tp")).toHaveLength(1);
+  });
+
   it("does nothing while switched off, and treats setups already on the chart as history on its first tick", () => {
     found.current = [setup()];
     expect(tick(applyConfig(EMPTY_STATE, cfg({ on: false }))).own.open).toHaveLength(0);

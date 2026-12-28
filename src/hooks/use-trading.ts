@@ -1,6 +1,7 @@
 "use client";
 
 import type { Position } from "@/lib/desk";
+import { levelsText } from "@/lib/tp-levels";
 import { validateLevels } from "@/lib/desk";
 import { isUsable } from "@/lib/freshness";
 import { instrumentMeta } from "@/lib/instruments";
@@ -141,7 +142,7 @@ export function executeOpen(
   });
   pushAlert(
     "entry",
-    `Entry executed: ${req.side > 0 ? "BUY" : "SELL"} ${lots.toFixed(2)} ${req.symbol} at ${formatNumber(price, meta.decimals)}`,
+    `Entry executed: ${req.side > 0 ? "BUY" : "SELL"} ${lots.toFixed(2)} ${req.symbol} at ${formatNumber(price, meta.decimals)}${position.strategy ? ` (${position.strategy})` : ""}. ${levelsText(position, meta.decimals)}`,
   );
   return { ok: true, position };
 }

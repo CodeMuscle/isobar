@@ -1,6 +1,7 @@
 "use client";
 
 import { openTradeDetail } from "@/hooks/use-chats";
+import { tpsOf } from "@/lib/tp-levels";
 import Link from "next/link";
 import { Fragment, useState } from "react";
 import {
@@ -115,7 +116,7 @@ export function Positions() {
                     "Current",
                     "Lots",
                     "Stop-loss",
-                    "Take-profit",
+                    "TP1 · TP2 · TP3",
                     "Floating P/L",
                     "Duration",
                     "Risk",
@@ -150,7 +151,9 @@ export function Positions() {
                         <td className={cn(td, "text-right", p.stop === null && "text-down")}>
                           {p.stop !== null ? formatNumber(p.stop, d) : "None"}
                         </td>
-                        <td className={cn(td, "text-right")}>{p.target !== null ? formatNumber(p.target, d) : "—"}</td>
+                        <td className={cn(td, "text-right")}>
+                          <TpCell p={p} d={d} />
+                        </td>
                         <td className={cn(td, "text-right", fl !== null && (fl >= 0 ? "text-up" : "text-down"))}>
                           {fl !== null ? money(fl) : "—"}
                         </td>
@@ -337,5 +340,24 @@ function Manage({
         </p>
       )}
     </div>
+  );
+}
+
+/** TP1, TP2 and TP3 stacked, each marked once price has reached it. The trade exits by its own target. */
+function TpCell({ p, d }: { p: Position; d: number }) {
+  const tps = tpsOf(p);
+  if (!tps) return <span className="text-muted-foreground">—</span>;
+  const hit = p.tpHit ?? 0;
+  return (
+    <ul className="m-0 grid list-none gap-0.5 p-0 whitespace-nowrap" data-testid="tp-levels">
+      {tps.map((v, i) => (
+        <li key={i} className={i < hit ? "text-up" : undefined}>
+          <span className="text-muted-foreground font-sans text-xs">TP{i + 1} </span>
+          {formatNumber(v, d)}
+          {i < hit && <span className="sr-only"> (reached)</span>}
+          {i < hit && <span aria-hidden> ✓</span>}
+        </li>
+      ))}
+    </ul>
   );
 }

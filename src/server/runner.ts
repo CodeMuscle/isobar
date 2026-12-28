@@ -55,6 +55,7 @@ const META: Record<ServerAlert["type"], Pick<NotifyEvent, "category" | "severity
   stop: { category: "lifecycle", severity: "info", title: "Stop-loss hit" },
   target: { category: "lifecycle", severity: "info", title: "Take-profit hit" },
   manage: { category: "lifecycle", severity: "info", title: "Plan trade managed" },
+  tp: { category: "lifecycle", severity: "info", title: "TP level reached" },
   skip: { category: "lifecycle", severity: "warning", title: "Setup skipped" },
   dayloss: { category: "lifecycle", severity: "warning", title: "Risk limit reached" },
   exec: { category: "execution", severity: "critical", title: "Trade not executed" },

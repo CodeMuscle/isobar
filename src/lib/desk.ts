@@ -18,6 +18,10 @@ export const positionSchema = z.object({
   origin: z.enum(["desk", "bot", "manual", "import", "sizing", "signal", "mt5", "agent", "strategy"]).optional(),
   /** A desk plan's management after entry: half off, trailing stop, time exit. */
   manage: manageSchema.optional(),
+  /** TP1, TP2 and TP3 at entry, for display and alerts; the trade exits by its own target or rule. */
+  tps: z.array(z.number()).length(3).optional(),
+  /** How many of the TPs price has reached, so each alert is sent once. */
+  tpHit: z.number().int().min(0).max(3).optional(),
 });
 export type Position = z.infer<typeof positionSchema>;
 
