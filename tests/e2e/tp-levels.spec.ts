@@ -22,7 +22,7 @@ test("Positions shows TP1, TP2 and TP3 for an open trade, marking those reached"
     localStorage.setItem("isobar.desk.v1", JSON.stringify({ open: [pos], closed: [] }));
   });
   await page.reload();
-  const cell = page.getByTestId("tp-levels").first();
+  const cell = page.getByRole("row").filter({ hasText: "tp-test-" }).getByTestId("tp-levels");
   await expect(cell).toContainText("TP1");
   await expect(cell).toContainText("3,610.00");
   await expect(cell).toContainText("3,620.00");
