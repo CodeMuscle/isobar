@@ -5,6 +5,7 @@ import { ownerPassphrase } from "@/server/owner";
 import { env } from "@/server/env";
 import { telegramStatus } from "@/server/telegram";
 import { aiStatus } from "@/server/ai-brief";
+import { tickCadence } from "@/server/runner";
 
 function keysSet() {
   const e = env();
@@ -38,5 +39,7 @@ export async function GET() {
     ai: aiStatus(),
     // Which optional keys are set, true or false only: never a value.
     keys: keysSet(),
+    // When the always-on runner last checked the market, and the gaps between its recent checks (minutes).
+    runner: await tickCadence().catch(() => null),
   });
 }

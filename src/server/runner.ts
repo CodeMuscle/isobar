@@ -152,3 +152,20 @@ export async function runTick(now = Date.now()) {
     held: next.lastBlock,
   };
 }
+
+/** When the runner last checked the market and how far apart its recent checks were: times only, nothing else. */
+export async function tickCadence() {
+  const store = kv();
+  if (!store) return null;
+  const { state } = await loadState(store);
+  const t = state.recentTicks;
+  const gaps = t.slice(1).map((x, i) => Math.round((x - t[i]) / 60_000));
+  const sorted = [...gaps].sort((a, b) => a - b);
+  return {
+    on: state.config?.on ?? false,
+    lastTick: state.lastTick,
+    minutesSinceLastTick: state.lastTick === null ? null : Math.round((Date.now() - state.lastTick) / 60_000),
+    recentGapsMinutes: gaps.slice(-12),
+    medianGapMinutes: sorted.length ? sorted[Math.floor(sorted.length / 2)] : null,
+  };
+}

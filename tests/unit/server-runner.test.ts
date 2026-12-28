@@ -71,6 +71,14 @@ describe("server runner", () => {
     expect(s.signals.filter((x) => x.outcome === "missed")).toHaveLength(0);
   });
 
+  it("keeps the last 24 tick times so the scheduler's timing can be checked", () => {
+    let s = tick();
+    for (let i = 1; i <= 30; i++) s = tick(s, flat(), NOW + i * 3e5);
+    expect(s.recentTicks).toHaveLength(24);
+    expect(s.recentTicks[23]).toBe(NOW + 30 * 3e5);
+    expect(s.recentTicks[23] - s.recentTicks[22]).toBe(3e5);
+  });
+
   it("counts a 5M bar as live for 12 minutes after it ends, so a feed a few minutes behind still trades", () => {
     // The last bar started 15 minutes ago and ended 10 minutes ago: still live.
     const late = flat().map((b) => ({ ...b, time: b.time - 600 }));
