@@ -279,9 +279,10 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
     return s;
   }
 
-  // 3. A live price: the newest 5M bar's close, if that bar is recent.
+  // 3. A live price: the newest 5M bar's close, if that bar ended (or is still forming) within FRESH_MS. Measured
+  // from the bar's end, so a feed that publishes each bar a few minutes after it closes still counts as live.
   const last = bars5[bars5.length - 1];
-  const price = last && now - last.time * 1000 <= FRESH_MS ? last.close : null;
+  const price = last && now - (last.time * 1000 + 5 * 60_000) <= FRESH_MS ? last.close : null;
 
   // 4. The risk guard, as the browser runs it: a loss or drawdown limit sets the lock.
   const settings = { ...cfg.settings, startBalance: cfg.account.baseBalance, pnlFrom: undefined };

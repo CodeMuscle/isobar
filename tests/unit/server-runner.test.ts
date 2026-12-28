@@ -71,6 +71,15 @@ describe("server runner", () => {
     expect(s.signals.filter((x) => x.outcome === "missed")).toHaveLength(0);
   });
 
+  it("counts a 5M bar as live for 12 minutes after it ends, so a feed a few minutes behind still trades", () => {
+    // The last bar started 15 minutes ago and ended 10 minutes ago: still live.
+    const late = flat().map((b) => ({ ...b, time: b.time - 600 }));
+    expect(tick(undefined, late).lastBlock ?? "").not.toMatch(/No fresh gold price/);
+    // Ended 15 minutes ago: stale.
+    const old = flat().map((b) => ({ ...b, time: b.time - 900 }));
+    expect(tick(undefined, old).lastBlock).toMatch(/No fresh gold price/);
+  });
+
   it("holds back entries on a stale price, and while paused or locked, and says why", () => {
     found.current = [setup()];
     const stale = flat().map((b) => ({ ...b, time: b.time - 3600 }));
