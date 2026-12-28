@@ -413,7 +413,7 @@ function arrange(groups: NavGroup[]): NavGroup[] {
     out.findIndex((g) => g.label === "Insights"),
     1,
   )[0];
-  out.splice(out.findIndex((g) => g.label === "Analysis") + 1, 0, insights);
+  out.splice(out.findIndex((g) => g.label === "Trading & automation") + 1, 0, insights);
   return out;
 }
 
