@@ -15,7 +15,9 @@ test("Keys & config lists every key with its status, never a value", async ({ pa
   await expect(page.getByText("Runs in")).toBeVisible();
 });
 
-test("the sidebar puts Market weather and P&L under Market, and Insights below Analysis", async ({ page }) => {
+test("the sidebar puts Market weather and P&L under Market, and Insights below Trading & automation", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`${LIVE}/config`);
   const nav = page.getByRole("navigation").first();
@@ -24,7 +26,8 @@ test("the sidebar puts Market weather and P&L under Market, and Insights below A
   expect(at("Market weather")).toBeGreaterThan(at("News & Fed watch"));
   expect(at("P&L dashboard")).toBeGreaterThan(at("Market weather"));
   expect(at("P&L dashboard")).toBeLessThan(at("Gold key levels"));
-  expect(at("Insights")).toBeGreaterThan(at("Volatility monitor"));
-  expect(at("Insights")).toBeLessThan(at("Algo bot monitor"));
+  expect(at("Trading & automation")).toBeGreaterThan(at("Volatility monitor"));
+  expect(at("Insights")).toBeGreaterThan(at("Execution monitor"));
+  expect(at("Insights")).toBeLessThan(at("Strategy analytics"));
   await expect(nav.getByRole("link", { name: "Keys & config" })).toBeVisible();
 });

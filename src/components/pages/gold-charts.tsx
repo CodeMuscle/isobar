@@ -118,6 +118,14 @@ function calc(c: Candle[]): Calc {
   };
 }
 
+/** Outside charting sites, linked plainly (no referral codes). */
+const CHART_SITES = [
+  { name: "The Free Chart", href: "https://thefreechart.com/", note: "Free browser charts" },
+  { name: "GoCharting", href: "https://gocharting.com/", note: "Charts with order flow tools; free tier" },
+  { name: "LuxAlgo", href: "https://luxalgo.com/", note: "Indicator toolkit, mostly used on TradingView" },
+  { name: "Trademuv", href: "https://trademuv.com/", note: "Charting site by an Indian developer" },
+];
+
 export function GoldCharts() {
   const colors = useChartColors();
   const [p, setP] = prefs.use();
@@ -317,6 +325,27 @@ export function GoldCharts() {
           <Panel title="Drawings" right={<Chip>{p.drawings.length}</Chip>}>
             <p className="text-muted-foreground m-0 text-xs">
               Trendlines and horizontal lines stay on this device. Clear removes them all.
+            </p>
+          </Panel>
+          <Panel title="Other chart sites">
+            <ul className="m-0 grid list-none gap-2 p-0 text-[13px]" data-testid="chart-sites">
+              {CHART_SITES.map((x) => (
+                <li key={x.href} className="grid gap-0.5">
+                  <a
+                    href={x.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary justify-self-start underline-offset-2 hover:underline"
+                  >
+                    {x.name}
+                  </a>
+                  <span className="text-muted-foreground text-xs">{x.note}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-muted-foreground m-0 mt-3 text-xs">
+              Free alternatives to TradingView, opened in a new tab. Not checked by Isobar; the runner and backtests use
+              Isobar&apos;s own data.
             </p>
           </Panel>
         </aside>
