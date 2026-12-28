@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { FRESH_SIGNAL } from "@/hooks/use-start-fresh";
 
 const MINE = process.env.NEXT_PUBLIC_BUILD_ID ?? null;
 const CHECK_MS = 2 * 60_000;
@@ -33,6 +34,12 @@ export function VersionWatch() {
       clearInterval(t);
       document.removeEventListener("visibilitychange", onVis);
     };
+  }, []);
+  // Another tab cleared this device's data ("Start fresh"): reload before this one writes its old state back.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => e.key === FRESH_SIGNAL && location.reload();
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
   if (!stale) return null;
   return (
