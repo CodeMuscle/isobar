@@ -193,6 +193,16 @@ const SIDEBAR: NavGroup[] = [
         ),
       },
       {
+        href: "/zone-log",
+        label: "Zone log",
+        icon: (
+          <>
+            <rect x="4" y="9" width="16" height="6" rx="1.5" />
+            <path d="M12 3v4M12 17v4" />
+          </>
+        ),
+      },
+      {
         href: "/market-structure",
         label: "Liquidity & market structure",
         icon: (
