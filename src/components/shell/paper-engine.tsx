@@ -1,5 +1,6 @@
 "use client";
 
+import { tpReachedText, tpsOf, tpsReached } from "@/lib/tp-levels";
 import { severityRank, type NotifyEvent } from "@/lib/notify";
 import { useEffect, useRef, useState } from "react";
 import { dayMarksFor, entryBlock, guardChecks, LOCKING, summarize, type Prices } from "@/lib/account";
@@ -24,7 +25,7 @@ import {
   ALERT_META,
 } from "@/hooks/use-account";
 import { useCalendar } from "@/hooks/use-calendar";
-import { deskStore } from "@/hooks/use-desk";
+import { deskStore, updatePaper } from "@/hooks/use-desk";
 import { useHistory } from "@/hooks/use-history";
 import { usePrevDay } from "@/hooks/use-prev-day";
 import { readOwnerKey } from "@/hooks/use-owner";
@@ -142,6 +143,17 @@ export function PaperEngine() {
         if (p.symbol !== u.id) continue;
         // The always-on runner manages its own trades while it is in charge.
         if (isServerTrade(p) && runnerStore.get().where === "server") continue;
+        // TP1, TP2 and TP3: one alert as the live price reaches each. The trade carries on to its own exit.
+        const tps = tpsOf(p);
+        if (tps) {
+          const had = p.tpHit ?? 0;
+          const n = Math.max(had, tpsReached(p.side, tps, u.price));
+          if (n > had) {
+            updatePaper(p.id, { tps, tpHit: n });
+            const d = instrumentMeta(p.symbol).decimals;
+            for (let k = had + 1; k <= n; k++) pushAlert("tp", tpReachedText(p, k, u.price, d), `tp${k}:${p.id}`);
+          }
+        }
         if (p.manage) {
           managePlanTick(p, u, u.price, Date.now());
           continue;

@@ -32,6 +32,7 @@ import { barsSchema, isPlanSetup, planGate } from "./plan-runner";
 import { RUNNER_ORIGIN, runnerSetups, stillValid, strategyDay } from "./runner";
 import { channelLevel, DEFAULT_PLAN_RULES, mergeBars, planRulesSchema, planSetups } from "./strategies/desk-plans";
 import { PAPER_LOTS } from "./sequence";
+import { levelsText, tpLevels, tpReachedText, tpsOf, tpsReached } from "./tp-levels";
 import { checkTradeRules, ruleBlock } from "./trade-rules";
 import { istDayStart } from "./time";
 import type { CalendarEvent, Candle } from "./types";
@@ -86,7 +87,7 @@ export type ServerLog = z.infer<typeof logLine>;
 const alertSchema = z.object({
   id: z.string(),
   time: z.number(),
-  type: z.enum(["entry", "stop", "target", "skip", "exec", "dayloss", "manage"]),
+  type: z.enum(["entry", "stop", "target", "skip", "exec", "dayloss", "manage", "tp"]),
   message: z.string(),
 });
 export type ServerAlert = z.infer<typeof alertSchema>;
@@ -219,6 +220,28 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
       );
       return { ...p, stop };
     });
+
+  // TP1, TP2 and TP3: an alert as price reaches each, on closed 5M bars since entry and the live price. The trade
+  // carries on to its own exit.
+  s.own.open = s.own.open.map((p) => {
+    const tps = tpsOf(p);
+    if (!tps) return p;
+    let best = p.entry;
+    for (const b of bars5) {
+      if (b.time * 1000 < p.openedAt || b.time > now / 1000) continue;
+      best = p.side > 0 ? Math.max(best, b.high) : Math.min(best, b.low);
+    }
+    const n = tpsReached(p.side, tps, best);
+    const had = p.tpHit ?? 0;
+    if (n <= had) return p;
+    const px = bars5.length ? bars5[bars5.length - 1].close : best;
+    for (let k = had + 1; k <= n; k++) {
+      const text = tpReachedText(p, k, px);
+      log("info", text);
+      alert("tp", text, `tp${k}:${p.id}`);
+    }
+    return { ...p, tps, tpHit: n };
+  });
 
   // 2. Stops and targets on closed 5M bars. A desk plan's trade steps bar by bar: half off, trail, time exit.
   for (const p0 of [...s.own.open]) {
@@ -456,6 +479,8 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
       note: "Server runner",
       ...(gate?.ok ? { manage: gate.manage(px, lots) } : {}),
     };
+    const tps = tpLevels(side, px, x.stop, x.target);
+    if (tps) position.tps = tps;
     s.own.open.push(position);
     desk.open.push(position);
     sig(x, "opened", "Opened by the server runner", position.id);
@@ -465,7 +490,7 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
     );
     alert(
       "entry",
-      `Entry executed: ${word} ${lots.toFixed(2)} XAUUSD at ${formatNumber(px, 2)} (${x.strategy}, server runner)`,
+      `Entry executed: ${word} ${lots.toFixed(2)} XAUUSD at ${formatNumber(px, 2)} (${x.strategy}, server runner). ${levelsText(position)}`,
       `open:${position.id}`,
     );
   }
