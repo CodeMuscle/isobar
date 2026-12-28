@@ -96,6 +96,7 @@ interface ServerView {
   ticks: number;
   held: string | null;
   lock: { reason: string; at: number } | null;
+  lockClearedAt?: number;
   own: Desk;
   signals: SignalEvent[];
   log: { time: number; level: "info" | "warn" | "error"; msg: string }[];
@@ -140,6 +141,11 @@ export function applyServerView(v: ServerView, now: number) {
       sent: [...add.map((x) => x.id), ...a.sent].slice(0, 400),
     };
   });
+  // A reset made on another device (or a Start fresh) clears this device's copy of an older lock.
+  const cleared = v.lockClearedAt ?? 0;
+  const mine = guardStateStore.get();
+  if (mine.lock && mine.lock.at <= cleared)
+    guardStateStore.set((g) => ({ ...g, lock: null, resetAt: Math.max(g.resetAt, cleared) }));
   // A risk lock the server set, unless this browser has reset it since.
   const st = serverRunnerStore.get();
   if (v.lock && v.lock.at > st.clearedAt && !guardStateStore.get().lock)
@@ -165,7 +171,8 @@ const PUSH_DEBOUNCE_MS = 4_000;
  */
 export async function resetRiskLock(now = wallClock()): Promise<{ ok: boolean; error?: string }> {
   serverRunnerStore.set((s) => ({ ...s, clearedAt: now }));
-  guardStateStore.set((g) => ({ ...g, lock: null }));
+  // resetAt travels with the settings, so the server drops this lock however many devices still carry a copy.
+  guardStateStore.set((g) => ({ ...g, lock: null, resetAt: now }));
   if (!serverMode()) return { ok: true };
   const res = await pushConfig(now);
   return res.ok ? { ok: true } : { ok: false, error: res.error };

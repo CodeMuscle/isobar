@@ -83,6 +83,8 @@ export const guardStateSchema = z.object({
     .object({ day: z.number(), marks: z.record(z.string(), z.number()) })
     .nullable()
     .default(null),
+  /** When the lock was last reset by hand, on any device: a lock set at or before this is a stale copy. */
+  resetAt: z.number().default(0),
 });
 export type GuardState = z.infer<typeof guardStateSchema>;
 export const DEFAULT_GUARD_STATE: GuardState = {
@@ -92,6 +94,7 @@ export const DEFAULT_GUARD_STATE: GuardState = {
   dayHigh: null,
   peak: null,
   dayMarks: null,
+  resetAt: 0,
 };
 
 /** The last 5M close at or before the IST day's start, or null when the bars don't reach back that far. */
