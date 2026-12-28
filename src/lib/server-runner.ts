@@ -12,6 +12,7 @@
  */
 import { z } from "zod";
 import {
+  dayMarksFor,
   guardChecks,
   guardSchema,
   guardStateSchema,
@@ -282,6 +283,15 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
     ...cfg.guardState,
     lock: s.lock ?? cfg.guardState.lock,
     peak: Math.max(cfg.account.peak ?? 0, cfg.guardState.peak ?? 0) || null,
+    // The browser's marks where it has them; the 5M bars fill in the rest, so a carried-over trade counts only
+    // its move since the IST day began.
+    dayMarks: dayMarksFor(
+      desk.open,
+      istDayStart(now),
+      price === null ? {} : { XAUUSD: price },
+      bars5,
+      cfg.guardState.dayMarks ?? null,
+    ),
   };
   const sum = summarize(desk, settings, price === null ? {} : { XAUUSD: price }, now, gs);
   const fmt = (v: number) => `${v < 0 ? "−" : ""}$${formatNumber(Math.abs(v), 2)}`;

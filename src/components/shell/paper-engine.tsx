@@ -2,7 +2,7 @@
 
 import { severityRank, type NotifyEvent } from "@/lib/notify";
 import { useEffect, useRef, useState } from "react";
-import { entryBlock, guardChecks, LOCKING, summarize, type Prices } from "@/lib/account";
+import { dayMarksFor, entryBlock, guardChecks, LOCKING, summarize, type Prices } from "@/lib/account";
 import { effectiveState } from "@/lib/freshness";
 import { formatNumber } from "@/lib/format";
 import { instrumentMeta } from "@/lib/instruments";
@@ -199,6 +199,12 @@ export function PaperEngine() {
       const settings = settingsStore.get();
       const guard = guardStore.get();
       let gs = guardStateStore.get();
+      // Each carried-over trade's price at the start of the IST day, for the daily loss limit.
+      const marks = dayMarksFor(desk.open, istDayStart(now), prices, latest.current.run5.candles, gs.dayMarks);
+      if (JSON.stringify(marks) !== JSON.stringify(gs.dayMarks)) {
+        guardStateStore.set((g) => ({ ...g, dayMarks: marks }));
+        gs = guardStateStore.get();
+      }
       const sum = summarize(desk, settings, prices, now, gs);
 
       // Track today's equity high and the all-time peak for the drawdown limits.
