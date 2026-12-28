@@ -1,5 +1,6 @@
 "use client";
 
+import { VersionWatch } from "./version-watch";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -90,6 +91,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <CalendarProvider>
         <NewsProvider>
           <ThemeSync />
+          <VersionWatch />
           <PaperEngine />
           <SyncEngine />
           <Mt5AutoImport />

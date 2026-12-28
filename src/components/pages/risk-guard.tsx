@@ -5,6 +5,7 @@ import { Chip, Field, inputCls, Note, Page, PageHeader, PaperNotice, Panel, Togg
 import { botStore, guardStateStore, guardStore, logBot, pushAlert, useAccount } from "@/hooks/use-account";
 import { useCalendar } from "@/hooks/use-calendar";
 import { useMarketStream } from "@/hooks/market-stream";
+import { resetRiskLock } from "@/hooks/use-server-runner";
 import { executeClose } from "@/hooks/use-trading";
 import { deskStore } from "@/hooks/use-desk";
 import { entryBlock, guardChecks, LOCKING, SESSION_KEYS, SESSION_LABEL, type Guard } from "@/lib/account";
@@ -150,7 +151,14 @@ export function RiskGuard() {
               <button
                 type="button"
                 disabled={!gs.lock}
-                onClick={() => setGs((g) => ({ ...g, lock: null }))}
+                onClick={async () => {
+                  const r = await resetRiskLock();
+                  setMsg(
+                    r.ok
+                      ? "Risk lock reset."
+                      : `Reset here, but the server runner didn't get it: ${r.error}. It still holds new entries until it does.`,
+                  );
+                }}
                 className={btn}
               >
                 Reset daily risk lock
