@@ -12,6 +12,7 @@ export const SYNCED_KEYS = [
   "isobar.exec.v1",
   "isobar.signals.v1",
   "isobar.key-levels.v1",
+  "isobar.zone-log.v1",
   "isobar.dxy.v1",
   "isobar.vol-filters.v1",
   "isobar.gold-charts.v1",

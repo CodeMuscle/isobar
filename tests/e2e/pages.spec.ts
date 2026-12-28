@@ -21,6 +21,7 @@ const ROUTES = [
   "/economic-calendar",
   "/fed-watch",
   "/key-levels",
+  "/zone-log",
   "/market-structure",
   "/signals",
   "/usd-dxy",
