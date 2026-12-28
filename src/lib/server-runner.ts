@@ -106,6 +106,11 @@ export const serverStateSchema = z.object({
   /** Why entries were held back at the last tick, so a long block is logged once. */
   lastBlock: z.string().nullable(),
   ticks: z.number(),
+  /**
+   * The latest hand reset of the risk lock from any device, or a Start fresh. Any lock set at or before it, the
+   * runner's own or one a device still carries, is a stale copy and is dropped.
+   */
+  lockClearedAt: z.number().default(0),
   /** 4H bars kept between ticks: the feed serves about 180 and the trend pullback's 200 EMA needs 201. */
   h4: barsSchema.default([]),
 });
@@ -123,6 +128,7 @@ export const EMPTY_STATE: ServerState = {
   lastTick: null,
   lastBlock: null,
   ticks: 0,
+  lockClearedAt: 0,
   h4: [],
 };
 
@@ -281,7 +287,7 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
   const settings = { ...cfg.settings, startBalance: cfg.account.baseBalance, pnlFrom: undefined };
   const gs: GuardState = {
     ...cfg.guardState,
-    lock: s.lock ?? cfg.guardState.lock,
+    lock: unreset(s.lock, s.lockClearedAt) ?? unreset(cfg.guardState.lock, s.lockClearedAt),
     peak: Math.max(cfg.account.peak ?? 0, cfg.guardState.peak ?? 0) || null,
     // The browser's marks where it has them; the 5M bars fill in the rest, so a carried-over trade counts only
     // its move since the IST day began.
@@ -471,14 +477,21 @@ function finish(s: ServerState, now: number) {
 }
 
 /** A config pushed by a browser. A lock this runner set stays until a browser that pushed after it clears it. */
+/** A lock, unless a hand reset or Start fresh came after it. */
+const unreset = <T extends { at: number } | null>(lock: T, clearedAt: number): T | null =>
+  lock && lock.at > clearedAt ? lock : null;
+
 export function applyConfig(prev: ServerState, cfg: RunnerConfig): ServerState {
   const known = new Set(prev.seen);
+  const clearedAt = Math.max(prev.lockClearedAt, cfg.guardState.resetAt ?? 0);
   const s: ServerState = {
     ...prev,
     config: cfg,
     seen: [...cfg.seen.filter((id) => !known.has(id)), ...prev.seen].slice(0, 1500),
+    lockClearedAt: clearedAt,
   };
   if (s.lock && cfg.pushedAt > s.lock.at && !cfg.guardState.lock) s.lock = null;
+  s.lock = unreset(s.lock, clearedAt);
   return s;
 }
 

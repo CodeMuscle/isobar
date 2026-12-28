@@ -27,6 +27,7 @@ export async function GET(request: Request) {
         ticks: state.ticks,
         held: state.lastBlock,
         lock: state.lock,
+        lockClearedAt: state.lockClearedAt,
         own: state.own,
         signals: state.signals.slice(0, 300),
         log: state.log.slice(0, 100),

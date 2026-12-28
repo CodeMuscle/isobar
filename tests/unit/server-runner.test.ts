@@ -216,6 +216,25 @@ describe("server runner", () => {
     expect(s.lock).toBeNull();
   });
 
+  it("drops a stale lock that another device still carries once any device has reset it", () => {
+    found.current = [];
+    const old = { reason: "Daily loss limit (old)", at: NOW - 864e5 };
+    // Device A resets: its settings carry resetAt.
+    const reset = applyConfig(
+      { ...EMPTY_STATE, ticks: 1, lock: old },
+      cfg({ guardState: { ...DEFAULT_GUARD_STATE, resetAt: NOW - 6e4 } }),
+    );
+    expect(reset.lock).toBeNull();
+    // Device B, never reset, pushes its old copy afterwards: the runner ignores it.
+    const b = applyConfig(reset, cfg({ pushedAt: NOW - 3e4, guardState: { ...DEFAULT_GUARD_STATE, lock: old } }));
+    expect(b.lockClearedAt).toBe(NOW - 6e4);
+    expect(tick(b).lastBlock ?? "").not.toMatch(/Risk guard lock/);
+    // A lock set after the reset still holds.
+    const fresh = { reason: "Daily loss limit (new)", at: NOW - 1e4 };
+    const c = applyConfig(reset, cfg({ guardState: { ...DEFAULT_GUARD_STATE, lock: fresh } }));
+    expect(tick(c).lastBlock).toMatch(/Daily loss limit \(new\)/);
+  });
+
   it("keeps its own risk lock until a browser pushes after it without one", () => {
     const locked = { ...EMPTY_STATE, lock: { reason: "Daily loss", at: NOW } };
     expect(applyConfig(locked, cfg({ pushedAt: NOW - 1 })).lock).not.toBeNull();

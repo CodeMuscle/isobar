@@ -67,7 +67,15 @@ const META: Record<ServerAlert["type"], Pick<NotifyEvent, "category" | "severity
 export async function resetState() {
   const store = kv();
   if (!store) throw new Error("No server store");
-  return (await update(store, (s) => ({ ...EMPTY_STATE, h4: s.h4, ticks: s.ticks, lastTick: s.lastTick }))).next;
+  return (
+    await update(store, (s) => ({
+      ...EMPTY_STATE,
+      h4: s.h4,
+      ticks: s.ticks,
+      lastTick: s.lastTick,
+      lockClearedAt: Date.now(),
+    }))
+  ).next;
 }
 
 /** One pass of the server runner: fresh gold bars in, trades and alerts out. */
