@@ -3,7 +3,7 @@ import { runnerConfigSchema } from "@/lib/server-runner";
 import { env } from "@/server/env";
 import { kv, KvError, storeMissing } from "@/server/kv";
 import { requireOwner } from "@/server/owner";
-import { loadState, saveConfig } from "@/server/runner";
+import { loadState, resetState, saveConfig } from "@/server/runner";
 
 const MAX_BYTES = 1_500_000;
 const storeDown = (e: unknown) =>
@@ -52,6 +52,20 @@ export async function PUT(request: Request) {
   try {
     const s = await saveConfig(parsed.data);
     return Response.json({ ok: true, on: s.config?.on ?? false, lock: s.lock });
+  } catch (e) {
+    return storeDown(e);
+  }
+}
+
+/** Clears the server runner's trades, lock, signals, log and alerts (Keys & config, "Start fresh"). */
+export async function DELETE(request: Request) {
+  await connection();
+  const denied = requireOwner(request);
+  if (denied) return denied;
+  if (!kv()) return storeMissing();
+  try {
+    await resetState();
+    return Response.json({ ok: true });
   } catch (e) {
     return storeDown(e);
   }

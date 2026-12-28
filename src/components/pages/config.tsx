@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Chip, Note, Page, PageHeader, Panel, TableWrap, td, th } from "@/components/shell/page";
 import { useOwnerKey } from "@/hooks/use-owner";
+import { startFresh } from "@/hooks/use-start-fresh";
 import { RunnerWhere } from "./server-runner-status";
 import { OwnerPanel, type Health } from "./settings";
 
@@ -137,6 +138,7 @@ export function Config() {
         </div>
         <div className="grid gap-4">
           <OwnerPanel health={health} saved={key} />
+          <StartFresh />
           <Panel title="Always-on runner">
             <RunnerWhere />
             <Note>
@@ -193,6 +195,71 @@ function KeyTable({ title, rows, testId }: { title: string; rows: Row[]; testId:
           </tbody>
         </table>
       </TableWrap>
+    </Panel>
+  );
+}
+
+function StartFresh() {
+  const [server, setServer] = useState(true);
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const go = async () => {
+    setBusy(true);
+    setErr(null);
+    const e = await startFresh(server);
+    // On success the page reloads; an error leaves everything as it was.
+    if (e) {
+      setErr(e);
+      setBusy(false);
+      setSure(false);
+    }
+  };
+  return (
+    <Panel title="Start fresh">
+      <p className="text-muted-foreground m-0 text-[13px]">
+        Clears this device&apos;s paper trades, risk lock, signals and alerts, then reloads. Your settings, limits,
+        rulebook, runner and bot choices, price history and passphrase stay.
+      </p>
+      <label className="mt-3 flex min-h-10 items-center gap-2 text-[13px]">
+        <input type="checkbox" className="size-4" checked={server} onChange={(e) => setServer(e.target.checked)} />
+        Also reset the server runner&apos;s trades and lock, and delete the synced copy
+      </label>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {sure ? (
+          <>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void go()}
+              className="bg-down/15 text-down hover:bg-down/25 min-h-10 rounded-lg px-4 text-sm font-medium disabled:opacity-40"
+            >
+              {busy ? "Clearing…" : "Yes, clear it"}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setSure(false)}
+              className="min-h-10 rounded-lg border px-4 text-sm"
+            >
+              Cancel
+            </button>
+          </>
+        ) : (
+          <button type="button" onClick={() => setSure(true)} className="min-h-10 rounded-lg border px-4 text-sm">
+            Clear this device&apos;s data
+          </button>
+        )}
+      </div>
+      {err && (
+        <p role="alert" className="text-down m-0 mt-2 text-[13px]">
+          {err}
+        </p>
+      )}
+      <Note>
+        Other devices keep their own copy: clear them too, or they keep their old trades. Sync turns off; turn it on
+        again here to share the fresh start.
+      </Note>
     </Panel>
   );
 }

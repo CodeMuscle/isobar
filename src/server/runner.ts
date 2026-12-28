@@ -60,6 +60,16 @@ const META: Record<ServerAlert["type"], Pick<NotifyEvent, "category" | "severity
   exec: { category: "execution", severity: "critical", title: "Trade not executed" },
 };
 
+/**
+ * Starts the server runner afresh: no trades, lock, signals, log or alerts, and no settings until a browser sends
+ * them again. The 4H bars it has collected and its tick count stay.
+ */
+export async function resetState() {
+  const store = kv();
+  if (!store) throw new Error("No server store");
+  return (await update(store, (s) => ({ ...EMPTY_STATE, h4: s.h4, ticks: s.ticks, lastTick: s.lastTick }))).next;
+}
+
 /** One pass of the server runner: fresh gold bars in, trades and alerts out. */
 export async function runTick(now = Date.now()) {
   const store = kv();
