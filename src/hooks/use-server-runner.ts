@@ -158,6 +158,19 @@ export function applyServerView(v: ServerView, now: number) {
 const PULL_MS = 30_000;
 const PUSH_DEBOUNCE_MS = 4_000;
 
+/**
+ * Clears the risk lock here and, when the server runs the strategies, on the server at once. Without this, a
+ * fetch from the server in the seconds before the debounced push could copy the server's older lock back in,
+ * and the next push would send it straight back.
+ */
+export async function resetRiskLock(now = wallClock()): Promise<{ ok: boolean; error?: string }> {
+  serverRunnerStore.set((s) => ({ ...s, clearedAt: now }));
+  guardStateStore.set((g) => ({ ...g, lock: null }));
+  if (!serverMode()) return { ok: true };
+  const res = await pushConfig(now);
+  return res.ok ? { ok: true } : { ok: false, error: res.error };
+}
+
 /** Mounted once in the shell: while the runner is set to the server, keeps the two in step. */
 export function useServerRunnerSync(leader: boolean) {
   const [runner] = runnerStore.use();
