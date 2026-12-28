@@ -111,6 +111,8 @@ export const serverStateSchema = z.object({
    * runner's own or one a device still carries, is a stale copy and is dropped.
    */
   lockClearedAt: z.number().default(0),
+  /** The last 24 tick times, newest last, to show how regularly the scheduler calls. */
+  recentTicks: z.array(z.number()).default([]),
   /** 4H bars kept between ticks: the feed serves about 180 and the trend pullback's 200 EMA needs 201. */
   h4: barsSchema.default([]),
 });
@@ -129,6 +131,7 @@ export const EMPTY_STATE: ServerState = {
   lastBlock: null,
   ticks: 0,
   lockClearedAt: 0,
+  recentTicks: [],
   h4: [],
 };
 
@@ -185,6 +188,7 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
   const cfg = s.config;
   s.lastTick = now;
   s.ticks++;
+  s.recentTicks = [...(s.recentTicks ?? []), now].slice(-24);
   if (!cfg) {
     finish(s, now);
     return s;
