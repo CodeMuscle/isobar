@@ -15,6 +15,7 @@ import { hub } from "./hub";
 import { kv, type Kv } from "./kv";
 import { logger } from "./log";
 import { notify } from "./notify";
+import { keepLiveBars } from "./review";
 
 const log = logger("runner");
 const VER = "isobar:runner:ver";
@@ -114,6 +115,11 @@ export async function runTick(now = Date.now()) {
         events: cal?.events ?? [],
       },
     }),
+  );
+
+  // Keep the closed 5M bars for the weekly strategy review's history (about once an hour). Never blocks trading.
+  await keepLiveBars(store, b5.stale ? [] : bars5, now).catch((e) =>
+    log.warn("history top-up failed", { error: e instanceof Error ? e.message : String(e) }),
   );
 
   // New alerts go to Telegram, under the owner's choices from the Alert center.

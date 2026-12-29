@@ -94,12 +94,13 @@ export async function backtest(
   const curve = [{ time: c[0]?.time ?? 0, equity }];
   const perDay = new Map<number, number>();
   let busyUntil = -1;
+  const seen = new Set<string>();
 
   for (let i = Math.max(WARMUP, p.slow + 2); i < c.length - 1; i++) {
     if (opts.onProgress && i % 40 === 0) await opts.onProgress(i / c.length);
     if (i <= busyUntil) continue;
 
-    const sig = signal(c, i, p, emaF, emaS, r, opts.tf);
+    const sig = signal(c, i, p, emaF, emaS, r, opts.tf, seen);
     if (!sig) continue;
     const { side } = sig;
     if (p.direction === "long" && side < 0) continue;
@@ -220,6 +221,7 @@ function signal(
   emaS: number[],
   r: number[],
   tf: Timeframe,
+  seen?: Set<string>,
 ): { side: 1 | -1; stop: number | null } | null {
   const k = c[i];
   switch (p.entry) {
@@ -254,7 +256,17 @@ function signal(
         return g ? { side: g.direction === "long" ? 1 : -1, stop: g.stop } : null;
       }
       const res = runStrategies({ candles: c.slice(Math.max(0, i - 299), i + 1), tf, decimals: 2 });
-      const s = res.setups.find((x) => x.strategy === p.scanner && x.status === "active" && x.time === k.time);
+      // As the runner does: a setup is traded once, when it is first active within two bars of forming.
+      const from = c[Math.max(0, i - 2)].time;
+      const s = res.setups.find(
+        (x) =>
+          x.strategy === p.scanner &&
+          x.status === "active" &&
+          x.time >= from &&
+          x.time <= k.time &&
+          !(seen ?? new Set()).has(x.id),
+      );
+      if (s) seen?.add(s.id);
       return s ? { side: s.direction === "long" ? 1 : -1, stop: s.stop } : null;
     }
   }

@@ -383,6 +383,16 @@ const SIDEBAR: NavGroup[] = [
           </>
         ),
       },
+      {
+        href: "/strategy-review",
+        label: "Strategy review",
+        icon: (
+          <>
+            <path d="M5 19V9M10 19V5M15 19v-7M20 19v-4" />
+            <path d="M3.5 19.5h17" />
+          </>
+        ),
+      },
     ],
   },
   {
