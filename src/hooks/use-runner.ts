@@ -265,6 +265,7 @@ export function runnerTick(input: {
           now,
           summarize(deskStore.get(), settingsStore.get(), {}, now).balance,
           snap?.price ?? null,
+          deskStore.get().open,
         )
       : null;
     if (gate && !gate.ok) {
@@ -282,6 +283,7 @@ export function runnerTick(input: {
         tf: x.tf,
         origin: RUNNER_ORIGIN,
         requested: x.entry,
+        ...(gate?.ok && gate.note ? { note: gate.note } : {}),
       },
       snap,
       feed,
@@ -297,7 +299,7 @@ export function runnerTick(input: {
     logRunner(
       out.ok ? "info" : "error",
       out.ok
-        ? `${x.strategy}: ${side} ${out.position.lots.toFixed(2)} at ${formatNumber(out.position.entry, 2)} (trade ${day.taken + 1} of 3 today)`
+        ? `${x.strategy}: ${side} ${out.position.lots.toFixed(2)} at ${formatNumber(out.position.entry, 2)} (trade ${day.taken + 1} of 3 today)${gate?.ok && gate.note ? `. ${gate.note}` : ""}`
         : `${x.strategy}: ${side} rejected. ${out.error}`,
     );
   }
