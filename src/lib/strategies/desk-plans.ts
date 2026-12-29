@@ -45,7 +45,8 @@ export const PLAN_TF: Record<PlanName, "15m" | "1h" | "1d"> = {
 export const DESK_PLAN_TEXT: Record<PlanName, string> = {
   [TREND_PULLBACK]: "4H 50/200 EMA trend, 1H pullback to the 20 or 50 EMA · Half at 2R, trail the rest",
   [LONDON_RANGE]: "Asian range 5:30 AM–12:30 PM IST, first 15M close outside after 1:30 PM · Out by the NY close",
-  [DAILY_BREAKOUT]: "Daily close beyond the 20-day high or low · 2× ATR stop, trailed",
+  [DAILY_BREAKOUT]:
+    "Daily close beyond the 20-day high or low · 2× ATR stop, trailed · Half size while the Turtle holds the move",
   [TURTLE]:
     "Daily close beyond the 55-day high or low · 2× ATR(20) stop, out at the 20-day low or high · Half size while Daily breakout swing holds the move",
   [NY_OPEN_RANGE]:

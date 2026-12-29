@@ -29,21 +29,26 @@ export type PlanGate =
 
 type Held = Pick<Position, "strategy" | "side" | "symbol">;
 
+/** Each daily breakout plan's partner: the other one, which trades the same moves. */
+const PARTNER: Record<string, string> = { [TURTLE]: DAILY_BREAKOUT, [DAILY_BREAKOUT]: TURTLE };
+
 /**
  * A Turtle breakout is always a Daily breakout swing breakout too (a 55-day high is also a 20-day high), so the
- * two trade the same move. While Daily breakout swing already holds the move, a Turtle trade opens at half size,
- * so the pair doesn't put two full trades' risk on one move.
+ * two trade the same moves. Whichever opens second, while the other already holds a gold trade the same way,
+ * opens at half size, so the pair doesn't put two full trades' risk on one move. Returns the partner holding the
+ * move, or null.
  */
-export function sharesMove(x: PlanSetup, open: Held[]): boolean {
-  if (x.strategy !== TURTLE) return false;
+export function sharesMove(x: PlanSetup, open: Held[]): string | null {
+  const partner = PARTNER[x.strategy];
+  if (!partner) return null;
   const side = x.direction === "long" ? 1 : -1;
-  return open.some((p) => p.strategy === DAILY_BREAKOUT && p.side === side && p.symbol === "XAUUSD");
+  return open.some((p) => p.strategy === partner && p.side === side && p.symbol === "XAUUSD") ? partner : null;
 }
 
 /**
  * The checks a desk plan's setup passes before it may open, after the runner's own (switched off, daily rule,
  * schedule, risk lock): no entries around US CPI, NFP and FOMC, and a size that risks the set share of the account
- * (half that for a Turtle trade on a move Daily breakout swing already holds).
+ * (half that for a daily breakout trade on a move its partner plan already holds).
  */
 export function planGate(
   x: PlanSetup,
@@ -62,9 +67,9 @@ export function planGate(
     };
   if (x.stop === null) return { ok: false, why: "No stop" };
   const at = price ?? x.entry ?? x.stop;
-  const half = sharesMove(x, open);
-  const risk = half ? rules.riskPct / 2 : rules.riskPct;
-  const why = half ? "half size: Daily breakout swing already holds this move" : null;
+  const holder = sharesMove(x, open);
+  const risk = holder ? rules.riskPct / 2 : rules.riskPct;
+  const why = holder ? `half size: ${holder} already holds this move` : null;
   const lots = riskLots(balance, risk, at, x.stop);
   if (lots < 0.01)
     return {

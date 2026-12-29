@@ -288,7 +288,7 @@ Four written trading plans that the runner trades alongside the scanner, each on
 Rules for all four, shown and changeable under **Desk plans** on the Strategy report:
 
 - **Risk**: each trade is sized to risk 0.5% of the balance (0.75% or 1% to choose), rounded down to 0.01 lot; a stop too wide for 0.01 lot skips the setup and says so.
-- **One move, not two**: a 55-day breakout is always a 20-day breakout too, so the Turtle and the Daily breakout swing trade the same moves (in the 17.5-year review, 79 of the Turtle's 81 trades opened while the daily swing already held that move). While the Daily breakout swing holds a gold trade in the same direction, a Turtle trade opens at half the risk, and the trade's note and the runner log say so.
+- **One move, not two**: a 55-day breakout is always a 20-day breakout too, so the Turtle and the Daily breakout swing trade the same moves (in the 17.5-year review, 79 of the Turtle's 81 trades opened while the daily swing already held that move). So whichever of the two opens second, while the other holds a gold trade in the same direction, opens at half the risk (the daily swing often re-enters during a long Turtle trade: 57 of its 229 trades did). The trade's note and the runner log say so.
 - **Two losses** in an IST day stop that plan for the day (1–3 to choose). The runner's three-trade cap and two-wins rule still apply.
 - **News**: no new plan entries 30 minutes either side of US CPI, non-farm payrolls and FOMC releases (statement, rate decision, press conference, minutes), read from the calendar (off, 15, 30 or 60 minutes). Gold moves hard on US yields and the dollar around them.
 
