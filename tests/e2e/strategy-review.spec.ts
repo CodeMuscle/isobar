@@ -89,3 +89,32 @@ test("shows the weekly verdicts and applies them to the bot only when confirmed"
   const off = await page.evaluate(() => JSON.parse(localStorage.getItem("isobar.runner.v1") ?? "{}").off);
   expect(off).toEqual(["London range breakout"]);
 });
+
+test("refuses a review on too little history and won't apply one already stored", async ({ page }) => {
+  const short = {
+    generatedAt: Date.UTC(2026, 11, 29, 19, 58),
+    dataFrom: Date.UTC(2026, 11, 1),
+    dataTo: Date.UTC(2026, 11, 29),
+    bars: 5_000,
+    durationSec: 120,
+    strategies: [strategy("Daily breakout swing", "off"), strategy("London range breakout", "off")],
+  };
+  const posted = await page.request.post(`${LIVE}/api/review`, {
+    headers: { authorization: `Bearer ${TICK}` },
+    data: short,
+  });
+  expect(posted.status()).toBe(422);
+  expect((await posted.json()).error).toMatch(/only 1 month of history; it needs at least 3 years/);
+
+  // One stored before the check existed: shown with a warning, and Apply is gone.
+  await page.route("**/api/review", (r) =>
+    r.request().method() === "GET" ? r.fulfill({ json: { report: short, previous: null, index: {} } }) : r.fallback(),
+  );
+  await page.reload();
+  const apply = page.locator("#apply");
+  await expect(apply.getByTestId("review-short-history")).toContainText("needs at least 3 years");
+  await expect(apply).toContainText("Can't apply");
+  await expect(apply.getByRole("button", { name: "Apply these changes" })).toHaveCount(0);
+  await page.goto(`${LIVE}/report`);
+  await expect(page.getByTestId("report-short-history")).toContainText("aren't a reason to change the bot");
+});

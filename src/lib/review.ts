@@ -156,6 +156,22 @@ export const reviewReportSchema = z.object({
 });
 export type ReviewReport = z.infer<typeof reviewReportSchema>;
 
+/** A review on less history than this is not trusted: it isn't stored, and an old one can't be applied. */
+export const MIN_REVIEW_YEARS = 3;
+const YEAR_MS = 365.25 * 86_400_000;
+
+/** Why a report covers too little history to act on, or null when it covers enough. */
+export function historyShortfall(r: Pick<ReviewReport, "dataFrom" | "dataTo">): string | null {
+  const years = (r.dataTo - r.dataFrom) / YEAR_MS;
+  if (years >= MIN_REVIEW_YEARS) return null;
+  const months = Math.max(1, Math.round(years * 12));
+  const span =
+    years >= 1
+      ? `${Math.min(Math.round(years * 10) / 10, MIN_REVIEW_YEARS - 0.1)} years`
+      : `${months} month${months === 1 ? "" : "s"}`;
+  return `This review tested only ${span} of history; it needs at least ${MIN_REVIEW_YEARS} years. Upload gold's history from HistData.com on the Strategy review page`;
+}
+
 export const CURVE_POINTS = 150;
 
 /** Every n-th point of a running total, always keeping the last. */

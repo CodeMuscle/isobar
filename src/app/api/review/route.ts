@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { reviewReportSchema } from "@/lib/review";
+import { historyShortfall, reviewReportSchema } from "@/lib/review";
 import { kv, KvError, storeMissing } from "@/server/kv";
 import { requireOwner } from "@/server/owner";
 import { readIndex, readPreviousReport, readReport, saveReport } from "@/server/review";
@@ -39,6 +39,8 @@ export async function POST(request: Request) {
     return Response.json({ error: "Too much data" }, { status: 413 });
   const parsed = reviewReportSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Bad report" }, { status: 400 });
+  const short = historyShortfall(parsed.data);
+  if (short) return Response.json({ error: short }, { status: 422 });
   try {
     await saveReport(store, parsed.data);
     return Response.json({ ok: true });
