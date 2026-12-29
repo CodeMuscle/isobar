@@ -61,6 +61,21 @@ describe("server runner", () => {
     expect(tick(s).own.open).toHaveLength(1);
   });
 
+  it("clears yesterday's daily loss lock at 00:00 IST and trades again, but keeps an account drawdown lock", () => {
+    found.current = [setup()];
+    const old = { reason: "Daily loss limit (−$1,621.25 · limit $1,022.65 (2%))", at: NOW - 2 * 864e5 };
+    // Settings last pushed before the lock, so only the new-day rule can clear it.
+    const pushed = cfg({ pushedAt: NOW - 3 * 864e5 });
+    const s = tick(applyConfig({ ...EMPTY_STATE, ticks: 1, lock: old }, pushed));
+    expect(s.lock).toBeNull();
+    expect(s.own.open).toHaveLength(1);
+    expect(s.log.some((l) => /lock has cleared/.test(l.msg))).toBe(true);
+    const acc = { reason: "Maximum account drawdown (12%)", at: NOW - 2 * 864e5 };
+    const s2 = tick(applyConfig({ ...EMPTY_STATE, ticks: 1, lock: acc }, pushed));
+    expect(s2.lock).toEqual(acc);
+    expect(s2.own.open).toHaveLength(0);
+  });
+
   it("gives SL and TP1–TP3 in the entry alert, and alerts once as each TP is reached", () => {
     found.current = [setup()];
     const s = tick();

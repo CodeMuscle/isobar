@@ -21,6 +21,8 @@ import {
   settingsSchema,
   summarize,
   type GuardState,
+  dailyLockExpired,
+  lockClears,
 } from "./account";
 import { deskSchema, validateLevels, type ClosedTrade, type Desk, type Position } from "./desk";
 import { formatNumber } from "./format";
@@ -102,7 +104,7 @@ export const serverStateSchema = z.object({
   log: z.array(logLine),
   alerts: z.array(alertSchema),
   /** The guard lock this runner set, kept until a browser that has seen it resets it. */
-  lock: z.object({ reason: z.string(), at: z.number() }).nullable(),
+  lock: z.object({ reason: z.string(), at: z.number(), id: z.string().optional() }).nullable(),
   lastTick: z.number().nullable(),
   /** Why entries were held back at the last tick, so a long block is logged once. */
   lastBlock: z.string().nullable(),
@@ -313,9 +315,17 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
 
   // 4. The risk guard, as the browser runs it: a loss or drawdown limit sets the lock.
   const settings = { ...cfg.settings, startBalance: cfg.account.baseBalance, pnlFrom: undefined };
+  // A daily lock from an earlier IST day has expired: clear it, so trading resumes each new day.
+  if (dailyLockExpired(s.lock, now)) {
+    log("info", `New IST day: the ${s.lock!.reason} lock has cleared. New entries are allowed again.`);
+    alert("dayloss", `New IST day: the ${s.lock!.reason} lock cleared. Trading resumes.`, `unlock:${istDayStart(now)}`);
+    s.lock = null;
+    s.lockClearedAt = Math.max(s.lockClearedAt, istDayStart(now));
+  }
+  const fromDevice = unreset(cfg.guardState.lock, s.lockClearedAt);
   const gs: GuardState = {
     ...cfg.guardState,
-    lock: unreset(s.lock, s.lockClearedAt) ?? unreset(cfg.guardState.lock, s.lockClearedAt),
+    lock: unreset(s.lock, s.lockClearedAt) ?? (dailyLockExpired(fromDevice, now) ? null : fromDevice),
     peak: Math.max(cfg.account.peak ?? 0, cfg.guardState.peak ?? 0) || null,
     // The browser's marks where it has them; the 5M bars fill in the rest, so a carried-over trade counts only
     // its move since the IST day began.
@@ -332,9 +342,9 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
   const checks = guardChecks(sum, cfg.guard, gs, null, [], now, fmt);
   const tripped = checks.find((k) => LOCKING.has(k.id) && !k.ok);
   if (tripped && !gs.lock) {
-    s.lock = { reason: `${tripped.label} (${tripped.value})`, at: now };
+    s.lock = { reason: `${tripped.label} (${tripped.value})`, at: now, id: tripped.id };
     gs.lock = s.lock;
-    const text = `${tripped.label} reached: ${tripped.value}. New trades are locked until you reset.`;
+    const text = `${tripped.label} reached: ${tripped.value}. ${lockClears(tripped.id)}`;
     log("warn", `Risk lock: ${text}`);
     alert("dayloss", text, `lock:${now}`);
   }

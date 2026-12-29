@@ -3,7 +3,16 @@
 import { tpReachedText, tpsOf, tpsReached } from "@/lib/tp-levels";
 import { severityRank, type NotifyEvent } from "@/lib/notify";
 import { useEffect, useRef, useState } from "react";
-import { dayMarksFor, entryBlock, guardChecks, LOCKING, summarize, type Prices } from "@/lib/account";
+import {
+  dayMarksFor,
+  entryBlock,
+  guardChecks,
+  LOCKING,
+  summarize,
+  type Prices,
+  dailyLockExpired,
+  lockClears,
+} from "@/lib/account";
 import { effectiveState } from "@/lib/freshness";
 import { formatNumber } from "@/lib/format";
 import { instrumentMeta } from "@/lib/instruments";
@@ -236,11 +245,22 @@ export function PaperEngine() {
       const spread = xau?.spread ?? null;
       const events = c.data?.events ?? [];
       const fmt = (v: number) => `${v < 0 ? "−" : ""}$${formatNumber(Math.abs(v), 2)}`;
+      // A daily lock from an earlier IST day has expired: clear it, so trading resumes each new day.
+      if (dailyLockExpired(gs.lock, now)) {
+        const was = gs.lock!.reason;
+        guardStateStore.set((g) => ({ ...g, lock: null }));
+        pushAlert("dayloss", `New IST day: the ${was} lock cleared. Trading resumes.`, `unlock:${day}`);
+        if (botStore.get().status === "running") logBot("info", `New IST day: ${was} lock cleared.`);
+        gs = guardStateStore.get();
+      }
       const checks = guardChecks(sum, guard, gs, spread, events, now, fmt);
       const tripped = checks.find((k) => LOCKING.has(k.id) && !k.ok);
       if (tripped && !gs.lock) {
-        guardStateStore.set((g) => ({ ...g, lock: { reason: `${tripped.label} (${tripped.value})`, at: now } }));
-        pushAlert("dayloss", `${tripped.label} reached: ${tripped.value}. New trades are locked until you reset.`);
+        guardStateStore.set((g) => ({
+          ...g,
+          lock: { reason: `${tripped.label} (${tripped.value})`, at: now, id: tripped.id },
+        }));
+        pushAlert("dayloss", `${tripped.label} reached: ${tripped.value}. ${lockClears(tripped.id)}`);
         if (botStore.get().status === "running") logBot("warn", `Risk lock: ${tripped.label}. No new entries.`);
         gs = guardStateStore.get();
       }

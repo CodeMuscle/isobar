@@ -71,8 +71,11 @@ export const guardStateSchema = z.object({
   paused: z.boolean(),
   /** Stop automated trading (the bot). */
   stopped: z.boolean(),
-  /** Set when a loss or drawdown limit is hit; only a manual reset clears it. */
-  lock: z.object({ reason: z.string(), at: z.number() }).nullable(),
+  /**
+   * Set when a loss, drawdown or losing-streak limit is hit. A daily limit's lock clears at the next 00:00 IST;
+   * the account drawdown lock only by a manual reset. `id` is the check that set it.
+   */
+  lock: z.object({ reason: z.string(), at: z.number(), id: z.string().optional() }).nullable(),
   dayHigh: z.object({ day: z.number(), equity: z.number() }).nullable(),
   peak: z.number().nullable(),
   /**
@@ -200,8 +203,11 @@ export function summarize(
   const bookedToday = today.reduce((a, c) => a + c.pnl, 0);
   const tradesToday =
     desk.open.filter((p) => p.openedAt >= dayStart).length + today.filter((c) => c.openedAt >= dayStart).length;
+  // Losses in a row today, since any manual reset: a streak never carries into the next day.
+  const streakFrom = Math.max(dayStart, guardState?.resetAt ?? 0);
   let consecutiveLosses = 0;
-  for (let i = closed.length - 1; i >= 0 && closed[i].pnl < 0; i--) consecutiveLosses++;
+  for (let i = closed.length - 1; i >= 0 && closed[i].closedAt >= streakFrom && closed[i].pnl < 0; i--)
+    consecutiveLosses++;
   // Peak equity: the best closed balance so far, or the tracked live peak, whichever is higher.
   let run = settings.startBalance;
   let peak = run;
@@ -411,6 +417,34 @@ export function entryBlock(checks: Check[], gs: GuardState): string | null {
 
 /** Limits that lock the account until a manual reset. */
 export const LOCKING = new Set(["dayloss", "dailydd", "accdd", "streak"]);
+/** Locks that belong to one IST day and clear by themselves at the next 00:00 IST. */
+export const DAILY_LOCKS = new Set(["dayloss", "dailydd", "streak"]);
+const LOCK_LABELS: Record<string, string> = {
+  dayloss: "Daily loss limit",
+  dailydd: "Maximum daily drawdown",
+  accdd: "Maximum account drawdown",
+  streak: "Consecutive losses",
+};
+
+/** The check that set a lock: its saved id, or for an older lock, the label its reason starts with. */
+export function lockKind(lock: { reason: string; id?: string }): string | null {
+  if (lock.id) return lock.id;
+  for (const [id, label] of Object.entries(LOCK_LABELS)) if (lock.reason.startsWith(label)) return id;
+  return null;
+}
+
+/** True for a daily lock set before today's 00:00 IST: it has expired and should clear. */
+export function dailyLockExpired(lock: { reason: string; at: number; id?: string } | null, now: number): boolean {
+  if (!lock) return false;
+  const kind = lockKind(lock);
+  return kind !== null && DAILY_LOCKS.has(kind) && lock.at < istDayStart(now);
+}
+
+/** What the lock message says about how it clears. */
+export const lockClears = (id: string) =>
+  DAILY_LOCKS.has(id)
+    ? "New trades are locked until 00:00 IST, or until you reset."
+    : "New trades are locked until you reset.";
 
 // ---------- analytics ----------
 
