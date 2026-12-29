@@ -8,7 +8,16 @@ import { useMarketStream } from "@/hooks/market-stream";
 import { resetRiskLock } from "@/hooks/use-server-runner";
 import { executeClose } from "@/hooks/use-trading";
 import { deskStore } from "@/hooks/use-desk";
-import { entryBlock, guardChecks, LOCKING, SESSION_KEYS, SESSION_LABEL, type Guard } from "@/lib/account";
+import {
+  entryBlock,
+  guardChecks,
+  LOCKING,
+  SESSION_KEYS,
+  SESSION_LABEL,
+  type Guard,
+  DAILY_LOCKS,
+  lockKind,
+} from "@/lib/account";
 import { formatNumber } from "@/lib/format";
 import { formatIstDay, formatIstTime } from "@/lib/time";
 import { GOOD_PROFIT_R, PAPER_LOTS } from "@/lib/sequence";
@@ -165,8 +174,12 @@ export function RiskGuard() {
               </button>
               <p className="text-muted-foreground m-0 mt-2 text-xs">
                 {gs.lock
-                  ? `Locked ${formatIstDay(gs.lock.at)} at ${formatIstTime(gs.lock.at)} IST: ${gs.lock.reason}.`
-                  : "No lock is on. When a loss, drawdown or losing-streak limit is hit, new trades stay blocked, even after the day changes, until you reset here."}
+                  ? `Locked ${formatIstDay(gs.lock.at)} at ${formatIstTime(gs.lock.at)} IST: ${gs.lock.reason}. ${
+                      DAILY_LOCKS.has(lockKind(gs.lock) ?? "")
+                        ? "It clears by itself at 00:00 IST, or reset it here."
+                        : "Only a reset here clears it."
+                    }`
+                  : "No lock is on. When the daily loss, daily drawdown or losing-streak limit is hit, new trades stay blocked until 00:00 IST, when trading resumes by itself. The account drawdown limit stays until you reset here."}
               </p>
             </div>
           </div>
