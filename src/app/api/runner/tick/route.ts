@@ -1,9 +1,8 @@
 import { connection } from "next/server";
-import { env } from "@/server/env";
 import { kv, storeMissing } from "@/server/kv";
 import { logger } from "@/server/log";
-import { sameSecret } from "@/server/owner";
 import { runTick } from "@/server/runner";
+import { requireTickSecret } from "@/server/tick-auth";
 
 const log = logger("runner");
 
@@ -14,10 +13,8 @@ const log = logger("runner");
  */
 async function tick(request: Request) {
   await connection();
-  const secret = env().RUNNER_TICK_SECRET;
-  if (!secret) return Response.json({ error: "RUNNER_TICK_SECRET isn't set on the server" }, { status: 503 });
-  const given = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
-  if (!sameSecret(given, secret)) return Response.json({ error: "Wrong tick secret" }, { status: 401 });
+  const denied = requireTickSecret(request);
+  if (denied) return denied;
   if (!kv()) return storeMissing();
   try {
     return Response.json(await runTick(), { headers: { "Cache-Control": "no-store" } });

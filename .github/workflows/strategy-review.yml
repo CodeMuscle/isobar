@@ -1,0 +1,63 @@
+# The weekly strategy review: every Saturday, backtests every strategy on all of gold's stored 5M history (4 parts
+# side by side) and sends the report to the app's Strategy review page. It changes nothing in the bot; the owner
+# applies the verdicts there. Needs the same secret and variable as runner-tick.yml:
+#   secret   RUNNER_TICK_SECRET
+#   variable ISOBAR_URL
+name: Strategy review
+
+on:
+  schedule:
+    - cron: "23 3 * * 6"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: strategy-review
+  cancel-in-progress: false
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      RUNNER_TICK_SECRET: ${{ secrets.RUNNER_TICK_SECRET }}
+      ISOBAR_URL: ${{ vars.ISOBAR_URL }}
+    steps:
+      - name: Check settings
+        id: cfg
+        run: |
+          if [ -z "$RUNNER_TICK_SECRET" ] || [ -z "$ISOBAR_URL" ]; then
+            echo "RUNNER_TICK_SECRET or ISOBAR_URL isn't set; nothing to do."
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
+          echo "started=$(date +%s%3N)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.skip != '1'
+      - uses: actions/setup-node@v4
+        if: steps.cfg.outputs.skip != '1'
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        if: steps.cfg.outputs.skip != '1'
+        run: npm ci --ignore-scripts
+      - name: Download the history
+        if: steps.cfg.outputs.skip != '1'
+        run: npx tsx scripts/strategy-review.ts fetch "$RUNNER_TEMP/bars.txt"
+      - name: Backtest every strategy
+        if: steps.cfg.outputs.skip != '1'
+        run: |
+          for k in 0 1 2 3; do
+            npx tsx scripts/strategy-review.ts run "$RUNNER_TEMP/bars.txt" $k 4 "$RUNNER_TEMP/part-$k.json" > "$RUNNER_TEMP/log-$k.txt" 2>&1 &
+          done
+          fail=0
+          for job in $(jobs -p); do wait "$job" || fail=1; done
+          cat "$RUNNER_TEMP"/log-*.txt
+          exit $fail
+      - name: Send the report
+        if: steps.cfg.outputs.skip != '1'
+        env:
+          REVIEW_STARTED_MS: ${{ steps.cfg.outputs.started }}
+        run: npx tsx scripts/strategy-review.ts post "$RUNNER_TEMP"/part-*.json
