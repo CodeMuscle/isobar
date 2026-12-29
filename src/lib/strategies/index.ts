@@ -209,26 +209,40 @@ export function runStrategies({ candles: c, tf, prevDay }: StrategyInput): Strat
     );
   }
   const inv = gaps.filter((g) => g.state === "inverted" && recent(g.i, 40)).at(-1);
-  if (inv) {
+  if (inv && inv.invertedAt !== undefined) {
     // An inverted bullish gap becomes resistance (short on retest), and vice versa.
     const dir: Direction = inv.dir === "up" ? "short" : "long";
-    const testing = price <= inv.top && price >= inv.bottom;
+    // The retest: the first candle after the break that comes back into the gap from the other side.
+    let retest = -1;
+    for (let j = inv.invertedAt + 1; j < c.length; j++)
+      if (dir === "short" ? c[j].high >= inv.bottom : c[j].low <= inv.top) {
+        retest = j;
+        break;
+      }
+    // Still holding: price hasn't closed back through the far side of the gap since the retest.
+    const holding =
+      retest >= 0 && c.slice(retest).every((k) => (dir === "short" ? k.close <= inv.top : k.close >= inv.bottom));
+    // Traded on a fresh retest only: within the last two candles, as the runner catches setups.
+    const fresh = holding && retest >= c.length - 3;
     const stop = dir === "long" ? inv.bottom - buffer * 3 : inv.top + buffer * 3;
-    const entry = inv.ce;
-    setups.push(
-      make({
-        strategy: "Inverse FVG (IFVG)",
-        family: "SMC",
-        direction: dir,
-        status: testing ? "active" : "watch",
-        time: inv.time,
-        entry,
-        stop,
-        target: rrTarget(dir, entry, stop),
-        reason: `A ${inv.dir === "up" ? "bullish" : "bearish"} FVG at ${fmt(inv.bottom)}–${fmt(inv.top)} failed (price closed through it) and now acts as ${dir === "short" ? "resistance" : "support"}.`,
-        confirmations: [testing ? "Price is retesting the inverted gap" : "Waiting for a retest"],
-      }),
-    );
+    const entry = fresh ? price : inv.ce;
+    if (retest < 0 || holding)
+      setups.push(
+        make({
+          strategy: "Inverse FVG (IFVG)",
+          family: "SMC",
+          direction: dir,
+          status: fresh ? "active" : "watch",
+          // Stamped at the retest (or the break, before one), not at the gap's own candle: a setup is
+          // only traded when it is new.
+          time: c[retest >= 0 ? retest : inv.invertedAt].time,
+          entry,
+          stop,
+          target: rrTarget(dir, entry, stop),
+          reason: `A ${inv.dir === "up" ? "bullish" : "bearish"} FVG at ${fmt(inv.bottom)}–${fmt(inv.top)} failed (price closed through it) and now acts as ${dir === "short" ? "resistance" : "support"}.`,
+          confirmations: [fresh ? "Price is retesting the inverted gap" : "Waiting for a retest"],
+        }),
+      );
   }
 
   // ---------- Order blocks ----------

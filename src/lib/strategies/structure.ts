@@ -98,6 +98,8 @@ export interface Fvg {
   ce: number;
   /** open: untouched; tapped: price entered it; filled: traded through it; inverted: closed through it (IFVG). */
   state: "open" | "tapped" | "filled" | "inverted";
+  /** For an inverted gap: the index of the candle that closed through it. */
+  invertedAt?: number;
 }
 
 /** Three-candle fair value gaps, with what price has done to each since. */
@@ -113,11 +115,13 @@ export function fvgs(c: Candle[], minSize = 0): Fvg[] {
       gap = { dir: "down", i: i - 1, time: c[i - 1].time, top: a.low, bottom: b.high };
     if (!gap) continue;
     let state: Fvg["state"] = "open";
+    let invertedAt: number | undefined;
     for (let j = i + 1; j < c.length; j++) {
       const k = c[j];
       if (gap.dir === "up") {
         if (k.close < gap.bottom) {
           state = "inverted";
+          invertedAt = j;
           break;
         }
         if (k.low <= gap.bottom) state = "filled";
@@ -125,13 +129,14 @@ export function fvgs(c: Candle[], minSize = 0): Fvg[] {
       } else {
         if (k.close > gap.top) {
           state = "inverted";
+          invertedAt = j;
           break;
         }
         if (k.high >= gap.top) state = "filled";
         else if (k.high >= gap.bottom && state === "open") state = "tapped";
       }
     }
-    out.push({ ...gap, ce: (gap.top + gap.bottom) / 2, state });
+    out.push({ ...gap, ce: (gap.top + gap.bottom) / 2, state, ...(invertedAt !== undefined ? { invertedAt } : {}) });
   }
   return out;
 }
