@@ -16,7 +16,7 @@ export const SCANNER_PLANS: Record<string, string> = {
   "ICT Silver Bullet": `Fair value gap in the Silver Bullet hours · ${INTRADAY}`,
   "Judas swing": `False break of the Asian range at London open · ${INTRADAY}`,
   "Fibonacci OTE": `Pullback into the 62–79% zone · ${ALL_TFS}`,
-  "London breakout": `Break of the Asian range at London open · ${INTRADAY}`,
+  "London breakout": `Break of the Asian range at London open, with the daily trend (50-day EMA) · ${INTRADAY}`,
   "Opening range breakout": `Break of the New York 9:30–9:45 range · ${INTRADAY}`,
   "VWAP + EMA trend": `Pullback in an EMA 20/50 trend, with session VWAP · ${ALL_TFS}`,
   "Bollinger squeeze": `Bands squeezed tight, waiting for the break · alert only, never traded · ${ALL_TFS}`,

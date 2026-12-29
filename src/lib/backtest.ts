@@ -5,7 +5,7 @@ import { planBacktest } from "./plan-backtest";
 import { runStrategies } from "./strategies";
 import { DEFAULT_PLAN_RULES, isPlanName, type PlanRules } from "./strategies/desk-plans";
 import { GOLD_SETUPS, goldSetups, TF_SEC } from "./strategies/gold-setups";
-import { atr, ema, rsi } from "./strategies/indicators";
+import { atr, type DailyTrend, dailyTrendLookup, ema, rsi } from "./strategies/indicators";
 import type { CalendarEvent, Candle, Timeframe } from "./types";
 
 export interface Costs {
@@ -95,12 +95,14 @@ export async function backtest(
   const perDay = new Map<number, number>();
   let busyUntil = -1;
   const seen = new Set<string>();
+  // The scanner's London breakout trades only with the daily trend, read from these same bars.
+  const trendAt = p.entry === "scanner" ? dailyTrendLookup(c) : undefined;
 
   for (let i = Math.max(WARMUP, p.slow + 2); i < c.length - 1; i++) {
     if (opts.onProgress && i % 40 === 0) await opts.onProgress(i / c.length);
     if (i <= busyUntil) continue;
 
-    const sig = signal(c, i, p, emaF, emaS, r, opts.tf, seen);
+    const sig = signal(c, i, p, emaF, emaS, r, opts.tf, seen, trendAt);
     if (!sig) continue;
     const { side } = sig;
     if (p.direction === "long" && side < 0) continue;
@@ -222,6 +224,7 @@ function signal(
   r: number[],
   tf: Timeframe,
   seen?: Set<string>,
+  trendAt?: (sec: number) => DailyTrend | null,
 ): { side: 1 | -1; stop: number | null } | null {
   const k = c[i];
   switch (p.entry) {
@@ -255,7 +258,12 @@ function signal(
         );
         return g ? { side: g.direction === "long" ? 1 : -1, stop: g.stop } : null;
       }
-      const res = runStrategies({ candles: c.slice(Math.max(0, i - 299), i + 1), tf, decimals: 2 });
+      const res = runStrategies({
+        candles: c.slice(Math.max(0, i - 299), i + 1),
+        tf,
+        decimals: 2,
+        dailyTrend: trendAt?.(k.time) ?? null,
+      });
       // As the runner does: a setup is traded once, when it is first active within two bars of forming.
       const from = c[Math.max(0, i - 2)].time;
       const s = res.setups.find(

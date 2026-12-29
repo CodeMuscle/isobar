@@ -53,6 +53,8 @@ export interface StrategyInput {
   decimals: number;
   /** The previous New York trading day's high and low, from daily history. When missing, the chart's own bars are used if they cover the whole day. */
   prevDay?: { high: number; low: number } | null;
+  /** Gold's daily trend (last daily close against the 50-day EMA). London breakout trades only with it; unknown, it only watches. */
+  dailyTrend?: "up" | "down" | null;
 }
 
 export interface StrategyResult {

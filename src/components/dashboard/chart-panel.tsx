@@ -5,7 +5,7 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useMarketStream } from "@/hooks/market-stream";
 import { useNow } from "@/hooks/use-now";
-import { usePrevDay } from "@/hooks/use-prev-day";
+import { useDailyTrend, usePrevDay } from "@/hooks/use-prev-day";
 import { OverlayToggles } from "@/components/shell/overlay-toggles";
 import { useOverlays } from "@/hooks/use-overlays";
 import { applyTick, cleanCandles } from "@/lib/candles";
@@ -105,9 +105,11 @@ export function ChartPanel() {
   );
 
   const prevDay = usePrevDay();
+
+  const dailyTrend = useDailyTrend();
   const strat = useMemo(
-    () => runStrategies({ candles, tf, decimals: meta.decimals, prevDay }),
-    [candles, tf, meta.decimals, prevDay],
+    () => runStrategies({ candles, tf, decimals: meta.decimals, prevDay, dailyTrend }),
+    [candles, tf, meta.decimals, prevDay, dailyTrend],
   );
   const overlays = useOverlays();
   const groups = groupsIn(strat.levels.map((l) => l.label));

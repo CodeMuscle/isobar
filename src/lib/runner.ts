@@ -1,6 +1,7 @@
 import type { ClosedTrade, Desk, Position } from "./desk";
 import { runStrategies } from "./strategies";
 import { ENTRY_TF, TF_SEC } from "./strategies/gold-setups";
+import type { DailyTrend } from "./strategies/indicators";
 import type { Setup } from "./strategies/types";
 import { IST_OFFSET_MS, istDayStart } from "./time";
 import type { Candle } from "./types";
@@ -280,19 +281,21 @@ export function runnerSetups(
   tf: RunnerTf,
   entryBars: Partial<Record<RunnerTf, Candle[]>>,
   prevDay: { high: number; low: number } | null,
+  /** Gold's daily trend, for London breakout (see dailyTrend); unknown, it isn't traded. */
+  dailyTrend: DailyTrend | null = null,
 ): (Setup & { tf: RunnerTf })[] {
   const finer = (strategy: string) => {
     const e = ENTRY_TF[strategy];
     return e !== undefined && TF_SEC[e] < TF_SEC[tf];
   };
-  const out = runStrategies({ candles, tf, decimals: 2, prevDay })
+  const out = runStrategies({ candles, tf, decimals: 2, prevDay, dailyTrend })
     .setups.filter((s) => !finer(s.strategy))
     .map((s) => ({ ...s, tf }));
   for (const etf of new Set(Object.values(ENTRY_TF))) {
     if (TF_SEC[etf] >= TF_SEC[tf]) continue;
     const bars = entryBars[etf];
     if (!bars || bars.length < 60) continue;
-    for (const s of runStrategies({ candles: bars, tf: etf, decimals: 2, prevDay }).setups)
+    for (const s of runStrategies({ candles: bars, tf: etf, decimals: 2, prevDay, dailyTrend }).setups)
       if (ENTRY_TF[s.strategy] === etf) out.push({ ...s, tf: etf });
   }
   return out;

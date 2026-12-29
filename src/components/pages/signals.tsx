@@ -18,7 +18,7 @@ import {
 import { StatusChip } from "@/components/dashboard/status-chip";
 import { useAccount } from "@/hooks/use-account";
 import { useHistory, useLive } from "@/hooks/use-history";
-import { usePrevDay } from "@/hooks/use-prev-day";
+import { useDailyTrend, usePrevDay } from "@/hooks/use-prev-day";
 import { localStore } from "@/hooks/use-local";
 import { executeOpen } from "@/hooks/use-trading";
 import { PAPER_LOTS } from "@/lib/sequence";
@@ -74,6 +74,7 @@ export function Signals() {
   const m15 = useHistory("XAUUSD", "15m");
   const h1 = useHistory("XAUUSD", "1h");
   const prevDay = usePrevDay();
+  const dailyTrend = useDailyTrend();
   const [decisions, setDecisions] = decisionsStore.use();
   const [side, setSide] = useState<"all" | "long" | "short">("all");
   const [show, setShow] = useState<"active" | "open" | "all">("active");
@@ -89,7 +90,7 @@ export function Signals() {
     for (const t of TFS) {
       const c = by[t.tf];
       if (c.length < 60) continue;
-      for (const s of runStrategies({ candles: c, tf: t.tf, decimals: 2, prevDay }).setups) {
+      for (const s of runStrategies({ candles: c, tf: t.tf, decimals: 2, prevDay, dailyTrend }).setups) {
         if (s.entry === null || s.stop === null) continue;
         out.push({
           s,
@@ -102,7 +103,7 @@ export function Signals() {
       }
     }
     return out.sort((a, b) => b.s.time - a.s.time);
-  }, [c5, c15, c1, prevDay]);
+  }, [c5, c15, c1, prevDay, dailyTrend]);
 
   const price = live.price;
   const fresh = rows.filter((r) => r.until > now);

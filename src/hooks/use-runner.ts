@@ -14,6 +14,7 @@ import {
   type PlanBars,
   type PlanRules,
 } from "@/lib/strategies/desk-plans";
+import { dailyTrend } from "@/lib/strategies/indicators";
 import { istDayStart } from "@/lib/time";
 import type { CalendarEvent, Candle, FeedState, InstrumentSnapshot } from "@/lib/types";
 import { botStore, guardStateStore, logBot, pushAlert, settingsStore } from "./use-account";
@@ -174,7 +175,13 @@ export function runnerTick(input: {
 
   const rules = planRulesOf(r);
   const found = [
-    ...runnerSetups(candles, r.tf, input.entryBars ?? {}, prevDay),
+    ...runnerSetups(
+      candles,
+      r.tf,
+      input.entryBars ?? {},
+      prevDay,
+      input.plans ? dailyTrend(input.plans.bars.d1, Math.floor(now / 1000)) : null,
+    ),
     ...(input.plans ? planSetups(input.plans.bars, Math.floor(now / 1000), rules).setups : []),
   ];
   const fresh = found.filter(
