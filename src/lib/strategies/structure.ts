@@ -227,7 +227,12 @@ export function orderBlocks(c: Candle[], events: StructureEvent[]): OrderBlock[]
       if (tappedAt === undefined && (e.dir === "up" ? c[k].low <= ob.top : c[k].high >= ob.bottom)) tappedAt = k;
     }
     if (!invalid)
-      out.push({ ...ob, mitigated: tappedAt !== undefined, brokeAt: e.i, ...(tappedAt !== undefined ? { tappedAt } : {}) });
+      out.push({
+        ...ob,
+        mitigated: tappedAt !== undefined,
+        brokeAt: e.i,
+        ...(tappedAt !== undefined ? { tappedAt } : {}),
+      });
   }
   return out;
 }
