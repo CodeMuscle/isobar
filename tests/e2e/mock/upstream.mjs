@@ -376,6 +376,18 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  // GitHub's pull request list, for the report's build timeline.
+  if (url.pathname === "/gh/repos/acme/isobar/pulls")
+    return send(
+      url.searchParams.get("page") === "1"
+        ? [
+            { number: 3, title: "Trades on the chart", merged_at: "2026-12-20T10:00:00Z", base: { ref: "main" } },
+            { number: 2, title: "Telegram alerts", merged_at: "2026-12-10T10:00:00Z", base: { ref: "main" } },
+            { number: 4, title: "Closed without merging", merged_at: null, base: { ref: "main" } },
+            { number: 1, title: "App shell", merged_at: "2026-12-01T10:00:00Z", base: { ref: "main" } },
+          ]
+        : [],
+    );
   if (url.pathname === "/ff/thisweek.json") return send(calendar());
   if (url.pathname === "/ff/down.json") return send({ error: "down" }, 503);
   send({ error: "not found" }, 404);

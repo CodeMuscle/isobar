@@ -393,6 +393,16 @@ const SIDEBAR: NavGroup[] = [
           </>
         ),
       },
+      {
+        href: "/report",
+        label: "Strategy & build report",
+        icon: (
+          <>
+            <path d="M4 17l5-5 4 3 7-8" />
+            <path d="M4 4v16h16" />
+          </>
+        ),
+      },
     ],
   },
   {

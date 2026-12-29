@@ -1,5 +1,5 @@
-# The weekly strategy review: every Saturday, backtests every strategy on all of gold's stored 5M history (4 parts
-# side by side) and sends the report to the app's Strategy review page. It changes nothing in the bot; the owner
+# The daily strategy review: every day, backtests every strategy on all of gold's stored 5M history (4 parts
+# side by side) and sends the report to the app's Strategy review and Strategy & build report pages. It changes nothing in the bot; the owner
 # applies the verdicts there. Needs the same secret and variable as runner-tick.yml:
 #   secret   RUNNER_TICK_SECRET
 #   variable ISOBAR_URL
@@ -7,7 +7,7 @@ name: Strategy review
 
 on:
   schedule:
-    - cron: "23 3 * * 6"
+    - cron: "23 3 * * *"
   workflow_dispatch:
 
 permissions:

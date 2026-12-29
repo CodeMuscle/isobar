@@ -117,7 +117,7 @@ export async function runTick(now = Date.now()) {
     }),
   );
 
-  // Keep the closed 5M bars for the weekly strategy review's history (about once an hour). Never blocks trading.
+  // Keep the closed 5M bars for the daily strategy review's history (about once an hour). Never blocks trading.
   await keepLiveBars(store, b5.stale ? [] : bars5, now).catch((e) =>
     log.warn("history top-up failed", { error: e instanceof Error ? e.message : String(e) }),
   );

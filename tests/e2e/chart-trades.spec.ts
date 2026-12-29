@@ -47,10 +47,14 @@ test("open trades show on the chart and in Live trades, and a dragged stop moves
   await expect(card).toContainText(/Risk \$1,000\.00/);
   await expect(page.getByTestId("trade-label").first()).toBeVisible();
 
+  // The browser runner trades the mock prices too; its toasts can sit over the chart's right edge.
+  await page.addStyleTag({ content: "[data-testid=toasts]{display:none!important}" });
   // Picked in the list, the trade gets a stop handle on the chart.
   await pick(page);
   const handle = page.getByTestId("handle-stop");
   await expect(handle).toBeVisible();
+  // As mock gold drifts, the stop can sit below the fold.
+  await handle.scrollIntoViewIfNeeded();
   const box = (await handle.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();

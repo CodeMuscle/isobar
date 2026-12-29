@@ -3,8 +3,8 @@ import type { BtTrade } from "./backtest";
 import type { Candle } from "./types";
 
 /**
- * The weekly strategy review: gold's 5M history kept by month on the server, every strategy backtested on all of
- * it each weekend, and a verdict for each from fixed rules. The owner applies the verdicts; nothing switches by itself.
+ * The daily strategy review: gold's 5M history kept by month on the server, every strategy backtested on all of
+ *  it each day, and a verdict for each from fixed rules. The owner applies the verdicts; nothing switches by itself.
  */
 
 /** "2026-11" for a bar time in seconds (UTC). */
@@ -138,6 +138,11 @@ export const reviewStrategySchema = z.object({
   verdict: verdictSchema,
   reasons: z.array(z.string().max(200)).max(10),
   error: z.string().max(300).optional(),
+  /** The running total in R, sampled to at most CURVE_POINTS points: [entry time in ms, total R so far]. */
+  curve: z
+    .array(z.tuple([z.number(), z.number()]))
+    .max(200)
+    .optional(),
 });
 export type ReviewStrategy = z.infer<typeof reviewStrategySchema>;
 
@@ -150,6 +155,20 @@ export const reviewReportSchema = z.object({
   strategies: z.array(reviewStrategySchema).max(60),
 });
 export type ReviewReport = z.infer<typeof reviewReportSchema>;
+
+export const CURVE_POINTS = 150;
+
+/** Every n-th point of a running total, always keeping the last. */
+export function sampleCurve(times: number[], rs: number[], max = CURVE_POINTS): [number, number][] {
+  const out: [number, number][] = [];
+  let sum = 0;
+  const step = Math.max(1, Math.ceil(rs.length / max));
+  rs.forEach((r, i) => {
+    sum += r;
+    if ((i + 1) % step === 0 || i === rs.length - 1) out.push([times[i], Math.round(sum * 100) / 100]);
+  });
+  return out.slice(-max - 1);
+}
 
 const round = (v: number, d = 2) => (Number.isFinite(v) ? Math.round(v * 10 ** d) / 10 ** d : 0);
 const yearOf = (ms: number) => new Date(ms).getUTCFullYear();
@@ -200,6 +219,10 @@ export function reviewOf(base: Base, trades: BtTrade[], now: number, balance = R
     from: trades.length ? toMs(trades[0].entryTime) : 0,
     to: trades.length ? toMs(trades[trades.length - 1].exitTime) : 0,
     trades: trades.length,
+    curve: sampleCurve(
+      trades.map((t) => toMs(t.entryTime)),
+      rs,
+    ),
     winRate: round(trades.length ? (won.length / trades.length) * 100 : 0, 1),
     profitFactor: round(gl > 0 ? gp / gl : gp > 0 ? 99 : 0),
     avgR: round(trades.length ? totalR / trades.length : 0, 3),

@@ -23,6 +23,7 @@ const ROUTES = [
   "/key-levels",
   "/zone-log",
   "/strategy-review",
+  "/report",
   "/market-structure",
   "/signals",
   "/usd-dxy",
