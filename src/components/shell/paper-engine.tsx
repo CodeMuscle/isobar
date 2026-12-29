@@ -421,15 +421,19 @@ function Toasts() {
   }, [alerts]);
   return (
     <div
-      className="pointer-events-none fixed right-3 bottom-[max(5rem,calc(env(safe-area-inset-bottom)+4.5rem))] z-50 grid w-[min(380px,calc(100vw-24px))] gap-2"
+      // Phones: along the bottom edge, level with the chat button and clear of it. Wider screens: above it.
+      className="pointer-events-none fixed right-3 bottom-[max(5rem,calc(env(safe-area-inset-bottom)+4.5rem))] z-50 grid w-[min(380px,calc(100vw-24px))] gap-2 max-sm:right-[4.5rem] max-sm:bottom-[max(1rem,env(safe-area-inset-bottom))] max-sm:left-3 max-sm:w-auto"
       role="status"
       aria-live="polite"
+      data-testid="toasts"
     >
       {shown.map((t) => (
-        <div
+        <button
+          type="button"
           key={t.id}
+          onClick={() => setShown((s) => s.filter((x) => x.id !== t.id))}
           className={cn(
-            "bg-card pointer-events-auto rounded-lg border border-l-[3px] px-3.5 py-2.5 text-[13px] shadow-lg",
+            "bg-card pointer-events-auto rounded-lg border border-l-[3px] px-3.5 py-2.5 text-left text-[13px] shadow-lg",
             t.type === "stop" || t.type === "dayloss"
               ? "border-l-down"
               : t.type === "target" || t.type === "buy"
@@ -439,7 +443,8 @@ function Toasts() {
         >
           <b className="text-muted-foreground block text-xs font-medium">{ALERT_TYPES[t.type]}</b>
           {t.message}
-        </div>
+          <span className="sr-only"> (tap to dismiss)</span>
+        </button>
       ))}
     </div>
   );

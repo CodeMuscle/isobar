@@ -2,14 +2,14 @@ import { connection } from "next/server";
 import { reviewReportSchema } from "@/lib/review";
 import { kv, KvError, storeMissing } from "@/server/kv";
 import { requireOwner } from "@/server/owner";
-import { readIndex, readReport, saveReport } from "@/server/review";
+import { readIndex, readPreviousReport, readReport, saveReport } from "@/server/review";
 import { requireTickSecret } from "@/server/tick-auth";
 
 const MAX_BYTES = 1_000_000;
 const storeDown = (e: unknown) =>
   Response.json({ error: e instanceof KvError ? e.message : "Store error" }, { status: 502 });
 
-/** Owner: the latest weekly strategy review and the stored history's months. */
+/** Owner: the latest strategy review, the one before it, and the stored history's months. */
 export async function GET(request: Request) {
   await connection();
   const denied = requireOwner(request);
@@ -17,14 +17,18 @@ export async function GET(request: Request) {
   const store = kv();
   if (!store) return storeMissing();
   try {
-    const [report, index] = await Promise.all([readReport(store), readIndex(store)]);
-    return Response.json({ report, index }, { headers: { "Cache-Control": "no-store" } });
+    const [report, previous, index] = await Promise.all([
+      readReport(store),
+      readPreviousReport(store),
+      readIndex(store),
+    ]);
+    return Response.json({ report, previous, index }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     return storeDown(e);
   }
 }
 
-/** The weekly review job (Bearer RUNNER_TICK_SECRET) stores its report. */
+/** The daily review job (Bearer RUNNER_TICK_SECRET) stores its report. */
 export async function POST(request: Request) {
   await connection();
   const denied = requireTickSecret(request);

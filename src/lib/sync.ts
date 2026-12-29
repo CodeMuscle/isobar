@@ -41,7 +41,12 @@ export function mergeDesk(a: unknown, b: unknown, tombs: Set<string>, preferB: b
   const closed = new Map<string, Desk["closed"][number]>();
   for (const c of [...first.closed, ...second.closed]) closed.set(c.id, c);
   const open = new Map<string, Desk["open"][number]>();
-  for (const p of [...first.open, ...second.open]) open.set(p.id, p);
+  // The second copy wins, unless the first holds a newer hand edit (a stop moved on the chart, say).
+  for (const p of [...first.open, ...second.open]) {
+    const had = open.get(p.id);
+    if (had && (had.editedAt ?? 0) > (p.editedAt ?? 0)) continue;
+    open.set(p.id, p);
+  }
   return {
     open: [...open.values()]
       .filter((p) => !closed.has(p.id) && !tombs.has(p.id))

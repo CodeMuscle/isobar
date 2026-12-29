@@ -49,7 +49,7 @@ const month = (ms: number) =>
 
 type Loaded = { report: ReviewReport | null; index: Record<string, number> };
 
-/** The weekly strategy review: verdicts for every strategy, applying them to the bot, and the price history behind them. */
+/** The daily strategy review: verdicts for every strategy, applying them to the bot, and the price history behind them. */
 export function StrategyReview() {
   const key = useOwnerKey();
   const [data, setData] = useState<Loaded | null>(null);
@@ -83,7 +83,7 @@ export function StrategyReview() {
 
   return (
     <Page>
-      <PageHeader title="Strategy review" subtitle="Every strategy, tested each weekend on all of gold's history" />
+      <PageHeader title="Strategy review" subtitle="Every strategy, tested each day on all of gold's history" />
       <PaperNotice>
         Verdicts come from backtests on past prices. Nothing changes in the bot until you apply them here.
       </PaperNotice>
@@ -109,7 +109,7 @@ export function StrategyReview() {
               sub={
                 report
                   ? `${formatIstTime(report.generatedAt)} IST · took ${Math.round(report.durationSec / 60)} min`
-                  : "Runs every Saturday"
+                  : "Runs every day"
               }
             />
             <Stat
@@ -145,8 +145,8 @@ function FirstRun({ hasHistory }: { hasHistory: boolean }) {
     <Panel title="No review yet">
       <p className="m-0 text-sm text-pretty">
         {hasHistory
-          ? "The history is stored. The first review runs this Saturday at about 08:53 IST, or start it now: on GitHub, open the repository's Actions tab, pick Strategy review, then Run workflow."
-          : "Upload gold's price history below first. The review then runs every Saturday at about 08:53 IST."}
+          ? "The history is stored. The first review runs at about 08:53 IST, or start it now: on GitHub, open the repository's Actions tab, pick Strategy review, then Run workflow."
+          : "Upload gold's price history below first. The review then runs every day at about 08:53 IST."}
       </p>
     </Panel>
   );
@@ -455,7 +455,7 @@ function Rules() {
     <Panel id="rules" title="How the verdicts work">
       <div className="grid gap-3 text-[13px] text-pretty">
         <p className="m-0">
-          Every Saturday at about 08:53 IST, a GitHub job backtests each strategy on all the stored history with
+          Every day at about 08:53 IST, a GitHub job backtests each strategy on all the stored history with
           Isobar&apos;s own backtester: a $50,000 account, 0.5% risk a trade, $0.20 spread, $7 commission and $0.05
           slippage. One rule set for all, fixed in advance, so a lucky streak can&apos;t pick the winners.
         </p>

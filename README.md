@@ -33,7 +33,9 @@
 - [AI agent](#ai-agent)
 - [Strategy runner and report](#strategy-runner-and-report)
 - [Always-on runner](#always-on-runner)
-- [Weekly strategy review](#weekly-strategy-review)
+- [Trades on the chart](#trades-on-the-chart)
+- [Daily strategy review](#daily-strategy-review)
+- [Strategy & build report](#strategy--build-report)
 - [Desk plans](#desk-plans)
 - [Insights](#insights)
 - [Trade rules and discipline](#trade-rules-and-discipline)
@@ -87,7 +89,7 @@ The sidebar has 36 pages in seven groups, and **Find a page** (Ctrl/Cmd+K) at it
 | **Analysis**              | Gold key levels (pivots, session highs and lows, PDH/PDL, a level ladder and a trade plan) · Liquidity & market structure (swings, BOS/CHoCH, sweeps, FVGs, order blocks) · Signals & setups (scanner on 5m, 15m and 1H with confirmations) · USD strength & DXY · Correlations · Volatility monitor (ATR, ADR, spread)                                                                                                                                                       |
 | **Trading & automation**  | Algo bot monitor (start, pause and stop a bot that trades the paper account) · Open positions · Risk & position sizing · Risk guard / kill switch (daily loss measured from the start of the IST day, so a trade carried over counts only its move since then; drawdown, streak and news limits, with the daily locks clearing at 00:00 IST; per-trade rules) · Alert center (history, filters and [Telegram](#telegram-alerts)) · Execution monitor (slippage and quote age) |
 | **Performance & journal** | Strategy analytics · Performance by session (and by IST hour) · Strategy rulebook (versioned strategies) · Backtest and replay (on live-feed candles or imported years of history, with costs and version compare) · Trade journal (manual entry, MT5 bridge or CSV import, CSV export) · Discipline (rule deviations)                                                                                                                                                        |
-| **Reports**               | [Strategy report](#strategy-runner-and-report) (calendar, verdicts and the day-by-day trade history), [Strategy review](#weekly-strategy-review) (every strategy backtested each weekend on all of gold's history)                                                                                                                                                                                                                                                            |
+| **Reports**               | [Strategy report](#strategy-runner-and-report) (calendar, verdicts and the day-by-day trade history), [Strategy review](#daily-strategy-review) (every strategy backtested each day on all of gold's history), [Strategy & build report](#strategy--build-report) (the results in 3D, the bot against the backtest, and the build timeline)                                                                                                                                   |
 | **Setup**                 | Sync & connections: owner passphrase, sync between devices, the MT5 bridge, price history imports and the AI brief's status                                                                                                                                                                                                                                                                                                                                                   |
 
 Where a page needs data the free feeds don't have (CME FedWatch odds, bond yields), it says so instead of showing numbers. Paper trades, the journal, the rulebook and settings are kept in the browser's `localStorage` and shared live between tabs; one tab at a time runs the paper engine (stops, targets, the bot and alerts). Turn on [sync](#sync-between-devices) to carry them to your other devices.
@@ -205,6 +207,17 @@ Conversations stay in your browser and are not synced. Each question sends the r
 
 On wide screens the sidebar can be collapsed to icons (the **Collapse** button at its foot); the choice is kept per device. Phones and tablets keep the slide-out menu.
 
+## Trades on the chart
+
+**Gold charts**, **Chart desk** and **Open positions** draw every open gold trade (yours and the bot's) on the chart: its entry with a label giving the side, size, live result in dollars and R and, for the trade you pick, its strategy; its stop-loss and take-profit; and TP1 to TP3 for the picked trade. The price scale widens to keep the picked trade's stop and target in view.
+
+The **Live trades** panel beside the chart lists each trade with its strategy, live result in dollars and R, entry and price now, planned reward to risk, stop and target with their distance from the price, dollars at risk, time open and which TPs price has reached. Pick a trade to manage it:
+
+- Drag its **SL** or **TP** handle on the chart (or focus it and use the arrow keys), then **Save** under the chart. Nothing moves until you save.
+- **Edit SL / TP** by typing prices, **SL to break-even** once in profit, **Close half**, **Close** (with a second tap to confirm), or **Close all**.
+
+Every change is checked against the live price (a long's stop below it, its target above it) and logged. A change to a trade the always-on runner opened is stamped and sent to the server, which takes it on its next tick; the newer change wins on every device.
+
 ## Strategy runner and report
 
 The **strategy runner** trades gold on the paper account with every scanner strategy on its own, while Isobar is open in a browser tab, or on the server with no tab open (see [Always-on runner](#always-on-runner)):
@@ -236,9 +249,9 @@ Set-up, all on free plans (the **Keys & config** page lists each value, where it
 
 GitHub may start scheduled runs a few minutes late, and turns schedules off in a repository with no activity for 60 days (re-enable it from the Actions tab). Any other scheduler works too, such as a free cron-job.org job sending `POST` with `Authorization: Bearer <RUNNER_TICK_SECRET>`.
 
-## Weekly strategy review
+## Daily strategy review
 
-The **Strategy review** page (Reports in the sidebar) backtests every strategy the runner can trade, plus the two backtest-only plans, on all of gold's stored 5-minute history every Saturday, and gives each a verdict from fixed rules:
+The **Strategy review** page (Reports in the sidebar) backtests every strategy the runner can trade, plus the two backtest-only plans, on all of gold's stored 5-minute history every day, and gives each a verdict from fixed rules:
 
 - **Keep**: at least 60 trades, a profit factor of 1.2 or more, a positive average after costs, profitable in at least 60% of its years, money made over the last three years, and a worst drawdown under 25%.
 - **Watch**: misses that bar, but made 0.05R a trade or more over the last three years.
@@ -248,7 +261,18 @@ Nothing changes in the runner by itself. **Apply to the bot** shows which strate
 
 The history lives on the server, one key per month. To fill it once, download XAU/USD **1-Minute Bar Quotes** (ASCII or MetaTrader) for each year from [HistData.com](https://www.histdata.com/download-free-forex-data/) and pick the ZIP files under **Price history** on the page; the browser unzips them, builds 5-minute bars (HistData's New York standard time moved to UTC) and sends them month by month. After that, the always-on runner adds its newest closed 5-minute bars about once an hour.
 
-The [Strategy review](.github/workflows/strategy-review.yml) workflow runs at 03:23 UTC every Saturday (or by hand from the Actions tab) with the same `RUNNER_TICK_SECRET` secret and `ISOBAR_URL` variable as the runner tick. It downloads the history, runs the strategies in four parts side by side, and posts the report. Costs as on the Backtest page: a $50,000 account, 0.5% risk, $0.20 spread, $7 commission and $0.05 slippage. Scanner setups are taken as the runner takes them: when first active within two bars of forming. The test has no historical news calendar, so it doesn't skip CPI, NFP and FOMC as the runner does.
+The [Strategy review](.github/workflows/strategy-review.yml) workflow runs at 03:23 UTC every day (or by hand from the Actions tab) with the same `RUNNER_TICK_SECRET` secret and `ISOBAR_URL` variable as the runner tick. It downloads the history, runs the strategies in four parts side by side, and posts the report. Costs as on the Backtest page: a $50,000 account, 0.5% risk, $0.20 spread, $7 commission and $0.05 slippage. Scanner setups are taken as the runner takes them: when first active within two bars of forming. The test has no historical news calendar, so it doesn't skip CPI, NFP and FOMC as the runner does.
+
+## Strategy & build report
+
+The **Strategy & build report** page (Reports in the sidebar) shows the latest daily review in pictures, refreshed every day:
+
+- **Headline**: how many strategies make money after costs and which, on how many years and trades, and how many releases the app has shipped.
+- **Every strategy, every year**: a 3D landscape of yearly results in R that turns as you move across it (point at a bar for its numbers), or a flat heatmap with every value printed.
+- **Running total in R**: each strategy's results added up trade by trade; press names to pick lines out, and move along the chart for the totals at any date.
+- **Scorecard**: every measure the verdict uses, sortable, with what changed since the review before.
+- **The bot's trades against the backtest**: the bot's closed paper trades for each strategy, measured the same way, beside its backtest.
+- **How the app was built**: every merged pull request by date and by the part of the app it changed, read from GitHub every six hours (`GET /api/releases`). On Vercel the repository comes from the deployment; elsewhere set `GITHUB_REPO` (`owner/name`).
 
 ## Desk plans
 
@@ -534,7 +558,8 @@ The app deploys to Vercel as is (import the repository, add the environment vari
 | `GET /api/news`                        | `{ items, source, fetchedAt, stale, configured, error? }`. Each item has `headline`, `source`, `url`, `time` and market `tags`.                                                                                                                                      |
 | `GET, PUT /api/runner`                 | The always-on runner: `GET` returns its trades, signals, log and alerts; `PUT` sends the runner's settings and a compact account copy. Owner only.                                                                                                                   |
 | `POST /api/runner/tick`                | One pass of the always-on runner. Needs `Authorization: Bearer <RUNNER_TICK_SECRET>`.                                                                                                                                                                                |
-| `GET, POST /api/review`                | The weekly strategy review: `GET` (owner) returns the latest report and the stored history's months; `POST` (tick secret) stores a report.                                                                                                                           |
+| `GET, POST /api/review`                | The daily strategy review: `GET` (owner) returns the latest report, the one before it and the stored history's months; `POST` (tick secret) stores a report.                                                                                                         |
+| `GET /api/releases`                    | The app's merged pull requests (number, title, date, area) for the build timeline, cached for six hours. Public.                                                                                                                                                     |
 | `GET, PUT /api/review/bars`            | Gold's 5M history by month: `GET` lists months, `GET ?month=YYYY-MM` returns `time,open,high,low,close` lines (owner or tick secret); `PUT ?month=` adds bars (owner).                                                                                               |
 | `GET /api/health`                      | Liveness, transports per symbol, REST poll interval, credit usage, and whether Telegram, the store, the passphrase and the AI brief are set up. Contains no secrets.                                                                                                 |
 

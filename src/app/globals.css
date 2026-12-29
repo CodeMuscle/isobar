@@ -277,3 +277,33 @@
     animation: none;
   }
 }
+
+/* Strategy & build report */
+.report-hero {
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--up) 14%, transparent), transparent 55%),
+    radial-gradient(120% 140% at 100% 100%, color-mix(in srgb, var(--amber) 12%, transparent), transparent 55%),
+    var(--card);
+}
+.report-stage {
+  background: radial-gradient(
+    80% 70% at 50% 40%,
+    color-mix(in srgb, var(--foreground) 6%, transparent),
+    transparent 70%
+  );
+}
+.report-bar-up {
+  background: linear-gradient(to top, color-mix(in srgb, var(--up) 55%, transparent), var(--up));
+}
+.report-bar-down {
+  background: linear-gradient(to top, color-mix(in srgb, var(--down) 55%, transparent), var(--down));
+}
+.report-floor {
+  /* Frosted glass: blocks for a losing year show faintly through it, below the floor. */
+  background-color: color-mix(in srgb, var(--card) 72%, transparent);
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--foreground) 10%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--foreground) 10%, transparent) 1px, transparent 1px);
+  background-size: 30px 30px;
+  outline: 1px solid var(--border);
+}

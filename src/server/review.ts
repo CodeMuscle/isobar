@@ -12,9 +12,10 @@ import {
 import type { Candle } from "@/lib/types";
 import type { Kv } from "./kv";
 
-/** Gold's 5M history by month, for the weekly strategy review. Kept without expiry. */
+/** Gold's 5M history by month, for the daily strategy review. Kept without expiry. */
 const barsKey = (month: string) => `review:m5:${month}`;
 const INDEX_KEY = "review:index";
+const PREV_KEY = "review:report:prev";
 const REPORT_KEY = "review:report";
 const MERGED_KEY = "review:merged-at";
 /** The runner adds its latest bars at most this often. */
@@ -68,6 +69,17 @@ export async function readReport(store: Kv): Promise<ReviewReport | null> {
   return p.success ? p.data : null;
 }
 
+/** The report before the latest one, for "since the last review". */
+export async function readPreviousReport(store: Kv): Promise<ReviewReport | null> {
+  const raw = await store.get(PREV_KEY);
+  if (!raw) return null;
+  const p = reviewReportSchema.safeParse(JSON.parse(raw));
+  return p.success ? p.data : null;
+}
+
+/** Stores a report; the one it replaces becomes the previous report. */
 export async function saveReport(store: Kv, report: ReviewReport) {
+  const old = await store.get(REPORT_KEY);
+  if (old) await store.set(PREV_KEY, old);
   await store.set(REPORT_KEY, JSON.stringify(report));
 }

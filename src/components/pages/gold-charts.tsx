@@ -23,6 +23,13 @@ import { OverlayToggles } from "@/components/shell/overlay-toggles";
 import { useChartColors } from "@/hooks/use-theme";
 import { chartFont, type ChartColors } from "@/lib/theme";
 import { StatusChip } from "@/components/dashboard/status-chip";
+import {
+  LiveTrades,
+  MoveConfirm,
+  TradeOverlay,
+  useChartTrades,
+  type ChartTrades,
+} from "@/components/trades/chart-trades";
 import { type AnyTf, useHistory } from "@/hooks/use-history";
 import { localStore } from "@/hooks/use-local";
 import { lastFinite, macd, sessionVwap, srLevels } from "@/lib/analysis";
@@ -138,6 +145,7 @@ export function GoldCharts() {
   const [hover, setHover] = useState<number | null>(null);
   const px = c.length ? c[c.length - 1].close : null;
   const sr = useMemo(() => (px === null ? [] : srLevels(c, px)), [c, px]);
+  const ct = useChartTrades("XAUUSD");
 
   const i = hover ?? c.length - 1;
   const bar = c[i];
@@ -241,7 +249,9 @@ export function GoldCharts() {
             drawings={p.showDrawings ? p.drawings : []}
             onDraw={(d) => setP((x) => ({ ...x, showDrawings: true, drawings: [...x.drawings, d].slice(-40) }))}
             onHover={setHover}
+            ct={ct}
           />
+          <MoveConfirm ct={ct} />
           <p className="text-muted-foreground m-0 mt-2 text-xs">
             {tool === "tl"
               ? "Trendline: tap the chart at two points."
@@ -252,6 +262,7 @@ export function GoldCharts() {
         </section>
 
         <aside className="grid content-start gap-6 @min-[700px]:@max-[1100px]:grid-cols-2" aria-label="Chart details">
+          <LiveTrades ct={ct} className="@min-[700px]:@max-[1100px]:col-span-2" />
           <Panel title="Readings">
             <dl className="num m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px]">
               {(
@@ -365,7 +376,9 @@ function Chart({
   drawings,
   onDraw,
   onHover,
+  ct,
 }: {
+  ct: ChartTrades;
   candles: Candle[];
   colors: ChartColors;
   calc: Calc;
@@ -619,11 +632,16 @@ function Chart({
   const paneCount = panes.filter(Boolean).length;
   return (
     <div
-      ref={el}
-      className={cn("mt-3 w-full", tool !== "cur" && "cursor-crosshair")}
+      className="relative mt-3 w-full"
       style={{ height: `clamp(320px, ${50 + paneCount * 8}vh, ${480 + paneCount * 95}px)` }}
-      role="img"
-      aria-label="XAUUSD candlestick chart with indicators"
-    />
+    >
+      <div
+        ref={el}
+        className={cn("h-full w-full", tool !== "cur" && "cursor-crosshair")}
+        role="img"
+        aria-label="XAUUSD candlestick chart with indicators"
+      />
+      <TradeOverlay chart={chart} series={main} version={layoutKey} ct={ct} />
+    </div>
   );
 }

@@ -15,6 +15,7 @@ import {
   type ISeriesApi,
   type UTCTimestamp,
 } from "lightweight-charts";
+import { TradeOverlay, type ChartTrades } from "@/components/trades/chart-trades";
 import { useChartColors } from "@/hooks/use-theme";
 import { drawnOf, feedMode, NOTHING_DRAWN } from "@/lib/candles";
 import { chartFont, type ChartColors } from "@/lib/theme";
@@ -74,6 +75,8 @@ interface Props {
   /** Tailwind height classes; defaults to the dashboard chart's height. */
   heightClass?: string;
   label?: string;
+  /** Open trades to draw and manage on the chart (from useChartTrades). */
+  trades?: ChartTrades;
 }
 
 export function CandleChart({
@@ -86,6 +89,7 @@ export function CandleChart({
   markers = [],
   heightClass = "h-[460px] @max-[640px]:h-[320px]",
   label = "Candlestick chart",
+  trades,
 }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
@@ -243,11 +247,14 @@ export function CandleChart({
   }, [markersKey, seriesKey, colors]);
 
   return (
-    <div
-      ref={el}
-      className={`${heightClass} w-full flex-1 transition-opacity ${dimmed ? "opacity-45" : ""}`}
-      role="img"
-      aria-label={label}
-    />
+    <div className={`${heightClass} relative w-full min-w-0 flex-1`}>
+      <div
+        ref={el}
+        className={`h-full w-full transition-opacity ${dimmed ? "opacity-45" : ""}`}
+        role="img"
+        aria-label={label}
+      />
+      {trades && <TradeOverlay chart={chart} series={series} version={seriesKey} ct={trades} />}
+    </div>
   );
 }

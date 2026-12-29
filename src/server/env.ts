@@ -132,6 +132,21 @@ const schema = z.object({
   /** Close upstream connections after this long with no browser connected. */
   IDLE_SHUTDOWN_SECONDS: int(300),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+  /** "owner/name" of this app's GitHub repository, for the build timeline. Vercel sets the parts itself. */
+  GITHUB_REPO: z
+    .string()
+    .trim()
+    .regex(/^[\w.-]+\/[\w.-]+$/)
+    .optional()
+    .catch(undefined)
+    .transform(
+      (v) =>
+        v ??
+        (process.env.VERCEL_GIT_REPO_OWNER && process.env.VERCEL_GIT_REPO_SLUG
+          ? `${process.env.VERCEL_GIT_REPO_OWNER}/${process.env.VERCEL_GIT_REPO_SLUG}`
+          : undefined),
+    ),
+  GITHUB_API_URL: z.string().url().default("https://api.github.com"),
 });
 
 export type Env = z.infer<typeof schema>;

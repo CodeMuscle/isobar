@@ -22,6 +22,8 @@ export const positionSchema = z.object({
   tps: z.array(z.number()).length(3).optional(),
   /** How many of the TPs price has reached, so each alert is sent once. */
   tpHit: z.number().int().min(0).max(3).optional(),
+  /** When the stop, target or size was last changed by hand, so the newest edit wins on every device and the server. */
+  editedAt: z.number().optional(),
 });
 export type Position = z.infer<typeof positionSchema>;
 

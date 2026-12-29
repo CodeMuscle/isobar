@@ -49,6 +49,8 @@ export default defineConfig({
         TELEGRAM_BOT_TOKEN: "test-bot",
         TELEGRAM_CHAT_ID: "42",
         TELEGRAM_API_URL: `${MOCK}/tg`,
+        GITHUB_REPO: "acme/isobar",
+        GITHUB_API_URL: `${MOCK}/gh`,
       },
     },
     {

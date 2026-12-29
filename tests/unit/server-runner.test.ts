@@ -210,6 +210,33 @@ describe("server runner", () => {
     expect(barExit(p, [bar(NOW, 3980, 3985, 3975, 3982)], NOW + 6e5)).toMatchObject({ price: 3980 });
   });
 
+  it("takes a stop, target or part close changed by hand in the browser, only when that edit is newer", () => {
+    found.current = [];
+    const open = {
+      id: "srv-e",
+      symbol: "XAUUSD" as const,
+      side: 1 as const,
+      lots: 0.5,
+      entry: 4000,
+      stop: 3990,
+      target: 4030,
+      openedAt: NOW - 6e5,
+      origin: "strategy" as const,
+    };
+    const edited = { ...open, stop: 3995, target: 4040, lots: 0.25, editedAt: NOW - 3e4 };
+    const at = (browser: typeof edited, own: typeof open & { editedAt?: number }) => {
+      const state = applyConfig(
+        { ...EMPTY_STATE, ticks: 1 },
+        cfg({ account: { open: [browser], closed: [], baseBalance: 50_000, peak: 50_000 } }),
+      );
+      state.own = { open: [own], closed: [] };
+      return tick(state).own.open[0];
+    };
+    expect(at(edited, open)).toMatchObject({ stop: 3995, target: 4040, lots: 0.25, editedAt: NOW - 3e4 });
+    // The server already holds that edit (or a newer one): its own copy stands.
+    expect(at(edited, { ...open, editedAt: NOW - 3e4 })).toMatchObject({ stop: 3990, lots: 0.5 });
+  });
+
   it("takes a close made by hand in the browser", () => {
     found.current = [];
     const open = {
