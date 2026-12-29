@@ -22,6 +22,7 @@ import { pushConfig } from "@/hooks/use-server-runner";
 import { formatNumber } from "@/lib/format";
 import {
   applyVerdicts,
+  historyShortfall,
   byMonth,
   encodeBars,
   foldHistData,
@@ -162,6 +163,7 @@ function Verdicts({ report }: { report: ReviewReport }) {
   const turnOn = runner.off.filter((n) => !nextOff.includes(n));
   const turnOff = nextOff.filter((n) => !runner.off.includes(n));
   const changes = turnOn.length + turnOff.length;
+  const short = historyShortfall(report);
 
   const apply = async () => {
     setRunner((r) => ({ ...r, off: applyVerdicts(r.off, report) }));
@@ -181,9 +183,19 @@ function Verdicts({ report }: { report: ReviewReport }) {
       <Panel
         id="apply"
         title="Apply to the bot"
-        right={<Chip tone={changes ? "amber" : "muted"}>{changes ? `${changes} changes` : "Up to date"}</Chip>}
+        right={
+          <Chip tone={short ? "down" : changes ? "amber" : "muted"}>
+            {short ? "Can't apply" : changes ? `${changes} changes` : "Up to date"}
+          </Chip>
+        }
       >
-        {changes ? (
+        {short ? (
+          <ErrorNote>
+            <span data-testid="review-short-history">
+              {short}, then the next review can be applied. The bot keeps its current strategies meanwhile.
+            </span>
+          </ErrorNote>
+        ) : changes ? (
           <div className="grid gap-3 text-[13px]">
             <p className="m-0 text-pretty">
               Applying turns on every strategy marked Keep and switches off every other one this review covers.

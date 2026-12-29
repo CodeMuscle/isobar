@@ -17,7 +17,7 @@ import {
 } from "@/lib/build-report";
 import { formatNumber } from "@/lib/format";
 import { AREAS, type Releases } from "@/lib/releases";
-import type { ReviewReport, ReviewStrategy, Verdict } from "@/lib/review";
+import { historyShortfall, type ReviewReport, type ReviewStrategy, type Verdict } from "@/lib/review";
 import { formatIstDate, formatIstTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
@@ -131,6 +131,13 @@ export function BuildReport() {
         </Panel>
       ) : (
         <div className="grid gap-6" data-testid="build-report">
+          {historyShortfall(report) && (
+            <ErrorNote>
+              <span data-testid="report-short-history">
+                {historyShortfall(report)}. Until then, these verdicts aren&apos;t a reason to change the bot.
+              </span>
+            </ErrorNote>
+          )}
           <Reveal>
             <header className="report-hero grid gap-2 overflow-clip rounded-xl border px-6 py-7 @max-[640px]:px-4 @max-[640px]:py-5">
               <p className="text-muted-foreground m-0 text-xs">

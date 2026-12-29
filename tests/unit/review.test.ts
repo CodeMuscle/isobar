@@ -2,6 +2,7 @@ import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import type { BtTrade } from "@/lib/backtest";
 import {
+  historyShortfall,
   applyVerdicts,
   decodeBars,
   encodeBars,
@@ -184,5 +185,16 @@ describe("server history", () => {
     // Again within the hour: nothing.
     expect(await keepLiveBars(store, [bar(jan + 1200)], now + 10 * 60_000)).toBe(0);
     expect(await keepLiveBars(store, [bar(jan + 1200)], now + 60 * 60_000)).toBe(1);
+  });
+});
+
+describe("history check", () => {
+  const span = (from: number, to: number) => historyShortfall({ dataFrom: from, dataTo: to });
+  it("trusts three years or more, and says how little a shorter review covered", () => {
+    expect(span(Date.UTC(2009, 2, 15), Date.UTC(2026, 11, 25))).toBeNull();
+    expect(span(Date.UTC(2023, 11, 1), Date.UTC(2026, 11, 2))).toBeNull();
+    expect(span(Date.UTC(2026, 11, 1), Date.UTC(2026, 11, 29))).toMatch(/^This review tested only 1 month of history/);
+    expect(span(Date.UTC(2026, 5, 1), Date.UTC(2026, 11, 1))).toContain("only 6 months");
+    expect(span(Date.UTC(2024, 11, 1), Date.UTC(2026, 11, 1))).toContain("only 2 years");
   });
 });

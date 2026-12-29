@@ -8,7 +8,14 @@
  * fetch and post need ISOBAR_URL and RUNNER_TICK_SECRET. Nothing here changes the bot: the owner applies verdicts.
  */
 import { readFileSync, writeFileSync } from "node:fs";
-import { decodeBars, reviewReportSchema, reviewStrategySchema, type ReviewStrategy } from "../src/lib/review";
+import {
+  decodeBars,
+  historyShortfall,
+  MIN_REVIEW_YEARS,
+  reviewReportSchema,
+  reviewStrategySchema,
+  type ReviewStrategy,
+} from "../src/lib/review";
 import { reviewBars, reviewJobs, runJob } from "../src/lib/review-run";
 
 const [mode, ...args] = process.argv.slice(2);
@@ -42,6 +49,10 @@ async function fetchBars(out: string) {
   const { index } = (await (await a.get("/api/review/bars")).json()) as { index: Record<string, number> };
   const months = Object.keys(index).sort();
   if (!months.length) throw new Error("No history stored yet: upload it on the Strategy review page first");
+  if (months.length < MIN_REVIEW_YEARS * 12)
+    throw new Error(
+      `Only ${months.length} months of history stored (${months[0]} to ${months[months.length - 1]}); the review needs at least ${MIN_REVIEW_YEARS} years. Upload gold's HistData files on the Strategy review page`,
+    );
   const parts: string[] = new Array(months.length);
   let next = 0;
   await Promise.all(
@@ -93,6 +104,8 @@ async function post(files: string[], started: number) {
     durationSec: Math.round((Date.now() - started) / 1000),
     strategies,
   });
+  const short = historyShortfall(report);
+  if (short) throw new Error(`${short}. No report sent.`);
   await app().post("/api/review", report);
   const count = (v: string) => strategies.filter((s) => s.verdict === v).length;
   console.log(`Report sent: ${count("keep")} keep, ${count("watch")} watch, ${count("off")} switch off`);
