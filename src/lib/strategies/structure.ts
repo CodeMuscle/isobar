@@ -199,6 +199,10 @@ export interface OrderBlock {
   top: number;
   bottom: number;
   mitigated: boolean;
+  /** Index of the candle that broke structure. */
+  brokeAt: number;
+  /** Index of the first candle after the break to come back into the block (its retest). */
+  tappedAt?: number;
 }
 
 /**
@@ -214,15 +218,16 @@ export function orderBlocks(c: Candle[], events: StructureEvent[]): OrderBlock[]
     if (j < stop) continue;
     const ob = { dir: e.dir, i: j, time: c[j].time, top: c[j].high, bottom: c[j].low };
     let invalid = false;
-    let mitigated = false;
+    let tappedAt: number | undefined;
     for (let k = e.i + 1; k < c.length; k++) {
       if (e.dir === "up" ? c[k].close < ob.bottom : c[k].close > ob.top) {
         invalid = true;
         break;
       }
-      if (e.dir === "up" ? c[k].low <= ob.top : c[k].high >= ob.bottom) mitigated = true;
+      if (tappedAt === undefined && (e.dir === "up" ? c[k].low <= ob.top : c[k].high >= ob.bottom)) tappedAt = k;
     }
-    if (!invalid) out.push({ ...ob, mitigated });
+    if (!invalid)
+      out.push({ ...ob, mitigated: tappedAt !== undefined, brokeAt: e.i, ...(tappedAt !== undefined ? { tappedAt } : {}) });
   }
   return out;
 }

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { runStrategies, STRATEGY_NAMES } from "@/lib/strategies";
 import { SCANNER_NAMES, SCANNER_PLANS } from "@/lib/strategies/catalog";
 import { liquiditySweepMss, prevDayReversal, supplyDemand, zones4h } from "@/lib/strategies/gold-setups";
-import { equalLevels, fvgs, structure, sweeps, swings } from "@/lib/strategies/structure";
+import { equalLevels, fvgs, orderBlocks, structure, sweeps, swings } from "@/lib/strategies/structure";
 import type { Candle } from "@/lib/types";
 
 /** Bars from [open, high, low, close] tuples, one per `step` seconds. */
@@ -107,6 +107,34 @@ describe("inverse FVG", () => {
 
   it("is gone once price closes back above the gap", () => {
     expect(ifvg([...flat, ...gap, retest, [10.3, 12.2, 10.2, 12]]).s).toBeUndefined();
+  });
+});
+
+describe("order blocks", () => {
+  // Swing high at 11.5 (index 1); a down candle (index 3), then the close above the swing (index 4).
+  const rows: [number, number, number, number][] = [
+    at(10),
+    [10, 11.5, 9.8, 11],
+    at(10.5),
+    [10.8, 10.9, 10, 10.1], // the last down candle: the block 10–10.9
+    [10.2, 12.2, 10.1, 12], // breaks the swing high
+    at(12),
+    at(11.8),
+  ];
+  const ev = { i: 4, time: 0, kind: "BOS" as const, dir: "up" as const, level: 11.5, swingIndex: 1 };
+
+  it("records the break and the first candle back into the block", () => {
+    expect(orderBlocks(bars(rows), [ev])[0]).toMatchObject({
+      i: 3,
+      top: 10.9,
+      bottom: 10,
+      brokeAt: 4,
+      mitigated: false,
+    });
+    const tapped = orderBlocks(bars([...rows, [11.5, 11.6, 10.7, 11.2], [11.2, 11.3, 10.5, 11]]), [ev])[0];
+    expect(tapped).toMatchObject({ mitigated: true, tappedAt: 7 });
+    // A close through the far side breaks the block.
+    expect(orderBlocks(bars([...rows, [11.5, 11.6, 9.5, 9.8]]), [ev])).toEqual([]);
   });
 });
 

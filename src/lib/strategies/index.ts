@@ -250,22 +250,25 @@ export function runStrategies({ candles: c, tf, prevDay }: StrategyInput): Strat
   const ob = obs.filter((o) => o.dir === st.trend).at(-1);
   if (ob) {
     const dir: Direction = ob.dir === "up" ? "long" : "short";
-    const entry = dir === "long" ? ob.top : ob.bottom;
     const stop = dir === "long" ? ob.bottom - buffer : ob.top + buffer;
+    // Traded on a fresh retest only: the first candle back into the block after the break, within the last two
+    // candles, as the runner catches setups. Stamped at that candle, not the block's own, so it can be taken.
+    const fresh = ob.tappedAt !== undefined && ob.tappedAt >= c.length - 3;
+    const entry = fresh ? price : dir === "long" ? ob.top : ob.bottom;
     const inside = price <= ob.top && price >= ob.bottom;
     setups.push(
       make({
         strategy: "Order block retest",
         family: "SMC",
         direction: dir,
-        status: inside ? "active" : "watch",
-        time: ob.time,
+        status: fresh ? "active" : "watch",
+        time: c[ob.tappedAt ?? ob.brokeAt].time,
         entry,
         stop,
         target: rrTarget(dir, entry, stop),
         reason: `${dir === "long" ? "Bullish" : "Bearish"} order block ${fmt(ob.bottom)}–${fmt(ob.top)}: the last opposite candle before the move that broke structure.`,
         confirmations: [
-          ob.mitigated ? "Already tapped once" : "Untested",
+          fresh ? "First retest since the break" : ob.mitigated ? "Already tapped once" : "Waiting for a retest",
           ...(inside ? ["Price is in the block now"] : []),
         ],
       }),
