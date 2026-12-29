@@ -3,7 +3,7 @@ import { fold } from "./candles";
 import { planBacktest } from "./plan-backtest";
 import { REVIEW_COSTS, reviewOf, verdictOf, type ReviewStrategy } from "./review";
 import { BASE_PARAMS, playbookStrategies } from "./rulebook";
-import { SCANNER_NAMES } from "./strategies/catalog";
+import { ALERT_ONLY, SCANNER_NAMES } from "./strategies/catalog";
 import { DEFAULT_PLAN_RULES, DESK_PLAN_NAMES, NR7, NY_OPEN_RANGE, type PlanName } from "./strategies/desk-plans";
 import type { Candle } from "./types";
 
@@ -50,7 +50,8 @@ export function reviewJobs(): ReviewJob[] {
       return (await backtest(fresh(tf === "1h" ? b.h1 : b.m5), p, REVIEW_COSTS, { tf })).trades;
     },
   }));
-  const scanners = SCANNER_NAMES.map((name): ReviewJob => ({
+  // Alert-only scanners never trade, so there's nothing to test.
+  const scanners = SCANNER_NAMES.filter((n) => !ALERT_ONLY.has(n)).map((name): ReviewJob => ({
     name,
     group: "Scanner",
     traded: true,

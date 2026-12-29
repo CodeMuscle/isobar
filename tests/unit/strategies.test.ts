@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { runStrategies, STRATEGY_NAMES } from "@/lib/strategies";
 import { SCANNER_NAMES, SCANNER_PLANS } from "@/lib/strategies/catalog";
 import { liquiditySweepMss, prevDayReversal, supplyDemand, zones4h } from "@/lib/strategies/gold-setups";
-import { equalLevels, fvgs, structure, sweeps, swings } from "@/lib/strategies/structure";
+import { equalLevels, fvgs, orderBlocks, structure, sweeps, swings } from "@/lib/strategies/structure";
 import type { Candle } from "@/lib/types";
 
 /** Bars from [open, high, low, close] tuples, one per `step` seconds. */
@@ -67,6 +67,74 @@ describe("fair value gaps", () => {
     expect(fvgs(bars([...base, [13, 13.2, 11.2, 12]]))[0].state).toBe("tapped");
     expect(fvgs(bars([...base, [13, 13.2, 10.4, 11]]))[0].state).toBe("filled");
     expect(fvgs(bars([...base, [13, 13.2, 10, 10.2]]))[0].state).toBe("inverted");
+  });
+});
+
+describe("inverse FVG", () => {
+  const flat = Array.from({ length: 30 }, () => at(10));
+  const gap: [number, number, number, number][] = [
+    [10, 13, 10, 12.8],
+    [12.8, 13.5, 11.5, 13.2], // bullish gap 10.5–11.5
+    at(13),
+    at(13),
+    [13, 13.2, 10, 10.2], // closes below the gap: inverted, now resistance
+    at(9.5),
+    at(9.5),
+    at(9.5),
+  ];
+  const retest: [number, number, number, number] = [9.6, 10.8, 9.5, 10.3];
+  const ifvg = (rows: [number, number, number, number][]) => {
+    const c = bars(rows);
+    return {
+      c,
+      s: runStrategies({ candles: c, tf: "5m", decimals: 2 }).setups.find((x) => x.strategy === "Inverse FVG (IFVG)"),
+    };
+  };
+
+  it("waits for a retest after the break, stamped at the break", () => {
+    const { c, s } = ifvg([...flat, ...gap]);
+    expect(s).toMatchObject({ status: "watch", direction: "short", time: c[34].time });
+  });
+
+  it("is active on a fresh retest, stamped at the retest so the runner and backtest can take it", () => {
+    const { c, s } = ifvg([...flat, ...gap, retest]);
+    expect(s).toMatchObject({ status: "active", direction: "short", time: c.at(-1)!.time, entry: 10.3 });
+    expect(s!.stop!).toBeGreaterThan(11.5);
+    // Taken within two candles of the retest, as the runner catches setups; three on, it's old news.
+    expect(ifvg([...flat, ...gap, retest, at(10), at(10)]).s?.status).toBe("active");
+    expect(ifvg([...flat, ...gap, retest, at(10), at(10), at(10)]).s?.status).toBe("watch");
+  });
+
+  it("is gone once price closes back above the gap", () => {
+    expect(ifvg([...flat, ...gap, retest, [10.3, 12.2, 10.2, 12]]).s).toBeUndefined();
+  });
+});
+
+describe("order blocks", () => {
+  // Swing high at 11.5 (index 1); a down candle (index 3), then the close above the swing (index 4).
+  const rows: [number, number, number, number][] = [
+    at(10),
+    [10, 11.5, 9.8, 11],
+    at(10.5),
+    [10.8, 10.9, 10, 10.1], // the last down candle: the block 10–10.9
+    [10.2, 12.2, 10.1, 12], // breaks the swing high
+    at(12),
+    at(11.8),
+  ];
+  const ev = { i: 4, time: 0, kind: "BOS" as const, dir: "up" as const, level: 11.5, swingIndex: 1 };
+
+  it("records the break and the first candle back into the block", () => {
+    expect(orderBlocks(bars(rows), [ev])[0]).toMatchObject({
+      i: 3,
+      top: 10.9,
+      bottom: 10,
+      brokeAt: 4,
+      mitigated: false,
+    });
+    const tapped = orderBlocks(bars([...rows, [11.5, 11.6, 10.7, 11.2], [11.2, 11.3, 10.5, 11]]), [ev])[0];
+    expect(tapped).toMatchObject({ mitigated: true, tappedAt: 7 });
+    // A close through the far side breaks the block.
+    expect(orderBlocks(bars([...rows, [11.5, 11.6, 9.5, 9.8]]), [ev])).toEqual([]);
   });
 });
 

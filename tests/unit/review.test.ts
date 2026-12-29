@@ -117,7 +117,11 @@ describe("verdicts", () => {
   it("covers every strategy the bot trades, once", () => {
     const names = reviewJobs().map((j) => j.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(names.length).toBe(24);
+    expect(names.length).toBe(21);
+    // Alert-only scanners never trade: nothing to test.
+    for (const n of ["Bollinger squeeze", "RSI bullish divergence", "RSI bearish divergence"])
+      expect(names).not.toContain(n);
+    expect(names).toContain("Inverse FVG (IFVG)");
   });
 });
 

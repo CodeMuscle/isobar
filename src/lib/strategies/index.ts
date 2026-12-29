@@ -209,26 +209,40 @@ export function runStrategies({ candles: c, tf, prevDay }: StrategyInput): Strat
     );
   }
   const inv = gaps.filter((g) => g.state === "inverted" && recent(g.i, 40)).at(-1);
-  if (inv) {
+  if (inv && inv.invertedAt !== undefined) {
     // An inverted bullish gap becomes resistance (short on retest), and vice versa.
     const dir: Direction = inv.dir === "up" ? "short" : "long";
-    const testing = price <= inv.top && price >= inv.bottom;
+    // The retest: the first candle after the break that comes back into the gap from the other side.
+    let retest = -1;
+    for (let j = inv.invertedAt + 1; j < c.length; j++)
+      if (dir === "short" ? c[j].high >= inv.bottom : c[j].low <= inv.top) {
+        retest = j;
+        break;
+      }
+    // Still holding: price hasn't closed back through the far side of the gap since the retest.
+    const holding =
+      retest >= 0 && c.slice(retest).every((k) => (dir === "short" ? k.close <= inv.top : k.close >= inv.bottom));
+    // Traded on a fresh retest only: within the last two candles, as the runner catches setups.
+    const fresh = holding && retest >= c.length - 3;
     const stop = dir === "long" ? inv.bottom - buffer * 3 : inv.top + buffer * 3;
-    const entry = inv.ce;
-    setups.push(
-      make({
-        strategy: "Inverse FVG (IFVG)",
-        family: "SMC",
-        direction: dir,
-        status: testing ? "active" : "watch",
-        time: inv.time,
-        entry,
-        stop,
-        target: rrTarget(dir, entry, stop),
-        reason: `A ${inv.dir === "up" ? "bullish" : "bearish"} FVG at ${fmt(inv.bottom)}–${fmt(inv.top)} failed (price closed through it) and now acts as ${dir === "short" ? "resistance" : "support"}.`,
-        confirmations: [testing ? "Price is retesting the inverted gap" : "Waiting for a retest"],
-      }),
-    );
+    const entry = fresh ? price : inv.ce;
+    if (retest < 0 || holding)
+      setups.push(
+        make({
+          strategy: "Inverse FVG (IFVG)",
+          family: "SMC",
+          direction: dir,
+          status: fresh ? "active" : "watch",
+          // Stamped at the retest (or the break, before one), not at the gap's own candle: a setup is
+          // only traded when it is new.
+          time: c[retest >= 0 ? retest : inv.invertedAt].time,
+          entry,
+          stop,
+          target: rrTarget(dir, entry, stop),
+          reason: `A ${inv.dir === "up" ? "bullish" : "bearish"} FVG at ${fmt(inv.bottom)}–${fmt(inv.top)} failed (price closed through it) and now acts as ${dir === "short" ? "resistance" : "support"}.`,
+          confirmations: [fresh ? "Price is retesting the inverted gap" : "Waiting for a retest"],
+        }),
+      );
   }
 
   // ---------- Order blocks ----------
@@ -236,22 +250,25 @@ export function runStrategies({ candles: c, tf, prevDay }: StrategyInput): Strat
   const ob = obs.filter((o) => o.dir === st.trend).at(-1);
   if (ob) {
     const dir: Direction = ob.dir === "up" ? "long" : "short";
-    const entry = dir === "long" ? ob.top : ob.bottom;
     const stop = dir === "long" ? ob.bottom - buffer : ob.top + buffer;
+    // Traded on a fresh retest only: the first candle back into the block after the break, within the last two
+    // candles, as the runner catches setups. Stamped at that candle, not the block's own, so it can be taken.
+    const fresh = ob.tappedAt !== undefined && ob.tappedAt >= c.length - 3;
+    const entry = fresh ? price : dir === "long" ? ob.top : ob.bottom;
     const inside = price <= ob.top && price >= ob.bottom;
     setups.push(
       make({
         strategy: "Order block retest",
         family: "SMC",
         direction: dir,
-        status: inside ? "active" : "watch",
-        time: ob.time,
+        status: fresh ? "active" : "watch",
+        time: c[ob.tappedAt ?? ob.brokeAt].time,
         entry,
         stop,
         target: rrTarget(dir, entry, stop),
         reason: `${dir === "long" ? "Bullish" : "Bearish"} order block ${fmt(ob.bottom)}–${fmt(ob.top)}: the last opposite candle before the move that broke structure.`,
         confirmations: [
-          ob.mitigated ? "Already tapped once" : "Untested",
+          fresh ? "First retest since the break" : ob.mitigated ? "Already tapped once" : "Waiting for a retest",
           ...(inside ? ["Price is in the block now"] : []),
         ],
       }),
