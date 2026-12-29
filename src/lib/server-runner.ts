@@ -458,7 +458,7 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
       continue;
     }
     const px = price!;
-    const gate = plan ? planGate(plan, rules, plans?.events ?? [], now, sum.balance, px) : null;
+    const gate = plan ? planGate(plan, rules, plans?.events ?? [], now, sum.balance, px, desk.open) : null;
     if (gate && !gate.ok) {
       log("info", `${x.strategy}: ${word} setup skipped. ${gate.why}.`);
       sig(x, "skipped", gate.why);
@@ -503,7 +503,7 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
       strategy: x.strategy,
       tf: x.tf,
       origin: RUNNER_ORIGIN,
-      note: "Server runner",
+      note: gate?.ok && gate.note ? `Server runner · ${gate.note}` : "Server runner",
       ...(gate?.ok ? { manage: gate.manage(px, lots) } : {}),
     };
     const tps = tpLevels(side, px, x.stop, x.target);
@@ -513,7 +513,7 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
     sig(x, "opened", "Opened by the server runner", position.id);
     log(
       "info",
-      `${x.strategy}: ${word} ${lots.toFixed(2)} at ${formatNumber(px, 2)} (trade ${day.taken + 1} of 3 today)`,
+      `${x.strategy}: ${word} ${lots.toFixed(2)} at ${formatNumber(px, 2)} (trade ${day.taken + 1} of 3 today)${gate?.ok && gate.note ? `. ${gate.note}` : ""}`,
     );
     alert(
       "entry",

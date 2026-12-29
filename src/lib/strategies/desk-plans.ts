@@ -45,8 +45,10 @@ export const PLAN_TF: Record<PlanName, "15m" | "1h" | "1d"> = {
 export const DESK_PLAN_TEXT: Record<PlanName, string> = {
   [TREND_PULLBACK]: "4H 50/200 EMA trend, 1H pullback to the 20 or 50 EMA · Half at 2R, trail the rest",
   [LONDON_RANGE]: "Asian range 5:30 AM–12:30 PM IST, first 15M close outside after 1:30 PM · Out by the NY close",
-  [DAILY_BREAKOUT]: "Daily close beyond the 20-day high or low · 2× ATR stop, trailed",
-  [TURTLE]: "Daily close beyond the 55-day high or low · 2× ATR(20) stop, out at the 20-day low or high",
+  [DAILY_BREAKOUT]:
+    "Daily close beyond the 20-day high or low · 2× ATR stop, trailed · Half size while the Turtle holds the move",
+  [TURTLE]:
+    "Daily close beyond the 55-day high or low · 2× ATR(20) stop, out at the 20-day low or high · Half size while Daily breakout swing holds the move",
   [NY_OPEN_RANGE]:
     "Range of 9:30–10:00 AM New York, first 15M close outside it by noon · 2R target, out by the NY close",
   [NR7]: "Day after the narrowest range of 7 days, first 1H close outside it · 2R target, out by the NY close",
@@ -332,13 +334,25 @@ const emptySpec: PlanSpec = { partialR: null, trailR: null, trailFromStart: fals
  * Daily chart. A daily close above the prior 20 days' high buys; one below their low sells. The stop starts
  * 2× ATR(14) away and trails the best price by the same distance. No fixed target: it holds for days or weeks.
  */
-export function dailyBreakout(d1All: Candle[], nowSec: number, scan = 5): PlanSetup[] {
+/**
+ * Other settings for the two daily breakout plans, for stress tests only: the live plans always use the defaults.
+ * entryDays: the breakout lookback; stopAtr: the starting stop in ATRs; exitDays: the Turtle's exit channel.
+ */
+export interface BreakoutVariant {
+  entryDays?: number;
+  stopAtr?: number;
+  exitDays?: number;
+}
+
+export function dailyBreakout(d1All: Candle[], nowSec: number, scan = 5, v: BreakoutVariant = {}): PlanSetup[] {
+  const days = v.entryDays ?? 20;
+  const mult = v.stopAtr ?? 2;
   const d1 = closedBars(d1All, DAY, nowSec);
-  if (d1.length < 22) return [];
+  if (d1.length < days + 2) return [];
   const a = atr(d1, 14);
   const out: PlanSetup[] = [];
-  for (let k = Math.max(20, d1.length - scan); k < d1.length; k++) {
-    const win = d1.slice(k - 20, k);
+  for (let k = Math.max(days, d1.length - scan); k < d1.length; k++) {
+    const win = d1.slice(k - days, k);
     const hi = Math.max(...win.map((x) => x.high));
     const lo = Math.min(...win.map((x) => x.low));
     const bar = d1[k];
@@ -346,7 +360,7 @@ export function dailyBreakout(d1All: Candle[], nowSec: number, scan = 5): PlanSe
     const up = bar.close > hi;
     if (!up && !(bar.close < lo)) continue;
     const s = up ? 1 : -1;
-    const dist = 2 * a[k];
+    const dist = mult * a[k];
     out.push(
       make(
         DAILY_BREAKOUT,
@@ -470,13 +484,16 @@ export function nr7(h1All: Candle[], nowSec: number): PlanSetup[] {
  * sells. The stop starts 2N away, N being ATR(20), and moves up to the 20-day low (down to the 20-day high
  * for a short) each day, which is the Turtles' exit. No adding to the position and no fixed target.
  */
-export function turtle(d1All: Candle[], nowSec: number, scan = 5): PlanSetup[] {
+export function turtle(d1All: Candle[], nowSec: number, scan = 5, v: BreakoutVariant = {}): PlanSetup[] {
+  const days = v.entryDays ?? 55;
+  const mult = v.stopAtr ?? 2;
+  const exit = v.exitDays ?? 20;
   const d1 = closedBars(d1All, DAY, nowSec);
-  if (d1.length < 57) return [];
+  if (d1.length < days + 2) return [];
   const n = atr(d1, 20);
   const out: PlanSetup[] = [];
-  for (let k = Math.max(55, d1.length - scan); k < d1.length; k++) {
-    const win = d1.slice(k - 55, k);
+  for (let k = Math.max(days, d1.length - scan); k < d1.length; k++) {
+    const win = d1.slice(k - days, k);
     const hi = Math.max(...win.map((x) => x.high));
     const lo = Math.min(...win.map((x) => x.low));
     const bar = d1[k];
@@ -491,9 +508,9 @@ export function turtle(d1All: Candle[], nowSec: number, scan = 5): PlanSetup[] {
         up ? "long" : "short",
         bar.time,
         bar.close,
-        bar.close - s * 2 * n[k],
+        bar.close - s * mult * n[k],
         null,
-        { partialR: null, trailR: null, trailFromStart: false, exitBy: null, channel: 20 },
+        { partialR: null, trailR: null, trailFromStart: false, exitBy: null, channel: exit },
         `Daily close ${up ? "above the 55-day high" : "below the 55-day low"} (${fmt(up ? hi : lo)}).`,
         [
           `55-day ${up ? "high" : "low"} ${fmt(up ? hi : lo)}`,

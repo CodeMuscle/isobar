@@ -234,6 +234,64 @@ describe("shared plan rules", () => {
     expect(planGate(x, DEFAULT_PLAN_RULES, [], now, 50_000, 2000)).toMatchObject({ ok: true, lots: 0.25 });
   });
 
+  it("opens a Turtle trade at half size while Daily breakout swing holds the same move", () => {
+    const now = 1_000_000_000;
+    const turtle = {
+      strategy: "Turtle 55/20 breakout",
+      direction: "long",
+      entry: 2000,
+      stop: 1990,
+      spec: {},
+    } as PlanSetup;
+    const daily = (side: 1 | -1, symbol: Position["symbol"] = "XAUUSD") => ({
+      strategy: "Daily breakout swing",
+      side,
+      symbol,
+    });
+    const gate = (open: Parameters<typeof planGate>[6]) =>
+      planGate(turtle, DEFAULT_PLAN_RULES, [], now, 50_000, 2000, open);
+    expect(gate([])).toMatchObject({ ok: true, lots: 0.25 });
+    expect(gate([])).not.toHaveProperty("note");
+    expect(gate([daily(1)])).toMatchObject({
+      ok: true,
+      lots: 0.12,
+      note: "0.25% risk, half size: Daily breakout swing already holds this move",
+    });
+    // Only the same direction on gold counts.
+    expect(gate([daily(-1)])).toMatchObject({ lots: 0.25 });
+    expect(gate([daily(1, "BTCUSD")])).toMatchObject({ lots: 0.25 });
+    // A plan holding the move doesn't halve itself, nor any other plan.
+    expect(
+      planGate({ ...turtle, strategy: "Daily breakout swing" }, DEFAULT_PLAN_RULES, [], now, 50_000, 2000, [daily(1)]),
+    ).toMatchObject({ lots: 0.25 });
+    expect(
+      planGate({ ...turtle, strategy: "Trend pullback" }, DEFAULT_PLAN_RULES, [], now, 50_000, 2000, [daily(1)]),
+    ).toMatchObject({ lots: 0.25 });
+    // Below the minimum lot at half size: refused, saying why.
+    expect(planGate(turtle, DEFAULT_PLAN_RULES, [], now, 3_000, 2000, [daily(1)])).toMatchObject({
+      ok: false,
+      why: expect.stringContaining("half size: Daily breakout swing already holds this move"),
+    });
+  });
+
+  it("opens a Daily breakout swing trade at half size while a Turtle trade holds the same move", () => {
+    const now = 1_000_000_000;
+    const daily = {
+      strategy: "Daily breakout swing",
+      direction: "short",
+      entry: 2000,
+      stop: 2010,
+      spec: {},
+    } as PlanSetup;
+    const held = (side: 1 | -1) => [{ strategy: "Turtle 55/20 breakout", side, symbol: "XAUUSD" as const }];
+    expect(planGate(daily, DEFAULT_PLAN_RULES, [], now, 50_000, 2000, held(-1))).toMatchObject({
+      ok: true,
+      lots: 0.12,
+      note: "0.25% risk, half size: Turtle 55/20 breakout already holds this move",
+    });
+    expect(planGate(daily, DEFAULT_PLAN_RULES, [], now, 50_000, 2000, held(1))).toMatchObject({ lots: 0.25 });
+  });
+
   it("stops a plan for the day after two losses", () => {
     const now = Date.UTC(2026, 11, 14, 12);
     const loss = (i: number) => ({
