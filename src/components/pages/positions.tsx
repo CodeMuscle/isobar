@@ -15,6 +15,7 @@ import {
   PageHeader,
   Panel,
   PaperNotice,
+  Seg,
   Stat,
   StatGrid,
   TableWrap,
@@ -22,6 +23,9 @@ import {
   th,
 } from "@/components/shell/page";
 import { Mt5Account } from "@/components/shell/mt5-account";
+import { CandleChart } from "@/components/dashboard/candle-chart";
+import { LiveTrades, MoveConfirm, useChartTrades } from "@/components/trades/chart-trades";
+import { useHistory, type AnyTf } from "@/hooks/use-history";
 import { logMod, useAccount } from "@/hooks/use-account";
 import { useMarketStream } from "@/hooks/market-stream";
 import { updatePaper } from "@/hooks/use-desk";
@@ -53,6 +57,7 @@ export function Positions() {
   const { desk, summary, prices, now, ready } = useAccount();
   const { instruments } = useMarketStream();
   const [open, setOpen] = useState<string | null>(null);
+  const ct = useChartTrades("XAUUSD");
   const closedToday = desk.closed.filter((c) => c.closedAt >= istDayStart(now)).sort((a, b) => b.closedAt - a.closedAt);
 
   return (
@@ -85,6 +90,7 @@ export function Positions() {
         />
       </StatGrid>
       <Mt5Account />
+      <TradesChart ct={ct} />
 
       <Panel
         title="Positions"
@@ -359,5 +365,42 @@ function TpCell({ p, d }: { p: Position; d: number }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+const CHART_TFS: { id: AnyTf; label: string }[] = [
+  { id: "5m", label: "5m" },
+  { id: "15m", label: "15m" },
+  { id: "1h", label: "1H" },
+];
+
+/** Gold with every open trade drawn on it, beside the live list: manage them on the chart or from the list. */
+function TradesChart({ ct }: { ct: ReturnType<typeof useChartTrades> }) {
+  const [tf, setTf] = useState<AnyTf>("5m");
+  const hist = useHistory("XAUUSD", tf);
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,340px)] gap-6 @max-[1000px]:grid-cols-1">
+      <Panel
+        title="Gold, with your trades"
+        right={<Seg label="Chart timeframe" value={tf} options={CHART_TFS} onChange={setTf} />}
+      >
+        {hist.candles.length ? (
+          <CandleChart
+            candles={hist.candles}
+            decimals={2}
+            seriesKey={`positions-${tf}`}
+            onHover={() => {}}
+            dimmed={false}
+            heightClass="h-[420px] @max-[640px]:h-[320px]"
+            label="Gold chart with the open trades' entry, stop-loss and take-profit lines"
+            trades={ct}
+          />
+        ) : (
+          <Loading label="Loading gold bars…" />
+        )}
+        <MoveConfirm ct={ct} />
+      </Panel>
+      <LiveTrades ct={ct} />
+    </div>
   );
 }

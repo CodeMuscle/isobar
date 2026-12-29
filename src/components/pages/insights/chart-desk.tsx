@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CandleChart } from "@/components/dashboard/candle-chart";
+import { LiveTrades, MoveConfirm, useChartTrades } from "@/components/trades/chart-trades";
 import {
   Chip,
   Empty,
@@ -46,6 +47,7 @@ export function orderProblem(side: 1 | -1, entry: number, stop: number, target: 
 export function ChartDesk() {
   const now = useNow();
   const hist = useHistory("XAUUSD", "5m");
+  const ct = useChartTrades("XAUUSD");
   const { instruments } = useMarketStream();
   const price = instruments.XAUUSD?.price ?? null;
   const [armed] = armedStore.use();
@@ -146,14 +148,17 @@ export function ChartDesk() {
               dimmed={false}
               levels={levels}
               heightClass="h-[440px] @max-[640px]:h-[300px]"
-              label="Gold 5-minute chart with armed and draft order lines"
+              label="Gold 5-minute chart with open trades, armed and draft order lines"
+              trades={ct}
             />
           ) : (
             <Empty>Waiting for 5M gold bars…</Empty>
           )}
+          <MoveConfirm ct={ct} />
         </Panel>
 
         <div className="grid content-start gap-6">
+          <LiveTrades ct={ct} />
           <Panel title="New order">
             <div className="grid gap-3">
               <Seg

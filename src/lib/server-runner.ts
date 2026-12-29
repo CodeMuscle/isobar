@@ -210,6 +210,23 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
     );
   }
 
+  // Stops, targets and part closes changed by hand in a browser (on a chart or in Open positions): the newer edit wins.
+  const browserOpen = new Map(cfg.account.open.filter(isServerTrade).map((p) => [p.id, p]));
+  s.own.open = s.own.open.map((p) => {
+    const b = browserOpen.get(p.id);
+    if (!b || (b.editedAt ?? 0) <= (p.editedAt ?? 0)) return p;
+    const f = (v: number | null) => (v === null ? "none" : formatNumber(v, 2));
+    const what = [
+      b.stop !== p.stop && `stop ${f(p.stop)} → ${f(b.stop)}`,
+      b.target !== p.target && `target ${f(p.target)} → ${f(b.target)}`,
+      b.lots < p.lots && `size ${p.lots.toFixed(2)} → ${b.lots.toFixed(2)} lot`,
+    ].filter(Boolean);
+    if (what.length) log("info", `${p.strategy ?? "Runner"}: changed in the browser, ${what.join(", ")}`);
+    // A part close only ever makes the trade smaller here.
+    const manage = p.manage && b.manage ? { ...p.manage, lots0: Math.min(p.manage.lots0, b.manage.lots0) } : p.manage;
+    return { ...p, stop: b.stop, target: b.target, lots: Math.min(p.lots, b.lots), manage, editedAt: b.editedAt };
+  });
+
   // A Turtle trade's stop follows its 20-day channel, day by day.
   if (input.plans)
     s.own.open = s.own.open.map((p) => {

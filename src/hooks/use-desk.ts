@@ -36,7 +36,9 @@ export function closePaper(id: string, exit: number, pnl: number, reason: Closed
 
 export function updatePaper(
   id: string,
-  patch: Partial<Pick<Position, "stop" | "target" | "note" | "strategy" | "lots" | "manage" | "tps" | "tpHit">>,
+  patch: Partial<
+    Pick<Position, "stop" | "target" | "note" | "strategy" | "lots" | "manage" | "tps" | "tpHit" | "editedAt">
+  >,
 ) {
   deskStore.set((d) => ({ ...d, open: d.open.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
 }

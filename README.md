@@ -33,6 +33,7 @@
 - [AI agent](#ai-agent)
 - [Strategy runner and report](#strategy-runner-and-report)
 - [Always-on runner](#always-on-runner)
+- [Trades on the chart](#trades-on-the-chart)
 - [Weekly strategy review](#weekly-strategy-review)
 - [Desk plans](#desk-plans)
 - [Insights](#insights)
@@ -204,6 +205,17 @@ The AI agent page is a chat for the owner. It runs on the same keys as the writt
 Conversations stay in your browser and are not synced. Each question sends the recent conversation, a summary of the paper account and, for a trade conversation, that trade's record (for a system conversation, the recent bot, runner, alert and refused-order log) to your server, which forwards it to the AI provider; the server keeps none of it. It allows 12 questions a minute and 300 a day. Risk checks, sizing and the risk lock are done by the app's own rules, never by the AI.
 
 On wide screens the sidebar can be collapsed to icons (the **Collapse** button at its foot); the choice is kept per device. Phones and tablets keep the slide-out menu.
+
+## Trades on the chart
+
+**Gold charts**, **Chart desk** and **Open positions** draw every open gold trade (yours and the bot's) on the chart: its entry with a label giving the side, size, live result in dollars and R and, for the trade you pick, its strategy; its stop-loss and take-profit; and TP1 to TP3 for the picked trade. The price scale widens to keep the picked trade's stop and target in view.
+
+The **Live trades** panel beside the chart lists each trade with its strategy, live result in dollars and R, entry and price now, planned reward to risk, stop and target with their distance from the price, dollars at risk, time open and which TPs price has reached. Pick a trade to manage it:
+
+- Drag its **SL** or **TP** handle on the chart (or focus it and use the arrow keys), then **Save** under the chart. Nothing moves until you save.
+- **Edit SL / TP** by typing prices, **SL to break-even** once in profit, **Close half**, **Close** (with a second tap to confirm), or **Close all**.
+
+Every change is checked against the live price (a long's stop below it, its target above it) and logged. A change to a trade the always-on runner opened is stamped and sent to the server, which takes it on its next tick; the newer change wins on every device.
 
 ## Strategy runner and report
 
