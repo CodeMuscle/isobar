@@ -13,6 +13,7 @@ import {
   nr7,
   NY_OPEN_RANGE,
   nyOpenRange,
+  type BreakoutVariant,
   type PlanName,
   type PlanRules,
   type PlanSetup,
@@ -79,7 +80,12 @@ export async function planBacktest(
   plan: PlanName,
   rules: PlanRules,
   costs: Costs,
-  opts: { events?: CalendarEvent[]; onProgress?: (done: number) => Promise<void> | void } = {},
+  opts: {
+    events?: CalendarEvent[];
+    onProgress?: (done: number) => Promise<void> | void;
+    /** Other settings for the daily breakout plans, for stress tests. */
+    variant?: BreakoutVariant;
+  } = {},
 ): Promise<BtResult> {
   const skipped: Record<string, number> = {};
   const skip = (why: string) => (skipped[why] = (skipped[why] ?? 0) + 1);
@@ -95,8 +101,8 @@ export async function planBacktest(
   if (plan === LONDON_RANGE) {
     const days = Math.ceil((bars[bars.length - 1].time - bars[0].time) / 86_400) + 1;
     setups = londonRange(bars, prep.d1, FAR, rules, days);
-  } else if (plan === DAILY_BREAKOUT) setups = dailyBreakout(bars, FAR, bars.length);
-  else if (plan === TURTLE) setups = turtle(bars, FAR, bars.length);
+  } else if (plan === DAILY_BREAKOUT) setups = dailyBreakout(bars, FAR, bars.length, opts.variant);
+  else if (plan === TURTLE) setups = turtle(bars, FAR, bars.length, opts.variant);
   else if (plan === NY_OPEN_RANGE) setups = nyOpenRange(bars, FAR);
   else if (plan === NR7) setups = nr7(bars, FAR);
   else setups = trendPullback(bars, prep.h4!, FAR, bars.length).setups;

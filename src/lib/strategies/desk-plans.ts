@@ -332,13 +332,25 @@ const emptySpec: PlanSpec = { partialR: null, trailR: null, trailFromStart: fals
  * Daily chart. A daily close above the prior 20 days' high buys; one below their low sells. The stop starts
  * 2× ATR(14) away and trails the best price by the same distance. No fixed target: it holds for days or weeks.
  */
-export function dailyBreakout(d1All: Candle[], nowSec: number, scan = 5): PlanSetup[] {
+/**
+ * Other settings for the two daily breakout plans, for stress tests only: the live plans always use the defaults.
+ * entryDays: the breakout lookback; stopAtr: the starting stop in ATRs; exitDays: the Turtle's exit channel.
+ */
+export interface BreakoutVariant {
+  entryDays?: number;
+  stopAtr?: number;
+  exitDays?: number;
+}
+
+export function dailyBreakout(d1All: Candle[], nowSec: number, scan = 5, v: BreakoutVariant = {}): PlanSetup[] {
+  const days = v.entryDays ?? 20;
+  const mult = v.stopAtr ?? 2;
   const d1 = closedBars(d1All, DAY, nowSec);
-  if (d1.length < 22) return [];
+  if (d1.length < days + 2) return [];
   const a = atr(d1, 14);
   const out: PlanSetup[] = [];
-  for (let k = Math.max(20, d1.length - scan); k < d1.length; k++) {
-    const win = d1.slice(k - 20, k);
+  for (let k = Math.max(days, d1.length - scan); k < d1.length; k++) {
+    const win = d1.slice(k - days, k);
     const hi = Math.max(...win.map((x) => x.high));
     const lo = Math.min(...win.map((x) => x.low));
     const bar = d1[k];
@@ -346,7 +358,7 @@ export function dailyBreakout(d1All: Candle[], nowSec: number, scan = 5): PlanSe
     const up = bar.close > hi;
     if (!up && !(bar.close < lo)) continue;
     const s = up ? 1 : -1;
-    const dist = 2 * a[k];
+    const dist = mult * a[k];
     out.push(
       make(
         DAILY_BREAKOUT,
@@ -470,13 +482,16 @@ export function nr7(h1All: Candle[], nowSec: number): PlanSetup[] {
  * sells. The stop starts 2N away, N being ATR(20), and moves up to the 20-day low (down to the 20-day high
  * for a short) each day, which is the Turtles' exit. No adding to the position and no fixed target.
  */
-export function turtle(d1All: Candle[], nowSec: number, scan = 5): PlanSetup[] {
+export function turtle(d1All: Candle[], nowSec: number, scan = 5, v: BreakoutVariant = {}): PlanSetup[] {
+  const days = v.entryDays ?? 55;
+  const mult = v.stopAtr ?? 2;
+  const exit = v.exitDays ?? 20;
   const d1 = closedBars(d1All, DAY, nowSec);
-  if (d1.length < 57) return [];
+  if (d1.length < days + 2) return [];
   const n = atr(d1, 20);
   const out: PlanSetup[] = [];
-  for (let k = Math.max(55, d1.length - scan); k < d1.length; k++) {
-    const win = d1.slice(k - 55, k);
+  for (let k = Math.max(days, d1.length - scan); k < d1.length; k++) {
+    const win = d1.slice(k - days, k);
     const hi = Math.max(...win.map((x) => x.high));
     const lo = Math.min(...win.map((x) => x.low));
     const bar = d1[k];
@@ -491,9 +506,9 @@ export function turtle(d1All: Candle[], nowSec: number, scan = 5): PlanSetup[] {
         up ? "long" : "short",
         bar.time,
         bar.close,
-        bar.close - s * 2 * n[k],
+        bar.close - s * mult * n[k],
         null,
-        { partialR: null, trailR: null, trailFromStart: false, exitBy: null, channel: 20 },
+        { partialR: null, trailR: null, trailFromStart: false, exitBy: null, channel: exit },
         `Daily close ${up ? "above the 55-day high" : "below the 55-day low"} (${fmt(up ? hi : lo)}).`,
         [
           `55-day ${up ? "high" : "low"} ${fmt(up ? hi : lo)}`,
