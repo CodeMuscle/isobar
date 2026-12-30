@@ -33,7 +33,7 @@ function make(s: Omit<Setup, "rr" | "id"> & { id?: string }): Setup {
 
 const MIN_BARS = 30;
 
-export function runStrategies({ candles: c, tf, prevDay }: StrategyInput): StrategyResult {
+export function runStrategies({ candles: c, tf, prevDay, dailyTrend }: StrategyInput): StrategyResult {
   const empty: StrategyResult = {
     setups: [],
     levels: [],
@@ -396,18 +396,27 @@ export function runStrategies({ candles: c, tf, prevDay }: StrategyInput): Strat
         } else if ((tookHigh && price > aHi) || (tookLow && price < aLo)) {
           const dir: Direction = tookHigh ? "long" : "short";
           const stop = (aHi + aLo) / 2;
+          // Only with the daily trend: over 2009–2026 the breakouts against it lost money in both halves.
+          const withTrend = dailyTrend === (dir === "long" ? "up" : "down");
           setups.push(
             make({
               strategy: "London breakout",
               family: "Breakout",
               direction: dir,
-              status: "active",
+              status: withTrend ? "active" : "watch",
               time: last.time,
-              entry: price,
+              entry: withTrend ? price : null,
               stop,
               target: rrTarget(dir, price, stop),
               reason: `Holding ${dir === "long" ? "above" : "below"} the Asian range (${fmt(aLo)}–${fmt(aHi)}) during London.`,
-              confirmations: [`Asian range broken ${dir === "long" ? "up" : "down"}`],
+              confirmations: [
+                `Asian range broken ${dir === "long" ? "up" : "down"}`,
+                withTrend
+                  ? `With the daily trend (last close ${dir === "long" ? "above" : "below"} the 50-day EMA)`
+                  : dailyTrend
+                    ? "Against the daily trend: not traded"
+                    : "Daily trend unknown: not traded",
+              ],
             }),
           );
         }

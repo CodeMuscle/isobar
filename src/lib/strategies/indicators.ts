@@ -102,3 +102,49 @@ export function quantile(xs: number[], q: number): number {
   if (!s.length) return NaN;
   return s[Math.min(s.length - 1, Math.max(0, Math.floor(q * (s.length - 1))))];
 }
+
+// ----- Daily trend -----
+
+export type DailyTrend = "up" | "down";
+/** The daily trend is the last closed day against this EMA of daily closes. */
+export const TREND_EMA = 50;
+const DAY_SEC = 86_400;
+
+/** Gold's daily trend at a time: the last daily close that ended before it, above or below the 50-day EMA. */
+export function dailyTrend(d1: Candle[], nowSec: number): DailyTrend | null {
+  const closed = d1.filter((k) => k.time + DAY_SEC <= nowSec);
+  if (closed.length < TREND_EMA + 10) return null;
+  const e = ema(
+    closed.map((k) => k.close),
+    TREND_EMA,
+  );
+  return closed[closed.length - 1].close > e[e.length - 1] ? "up" : "down";
+}
+
+/**
+ * The same daily trend for any time in a run of intraday bars, for backtests: the bars are folded into UTC days,
+ * and a time sees only the days before its own.
+ */
+export function dailyTrendLookup(bars: Candle[]): (sec: number) => DailyTrend | null {
+  const days: { day: number; close: number }[] = [];
+  for (const b of bars) {
+    const d = Math.floor(b.time / DAY_SEC);
+    if (days.length && days[days.length - 1].day === d) days[days.length - 1].close = b.close;
+    else days.push({ day: d, close: b.close });
+  }
+  const e = ema(
+    days.map((d) => d.close),
+    TREND_EMA,
+  );
+  const byDay = new Map(days.map((d, i) => [d.day, i]));
+  return (sec) => {
+    // The last day with bars before this one (skipping weekends and holidays).
+    let d = Math.floor(sec / DAY_SEC) - 1;
+    for (let k = 0; k < 7; k++, d--) {
+      const i = byDay.get(d);
+      if (i === undefined) continue;
+      return i < TREND_EMA + 10 ? null : days[i].close > e[i] ? "up" : "down";
+    }
+    return null;
+  };
+}

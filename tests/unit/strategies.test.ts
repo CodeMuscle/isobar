@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { nyClock, nyTime } from "@/lib/strategies/clock";
+import { hm, nyClock, nyTime } from "@/lib/strategies/clock";
 import { aggregate, crtSignals } from "@/lib/strategies/crt";
-import { atr, ema, rsi } from "@/lib/strategies/indicators";
+import { atr, dailyTrend, dailyTrendLookup, ema, rsi } from "@/lib/strategies/indicators";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { runStrategies, STRATEGY_NAMES } from "@/lib/strategies";
@@ -358,5 +358,63 @@ describe("gold playbook setups", () => {
     expect(STRATEGY_NAMES).toHaveLength(22);
     expect(new Set(STRATEGY_NAMES).size).toBe(22);
     for (const n of SCANNER_NAMES) expect(SCANNER_PLANS[n]).toMatch(/· 5M/);
+  });
+});
+
+describe("daily trend and London breakout", () => {
+  const DAY = 86_400;
+  const k = (time: number, close: number): Candle => ({ time, open: close, high: close + 1, low: close - 1, close });
+
+  it("reads the trend from days that have closed, against the 50-day EMA", () => {
+    const t0 = Date.UTC(2026, 0, 1) / 1000;
+    const rising = Array.from({ length: 80 }, (_, i) => k(t0 + i * DAY, 2000 + i * 5));
+    const now = t0 + 80 * DAY;
+    expect(dailyTrend(rising, now)).toBe("up");
+    expect(
+      dailyTrend(
+        rising.map((b, i) => ({ ...b, close: 3000 - i * 5 })),
+        now,
+      ),
+    ).toBe("down");
+    // Too few days to know.
+    expect(dailyTrend(rising.slice(0, 40), now)).toBeNull();
+    // Today's bar, still open, is left out: a crash in it doesn't flip the trend yet.
+    const crash = [...rising, k(now, 1000)];
+    expect(dailyTrend(crash, now + 3600)).toBe("up");
+    expect(dailyTrend(crash, now + DAY)).toBe("down");
+  });
+
+  it("gives a backtest the trend from the days before each bar, never the bar's own day", () => {
+    const t0 = Date.UTC(2026, 0, 1) / 1000;
+    // 15M bars: 80 rising days, then one day that falls hard.
+    const bars: Candle[] = [];
+    for (let d = 0; d < 81; d++)
+      for (let q = 0; q < 96; q++) bars.push(k(t0 + d * DAY + q * 900, d < 80 ? 2000 + d * 5 : 1000));
+    const at = dailyTrendLookup(bars);
+    expect(at(t0 + 80 * DAY + 3600)).toBe("up"); // the falling day itself can't see its own closes
+    expect(at(t0 + 81 * DAY + 3600)).toBe("down");
+    expect(at(t0 + 20 * DAY)).toBeNull();
+  });
+
+  it("trades a London breakout only with the daily trend", () => {
+    // Monday 14 Dec 2026: the Asian range 8 PM to midnight New York, then a break above it at 3 AM New York.
+    const day = Math.floor(Date.UTC(2026, 11, 14, 12) / 1000 / DAY);
+    const start = nyTime(day - 1, hm(12));
+    const c: Candle[] = [];
+    for (let t = start; t <= nyTime(day, hm(3)); t += 900) {
+      const asia = t < nyTime(day, 0);
+      const close = asia ? 2005 : t >= nyTime(day, hm(2, 30)) ? 2015 : 2006;
+      c.push({ time: t, open: close, high: asia ? 2010 : close + 0.5, low: asia ? 2000 : close - 0.5, close });
+    }
+    const london = (dailyTrend?: "up" | "down" | null) =>
+      runStrategies({ candles: c, tf: "15m", decimals: 2, dailyTrend }).setups.find(
+        (s) => s.strategy === "London breakout",
+      );
+    expect(london("up")).toMatchObject({ direction: "long", status: "active", entry: 2015, stop: 2005 });
+    expect(london("up")!.confirmations).toContain("With the daily trend (last close above the 50-day EMA)");
+    expect(london("down")).toMatchObject({ status: "watch", entry: null });
+    expect(london("down")!.confirmations).toContain("Against the daily trend: not traded");
+    expect(london(null)).toMatchObject({ status: "watch", entry: null });
+    expect(london(undefined)!.confirmations).toContain("Daily trend unknown: not traded");
   });
 });

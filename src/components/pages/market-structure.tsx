@@ -19,7 +19,7 @@ import {
 } from "@/components/shell/page";
 import { StatusChip } from "@/components/dashboard/status-chip";
 import { useHistory, useLive } from "@/hooks/use-history";
-import { usePrevDay } from "@/hooks/use-prev-day";
+import { useDailyTrend, usePrevDay } from "@/hooks/use-prev-day";
 import { formatNumber, signed } from "@/lib/format";
 import { runStrategies, type Setup } from "@/lib/strategies";
 import { atr } from "@/lib/strategies/indicators";
@@ -53,6 +53,7 @@ export function MarketStructure() {
   const [tf, setTf] = useState<"1h" | "4h">("1h");
   const h = useHistory("XAUUSD", tf);
   const prevDay = usePrevDay();
+  const dailyTrend = useDailyTrend();
   const live = useLive("XAUUSD");
   const [layers, setLayers] = useState<Set<Layer>>(new Set(["liq", "fvg", "ob", "pd"]));
   const [found, setFound] = useState<{ at: number; setups: Setup[] } | null>(null);
@@ -370,7 +371,7 @@ export function MarketStructure() {
             onClick={() =>
               setFound({
                 at: Date.now(),
-                setups: runStrategies({ candles: c, tf: "1h", decimals: 2, prevDay }).setups.filter(
+                setups: runStrategies({ candles: c, tf: "1h", decimals: 2, prevDay, dailyTrend }).setups.filter(
                   (s) => s.family === "ICT" || s.family === "SMC" || s.family === "CRT",
                 ),
               })

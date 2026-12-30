@@ -19,6 +19,7 @@ import { instrumentMeta } from "@/lib/instruments";
 import { PAPER_LOTS } from "@/lib/sequence";
 import { checkTradeRules, ruleBlock } from "@/lib/trade-rules";
 import { runStrategies } from "@/lib/strategies";
+import { dailyTrend } from "@/lib/strategies/indicators";
 import { formatIstDay, formatIstTime } from "@/lib/time";
 import type { InstrumentId, Timeframe } from "@/lib/types";
 import {
@@ -308,7 +309,13 @@ export async function runTool(name: string, args: Record<string, unknown>, t: To
       const [h1, d1] = await Promise.all([hub().getCandles("XAUUSD", "1h"), hub().getCandles("XAUUSD", "1d")]);
       if (h1.candles.length < 60) return { error: h1.error ?? "Not enough gold candles yet" };
       const prev = d1.candles.length >= 2 ? d1.candles[d1.candles.length - 2] : null;
-      const res = runStrategies({ candles: h1.candles, tf: "1h", decimals: 2, prevDay: prev });
+      const res = runStrategies({
+        candles: h1.candles,
+        tf: "1h",
+        decimals: 2,
+        prevDay: prev,
+        dailyTrend: dailyTrend(d1.candles, Math.floor(now / 1000)),
+      });
       return {
         price: fmt(h1.candles[h1.candles.length - 1].close),
         previousDay: prev ? { high: fmt(prev.high), low: fmt(prev.low) } : null,
@@ -347,7 +354,13 @@ export async function runTool(name: string, args: Record<string, unknown>, t: To
       const [c, d1] = await Promise.all([hub().getCandles("XAUUSD", tf), hub().getCandles("XAUUSD", "1d")]);
       if (c.candles.length < 60) return { error: c.error ?? "Not enough gold candles yet" };
       const prev = d1.candles.length >= 2 ? d1.candles[d1.candles.length - 2] : null;
-      const res = runStrategies({ candles: c.candles, tf, decimals: 2, prevDay: prev });
+      const res = runStrategies({
+        candles: c.candles,
+        tf,
+        decimals: 2,
+        prevDay: prev,
+        dailyTrend: dailyTrend(d1.candles, Math.floor(now / 1000)),
+      });
       return {
         timeframe: tf,
         price: fmt(c.candles[c.candles.length - 1].close),

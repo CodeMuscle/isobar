@@ -33,6 +33,7 @@ import { channelStop, managePlan, managedPnl } from "./plan-manage";
 import { barsSchema, isPlanSetup, planGate } from "./plan-runner";
 import { RUNNER_ORIGIN, runnerSetups, stillValid, strategyDay } from "./runner";
 import { channelLevel, DEFAULT_PLAN_RULES, mergeBars, planRulesSchema, planSetups } from "./strategies/desk-plans";
+import { dailyTrend } from "./strategies/indicators";
 import { PAPER_LOTS } from "./sequence";
 import { levelsText, tpLevels, tpReachedText, tpsOf, tpsReached } from "./tp-levels";
 import { checkTradeRules, ruleBlock } from "./trade-rules";
@@ -371,7 +372,13 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
   const plans = input.plans;
   if (plans) s.h4 = mergeBars(s.h4, plans.h4);
   const found = [
-    ...runnerSetups(barsTf, cfg.tf, { "5m": bars5 }, prevDay),
+    ...runnerSetups(
+      barsTf,
+      cfg.tf,
+      { "5m": bars5 },
+      prevDay,
+      plans ? dailyTrend(plans.d1, Math.floor(now / 1000)) : null,
+    ),
     ...(plans ? planSetups({ ...plans, h4: s.h4 }, Math.floor(now / 1000), rules).setups : []),
   ];
   const seen = new Set(s.seen);

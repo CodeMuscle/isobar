@@ -17,6 +17,7 @@ import { effectiveState } from "@/lib/freshness";
 import { formatNumber } from "@/lib/format";
 import { instrumentMeta } from "@/lib/instruments";
 import { runStrategies } from "@/lib/strategies";
+import { dailyTrend } from "@/lib/strategies/indicators";
 import { formatIstTime, istDayStart } from "@/lib/time";
 import { useMarketStream } from "@/hooks/market-stream";
 import {
@@ -331,7 +332,13 @@ export function PaperEngine() {
       // Signals and the bot, on gold at the bot's timeframe.
       if (h.candles.length < 60) return;
       const b = botStore.get();
-      const res = runStrategies({ candles: h.candles, tf: b.tf, decimals: 2, prevDay: latest.current.prevDay });
+      const res = runStrategies({
+        candles: h.candles,
+        tf: b.tf,
+        decimals: 2,
+        prevDay: latest.current.prevDay,
+        dailyTrend: dailyTrend(latest.current.p1d.candles, Math.floor(now / 1000)),
+      });
       const fresh = res.setups.filter(
         (x) =>
           x.status === "active" && x.entry !== null && x.stop !== null && x.target !== null && !b.seen.includes(x.id),

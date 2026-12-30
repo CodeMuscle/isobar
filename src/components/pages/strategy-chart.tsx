@@ -5,7 +5,7 @@ import { CandleChart, type ChartMarker } from "@/components/dashboard/candle-cha
 import { StatusChip } from "@/components/dashboard/status-chip";
 import { Chip, ErrorNote, Loading, Note, Panel, Seg } from "@/components/shell/page";
 import { useHistory } from "@/hooks/use-history";
-import { usePrevDay } from "@/hooks/use-prev-day";
+import { useDailyTrend, usePrevDay } from "@/hooks/use-prev-day";
 import type { ClosedTrade } from "@/lib/desk";
 import { formatNumber } from "@/lib/format";
 import { runStrategies, type Level } from "@/lib/strategies";
@@ -34,6 +34,7 @@ export function StrategyChart({ strategy, trades }: { strategy: string; trades: 
   const tf: ChartTf = picked?.strategy === strategy ? picked.tf : (ENTRY_TF[strategy] ?? "15m");
   const h = useHistory("XAUUSD", tf);
   const prevDay = usePrevDay();
+  const dailyTrend = useDailyTrend();
   const c = h.candles;
   const gold = useMemo(() => trades.filter((t) => t.symbol === "XAUUSD"), [trades]);
 
@@ -75,8 +76,11 @@ export function StrategyChart({ strategy, trades }: { strategy: string; trades: 
   // The strategy's live setup, when the scanner reads this timeframe (4H is display only).
   const setup = useMemo(() => {
     if (tf === "4h" || tf === "1d" || c.length < 60) return null;
-    return runStrategies({ candles: c, tf, decimals: 2, prevDay }).setups.find((s) => s.strategy === strategy) ?? null;
-  }, [c, tf, prevDay, strategy]);
+    return (
+      runStrategies({ candles: c, tf, decimals: 2, prevDay, dailyTrend }).setups.find((s) => s.strategy === strategy) ??
+      null
+    );
+  }, [c, tf, prevDay, dailyTrend, strategy]);
   const levels: Level[] = setup
     ? [
         ...(setup.entry !== null ? [{ price: setup.entry, label: "Entry", tone: "info" as const }] : []),
