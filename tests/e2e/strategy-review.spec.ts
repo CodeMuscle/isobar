@@ -44,13 +44,31 @@ test("uploads HistData minutes as 5M months on the server", async ({ page }) => 
   await page
     .getByTestId("history-files")
     .setInputFiles({ name: "DAT_MT_XAUUSD_M1_201103.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
-  await expect(page.getByTestId("history-status")).toHaveText(/Done: 1 months sent from 1 files/);
+  await expect(page.getByTestId("history-status")).toHaveText(/Done: 1 month sent from 1 file\./);
   const res = await page.request.get(`${LIVE}/api/review/bars?month=2011-03`, {
     headers: { authorization: `Bearer ${TICK}` },
   });
   expect(await res.text()).toBe("1299078000,1420.5,1421,1420,1420.8\n1299078300,1421,1422,1420.9,1421.5");
   // The review job can read it; nobody else can.
   expect((await page.request.get(`${LIVE}/api/review/bars?month=2011-03`)).status()).toBe(401);
+});
+
+test("uploads a Dukascopy CSV of 5M bars, read in UTC", async ({ page }) => {
+  await page.reload();
+  const t0 = Date.UTC(2012, 4, 7, 9, 0);
+  const csv = [
+    "timestamp,open,high,low,close,volume",
+    `${t0},1640.2,1641,1640,1640.8,1`,
+    `${t0 + 300_000},1640.8,1642,1640.5,1641.9,1`,
+  ].join("\n");
+  await page
+    .getByTestId("history-files")
+    .setInputFiles({ name: "xauusd-m5-bid-2009-01-01-2026-12-30.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await expect(page.getByTestId("history-status")).toHaveText(/Done: 1 month sent from 1 file\./);
+  const res = await page.request.get(`${LIVE}/api/review/bars?month=2012-05`, {
+    headers: { authorization: `Bearer ${TICK}` },
+  });
+  expect(await res.text()).toBe(`${t0 / 1000},1640.2,1641,1640,1640.8\n${t0 / 1000 + 300},1640.8,1642,1640.5,1641.9`);
 });
 
 test("shows the weekly verdicts and applies them to the bot only when confirmed", async ({ page }) => {

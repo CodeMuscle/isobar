@@ -103,7 +103,11 @@ export class BarParser {
   private zoned = false;
   private readonly byTime = new Map<number, Candle>();
 
-  constructor(private readonly offsetMin: number) {}
+  /** With a sink, each bar goes to it as it is read instead of being kept: for files too big to hold. */
+  constructor(
+    private readonly offsetMin: number,
+    private readonly sink?: (bar: Candle) => void,
+  ) {}
 
   /** The format and the zone it implies, once the first line has been seen. */
   get detected(): { format: BarFormat | null; impliedTz: BarTz | null } {
@@ -150,13 +154,9 @@ export class BarParser {
     if (t[1]) this.zoned = true;
     // Dukascopy pads closed hours with flat zero-volume bars; leave them out.
     if (this.format === "dukascopy" && o === h && h === l && l === cl && Number(c[5] ?? 1) === 0) return;
-    this.byTime.set(t[0], {
-      time: t[0],
-      open: o,
-      high: Math.max(h, o, cl),
-      low: Math.min(l, o, cl),
-      close: cl,
-    });
+    const bar = { time: t[0], open: o, high: Math.max(h, o, cl), low: Math.min(l, o, cl), close: cl };
+    if (this.sink) this.sink(bar);
+    else this.byTime.set(t[0], bar);
   }
 
   result(): BarParseResult {

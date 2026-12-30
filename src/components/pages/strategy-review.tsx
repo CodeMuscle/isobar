@@ -25,7 +25,7 @@ import {
   historyShortfall,
   byMonth,
   encodeBars,
-  foldHistData,
+  HistoryReader,
   KEEP_RULES,
   WATCH_RECENT_AVG_R,
   type ReviewReport,
@@ -344,6 +344,7 @@ function StrategyCard({ s, on }: { s: ReviewStrategy; on: boolean | null }) {
 }
 
 const MONTHS_FROM_2020 = Date.UTC(2020, 0, 1) / 1000;
+const DUKASCOPY_CMD = "npx dukascopy-node -i xauusd -from 2009-01-01 -t m5 -f csv";
 
 function History({ index, onDone }: { index: Record<string, number>; onDone: () => Promise<void> }) {
   const months = Object.keys(index).sort();
@@ -377,19 +378,46 @@ function History({ index, onDone }: { index: Record<string, number>; onDone: () 
       const sorted = files.sort((a, b) => a.name.localeCompare(b.name));
       for (const f of sorted) {
         setStatus(`Reading ${f.name}`);
-        const texts: string[] = [];
-        if (/\.zip$/i.test(f.name)) {
-          for (const e of zipEntries(await f.arrayBuffer()))
-            if (/\.(csv|txt)$/i.test(e.name) && !/readme|histdata_com\.txt/i.test(e.name))
-              texts.push(new TextDecoder().decode(await e.bytes()));
-        } else texts.push(await f.text());
         const into = new Map<number, Candle>();
-        let used = 0;
-        for (const t of texts) used += foldHistData(t, into).used;
-        if (!used) throw new Error(`${f.name} has no HistData one-minute lines`);
+        if (/\.zip$/i.test(f.name)) {
+          let used = 0;
+          for (const e of zipEntries(await f.arrayBuffer()))
+            if (/\.(csv|txt)$/i.test(e.name) && !/readme|histdata_com\.txt/i.test(e.name)) {
+              const r = new HistoryReader(into);
+              for (const line of new TextDecoder().decode(await e.bytes()).split("\n")) r.push(line);
+              const bad = r.problem(`${f.name} (${e.name})`);
+              if (bad && r.used) throw new Error(bad);
+              used += r.used;
+            }
+          if (!used) throw new Error(`${f.name} has no price lines Isobar can read`);
+        } else {
+          // Read as a stream: a Dukascopy CSV of all the years runs to hundreds of megabytes.
+          const r = new HistoryReader(into);
+          let rest = "";
+          let read = 0;
+          const reader = f.stream().pipeThrough(new TextDecoderStream()).getReader();
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (stop.current) {
+              await reader.cancel();
+              throw new Error("Stopped");
+            }
+            const lines = (rest + value).split("\n");
+            rest = lines.pop() ?? "";
+            for (const line of lines) r.push(line);
+            read += value.length;
+            setStatus(`Reading ${f.name}: ${Math.min(99, Math.round((read / Math.max(1, f.size)) * 100))}%`);
+          }
+          r.push(rest);
+          const bad = r.problem(f.name);
+          if (bad) throw new Error(bad);
+        }
         sent += await send([...into.values()], f.name);
       }
-      setStatus(`Done: ${sent} months sent from ${files.length} files.`);
+      setStatus(
+        `Done: ${sent} month${sent === 1 ? "" : "s"} sent from ${files.length} file${files.length === 1 ? "" : "s"}.`,
+      );
       await onDone();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -409,18 +437,27 @@ function History({ index, onDone }: { index: Record<string, number>; onDone: () 
         <p className="m-0 text-pretty">
           {months.length
             ? `Stored: ${months[0]} to ${months[months.length - 1]}, ${formatNumber(bars, 0)} five-minute bars. The always-on runner adds the newest bars about once an hour, so this stays current by itself.`
-            : "Nothing stored yet. Upload gold's one-minute history from HistData.com once; after that the always-on runner keeps it current."}
+            : "Nothing stored yet. Upload gold's one-minute history once, from HistData.com or Dukascopy; after that the always-on runner keeps it current."}
         </p>
+        <p className="m-0 font-medium">Either, from HistData.com:</p>
         <ol className="m-0 grid list-decimal gap-1 pl-5">
           <li>
             On histdata.com: Download Free Forex Data → ASCII or MetaTrader → 1-Minute Bar Quotes → XAU/USD, then each
             year&apos;s file (and each month of this year).
           </li>
-          <li>
-            Pick all the ZIP files below, as they are. Reading and sending them takes a few minutes; keep this page
-            open.
-          </li>
+          <li>Pick all the ZIP files below, as they are.</li>
         </ol>
+        <p className="m-0 font-medium">Or, from Dukascopy, on a computer with Node.js:</p>
+        <ol className="m-0 grid list-decimal gap-1 pl-5">
+          <li>
+            Run this in a terminal. It downloads at Dukascopy&apos;s own pace and can take an hour or more:
+            <code className="bg-muted mt-1 block rounded-md px-2 py-1.5 text-xs break-words select-all">
+              {DUKASCOPY_CMD}
+            </code>
+          </li>
+          <li>Pick the CSV file it writes in its download folder below.</li>
+        </ol>
+        <p className="text-muted-foreground m-0">Reading and sending takes a few minutes; keep this page open.</p>
         <div className="flex flex-wrap items-center gap-2">
           <label
             className={cn(BTN, "inline-flex cursor-pointer items-center", busy && "pointer-events-none opacity-60")}
@@ -437,7 +474,7 @@ function History({ index, onDone }: { index: Record<string, number>; onDone: () 
                 e.target.value = "";
               }}
             />
-            Choose HistData files
+            Choose history files
           </label>
           {busy && (
             <button type="button" className={BTN2} onClick={() => (stop.current = true)}>
@@ -452,9 +489,9 @@ function History({ index, onDone }: { index: Record<string, number>; onDone: () 
         )}
         {err && <ErrorNote>{err}</ErrorNote>}
         <Note>
-          HistData gives New York standard time all year; Isobar moves it to UTC. Uploading the same files again only
-          replaces the same bars. Bars from before {new Date(MONTHS_FROM_2020 * 1000).getUTCFullYear()} make the test
-          slower but more telling: keep them.
+          HistData gives New York standard time all year and Dukascopy UTC; Isobar stores both in UTC. Uploading the
+          same files again only replaces the same bars. Bars from before{" "}
+          {new Date(MONTHS_FROM_2020 * 1000).getUTCFullYear()} make the test slower but more telling: keep them.
         </Note>
       </div>
     </Panel>

@@ -7,6 +7,7 @@ import {
   decodeBars,
   encodeBars,
   foldHistData,
+  HistoryReader,
   mergeBars,
   reviewOf,
   verdictOf,
@@ -44,6 +45,49 @@ describe("bar storage", () => {
     const t0 = Date.UTC(2017, 0, 2, 23, 0) / 1000; // 18:00 EST is 23:00 UTC
     expect(into.get(t0)).toEqual({ time: t0, open: 1150.67, high: 1152.1, low: 1150.5, close: 1152 });
     expect(into.get(t0 + 300)?.close).toBe(1152.5);
+  });
+
+  const read = (text: string) => {
+    const into = new Map<number, Candle>();
+    const r = new HistoryReader(into);
+    for (const line of text.split("\n")) r.push(line);
+    return { into, r, problem: r.problem("file.csv") };
+  };
+
+  it("reads dukascopy-node's CSV (UTC, times in milliseconds) into 5M bars", () => {
+    const t0 = Date.UTC(2009, 2, 2, 8, 0);
+    const csv = [
+      "timestamp,open,high,low,close,volume",
+      `${t0},940.1,941,939.8,940.5,0.12`,
+      `${t0 + 60_000},940.5,942,940.2,941.7,0.2`,
+      `${t0 + 300_000},941.7,941.9,941,941.2,0.1`,
+    ].join("\n");
+    const { into, problem } = read(csv);
+    expect(problem).toBeNull();
+    expect(into.get(t0 / 1000)).toEqual({ time: t0 / 1000, open: 940.1, high: 942, low: 939.8, close: 941.7 });
+    expect(into.get(t0 / 1000 + 300)?.close).toBe(941.2);
+  });
+
+  it("reads Dukascopy's web export and leaves out its flat closed-market bars", () => {
+    const csv = [
+      "Gmt time,Open,High,Low,Close,Volume",
+      "02.03.2009 08:00:00.000,940.1,941,939.8,940.5,0.12",
+      "02.03.2009 08:05:00.000,940.5,940.5,940.5,940.5,0",
+    ].join("\n");
+    const { into, problem } = read(csv);
+    expect(problem).toBeNull();
+    expect([...into.keys()]).toEqual([Date.UTC(2009, 2, 2, 8) / 1000]);
+  });
+
+  it("still reads HistData lines, and refuses a CSV with no time zone or with hourly bars", () => {
+    expect(read("2017.01.02,18:01,1150.67,1151,1150.5,1150.9,0").problem).toBeNull();
+    expect(
+      read("date,open,high,low,close\n2020-01-02 08:00,1,2,0.5,1.5\n2020-01-02 08:01,1,2,0.5,1.5").problem,
+    ).toMatch(/carry no time zone/);
+    const t = Date.UTC(2020, 0, 2) / 1000;
+    const hourly = ["timestamp,open,high,low,close", ...[0, 1, 2].map((i) => `${t + i * 3600},1,2,0.5,1.5`)];
+    expect(read(hourly.join("\n")).problem).toMatch(/60-minute bars/);
+    expect(read("hello\nworld").problem).toMatch(/no price bars/);
   });
 });
 
