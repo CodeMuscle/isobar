@@ -51,7 +51,7 @@ async function fetchBars(out: string) {
   if (!months.length) throw new Error("No history stored yet: upload it on the Strategy review page first");
   if (months.length < MIN_REVIEW_YEARS * 12)
     throw new Error(
-      `Only ${months.length} months of history stored (${months[0]} to ${months[months.length - 1]}); the review needs at least ${MIN_REVIEW_YEARS} years. Upload gold's HistData files on the Strategy review page`,
+      `Only ${months.length} month${months.length === 1 ? "" : "s"} of history stored (${months[0]} to ${months[months.length - 1]}); the review needs at least ${MIN_REVIEW_YEARS} years. Upload gold's history (HistData or Dukascopy files) on the Strategy review page`,
     );
   const parts: string[] = new Array(months.length);
   let next = 0;

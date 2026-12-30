@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { BtTrade } from "./backtest";
+import { BarParser, commonGap } from "./bars-csv";
 import type { Candle } from "./types";
 
 /**
@@ -57,6 +58,37 @@ export function byMonth(bars: Candle[]): Map<string, Candle[]> {
 /** HistData's minute files give New York standard time all year (UTC−5). */
 const HISTDATA_OFFSET_SEC = 5 * 3600;
 
+/** Adds a 1- or 5-minute bar (UTC seconds, in time order) to the 5M bar it falls in. */
+function foldInto(into: Map<number, Candle>, t: number, o: number, hi: number, lo: number, c: number) {
+  const k = t - (t % 300);
+  const b = into.get(k);
+  // Bars come in time order within a file, so the first one opens the 5M bar and the last one closes it.
+  if (!b) into.set(k, { time: k, open: o, high: hi, low: lo, close: c });
+  else {
+    b.high = Math.max(b.high, hi);
+    b.low = Math.min(b.low, lo);
+    b.close = c;
+  }
+}
+
+const HISTDATA_MT = /^(\d{4})\.(\d{2})\.(\d{2}),(\d{2}):(\d{2}),(.*)$/;
+const HISTDATA_ASCII = /^(\d{4})(\d{2})(\d{2}) (\d{2})(\d{2})\d{2};(.*)$/;
+
+/** One HistData 1-minute line into `into`: true if used, false if not a usable HistData line. */
+function foldHistDataLine(line: string, into: Map<number, Candle>): boolean {
+  const mt = HISTDATA_MT.exec(line);
+  const m = mt ?? HISTDATA_ASCII.exec(line);
+  if (!m) return false;
+  const [y, mo, d, h, mi] = m.slice(1, 6).map(Number);
+  const [o, hi, lo, c] = m[6]
+    .split(mt ? "," : ";")
+    .slice(0, 4)
+    .map(Number);
+  if (![o, hi, lo, c].every(Number.isFinite) || !(lo > 0 && lo <= Math.min(o, c) && hi >= Math.max(o, c))) return false;
+  foldInto(into, Date.UTC(y, mo - 1, d, h, mi) / 1000 + HISTDATA_OFFSET_SEC, o, hi, lo, c);
+  return true;
+}
+
 /**
  * Folds HistData 1-minute lines into `into` (5M bars by time in seconds). Takes both of its formats:
  * MetaTrader ("2017.01.02,18:01,o,h,l,c,v") and ASCII ("20170102 180100;o;h;l;c;v"). Returns how many lines it used
@@ -68,33 +100,58 @@ export function foldHistData(text: string, into: Map<number, Candle>): { used: n
   for (const raw of text.split("\n")) {
     const line = raw.trim();
     if (!line) continue;
-    const mt = /^(\d{4})\.(\d{2})\.(\d{2}),(\d{2}):(\d{2}),(.*)$/.exec(line);
-    const ascii = mt ? null : /^(\d{4})(\d{2})(\d{2}) (\d{2})(\d{2})\d{2};(.*)$/.exec(line);
-    const m = mt ?? ascii;
-    if (!m) {
-      skipped++;
-      continue;
-    }
-    const [y, mo, d, h, mi] = m.slice(1, 6).map(Number);
-    const rest = m[6].split(mt ? "," : ";");
-    const [o, hi, lo, c] = rest.slice(0, 4).map(Number);
-    if (![o, hi, lo, c].every(Number.isFinite) || !(lo > 0 && lo <= Math.min(o, c) && hi >= Math.max(o, c))) {
-      skipped++;
-      continue;
-    }
-    const t = Date.UTC(y, mo - 1, d, h, mi) / 1000 + HISTDATA_OFFSET_SEC;
-    const k = t - (t % 300);
-    const b = into.get(k);
-    // Lines come in time order within a file, so the first one opens the bar and the last one closes it.
-    if (!b) into.set(k, { time: k, open: o, high: hi, low: lo, close: c });
-    else {
-      b.high = Math.max(b.high, hi);
-      b.low = Math.min(b.low, lo);
-      b.close = c;
-    }
-    used++;
+    if (foldHistDataLine(line, into)) used++;
+    else skipped++;
   }
   return { used, skipped };
+}
+
+/**
+ * Reads one price-history file a line at a time into 5M bars, so files of hundreds of megabytes never load whole.
+ * Takes HistData's 1-minute files and Dukascopy's 1- or 5-minute CSVs: dukascopy-node's (timestamp in ms) and
+ * Dukascopy's web export ("Gmt time"). Both of Dukascopy's are UTC; a CSV whose zone isn't known is refused.
+ */
+export class HistoryReader {
+  private mode: "histdata" | "csv" | null = null;
+  private csv: BarParser | null = null;
+  private times: number[] = [];
+  used = 0;
+  skipped = 0;
+
+  constructor(private readonly into: Map<number, Candle>) {}
+
+  push(raw: string) {
+    const line = raw.replace(/^\uFEFF/, "").trim();
+    if (!line) return;
+    if (!this.mode) {
+      this.mode = HISTDATA_MT.test(line) || HISTDATA_ASCII.test(line) ? "histdata" : "csv";
+      if (this.mode === "csv")
+        this.csv = new BarParser(0, (b) => {
+          if (this.times.length < 5000) this.times.push(b.time);
+          foldInto(this.into, b.time, b.open, b.high, b.low, b.close);
+          this.used++;
+        });
+    }
+    if (this.mode === "histdata") {
+      if (foldHistDataLine(line, this.into)) this.used++;
+      else this.skipped++;
+    } else this.csv!.push(line);
+  }
+
+  /** Why the file can't be used, or null. Call after the last line. */
+  problem(name: string): string | null {
+    if (this.mode === "csv") {
+      const { format, impliedTz } = this.csv!.detected;
+      const r = this.csv!.result();
+      if (!this.used) return `${name} has no price bars Isobar can read`;
+      if (format !== "dukascopy" && impliedTz !== "utc" && !r.zoned)
+        return `${name}: the times carry no time zone. Use dukascopy-node's CSV (times in milliseconds) or Dukascopy's own export`;
+      const gap = commonGap(this.times.map((time) => ({ time, open: 0, high: 0, low: 0, close: 0 })));
+      if (gap !== null && gap > 300) return `${name} has ${Math.round(gap / 60)}-minute bars; send 1- or 5-minute bars`;
+      return null;
+    }
+    return this.used ? null : `${name} has no HistData one-minute lines`;
+  }
 }
 
 // ----- Results and verdicts -----
@@ -169,7 +226,7 @@ export function historyShortfall(r: Pick<ReviewReport, "dataFrom" | "dataTo">): 
     years >= 1
       ? `${Math.min(Math.round(years * 10) / 10, MIN_REVIEW_YEARS - 0.1)} years`
       : `${months} month${months === 1 ? "" : "s"}`;
-  return `This review tested only ${span} of history; it needs at least ${MIN_REVIEW_YEARS} years. Upload gold's history from HistData.com on the Strategy review page`;
+  return `This review tested only ${span} of history; it needs at least ${MIN_REVIEW_YEARS} years. Upload gold's history (HistData or Dukascopy files) on the Strategy review page`;
 }
 
 export const CURVE_POINTS = 150;
