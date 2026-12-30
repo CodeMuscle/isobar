@@ -389,3 +389,89 @@ describe("server runner: desk plans", () => {
     expect(s.signals[0]).toMatchObject({ outcome: "skipped", note: expect.stringMatching(/CPI m\/m/) });
   });
 });
+
+describe("strategy behind its backtest", () => {
+  const closed = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `b-${i}`,
+      symbol: "XAUUSD" as const,
+      side: 1 as const,
+      lots: 0.5,
+      entry: 4000,
+      stop: 3990,
+      target: 4020,
+      openedAt: NOW - 1e9 + i * 1e6,
+      exit: 3990,
+      pnl: i % 2 ? -1000 : 250, // -2R and +0.5R: -0.75R a trade
+      closedAt: NOW - 1e9 + i * 1e6 + 1,
+      strategy: "Daily breakout swing",
+      origin: "strategy" as const,
+    }));
+  const review = {
+    generatedAt: NOW - 864e5,
+    dataFrom: Date.UTC(2009, 0, 1),
+    dataTo: Date.UTC(2026, 0, 1),
+    bars: 1,
+    durationSec: 1,
+    strategies: [
+      {
+        name: "Daily breakout swing",
+        group: "Desk plan" as const,
+        traded: true,
+        from: 0,
+        to: 1,
+        trades: 229,
+        winRate: 44,
+        profitFactor: 1.64,
+        avgR: 0.22,
+        totalR: 50.6,
+        maxDrawdownPct: 2.5,
+        returnPct: 25,
+        profitableYears: 15,
+        years: 18,
+        recentR: 19,
+        recentTrades: 36,
+        last12R: 8,
+        byYear: [],
+        verdict: "keep" as const,
+        reasons: [],
+      },
+    ],
+  };
+  const withTrades = (n: number) =>
+    applyConfig(
+      { ...EMPTY_STATE, ticks: 1 },
+      cfg({ account: { open: [], closed: closed(n), baseBalance: 50_000, peak: 50_000 } }),
+    );
+
+  it("alerts once when a strategy falls clearly behind, and again only after 10 more trades", () => {
+    found.current = [];
+    const bars5 = flat();
+    const s1 = serverTick(withTrades(24), { now: NOW, bars5, barsTf: bars5, prevDay: null, review });
+    const drift = s1.alerts.filter((a) => a.type === "drift");
+    expect(drift).toHaveLength(1);
+    expect(drift[0].message).toMatch(/Daily breakout swing is clearly behind its backtest.*24 live trades/);
+    expect(s1.driftCheckedAt).toBe(NOW);
+    expect(s1.log.some((l) => l.level === "warn" && l.msg.includes("clearly behind"))).toBe(true);
+
+    // Checked again with 26 trades: the same alert, so nothing new.
+    const s2 = serverTick(
+      { ...s1, config: withTrades(26).config },
+      { now: NOW + 3e5, bars5, barsTf: bars5, prevDay: null, review },
+    );
+    expect(s2.alerts.filter((a) => a.type === "drift")).toHaveLength(1);
+    // 30 trades: a new tens bucket, so it says so again.
+    const s3 = serverTick(
+      { ...s2, config: withTrades(30).config },
+      { now: NOW + 6e5, bars5, barsTf: bars5, prevDay: null, review },
+    );
+    expect(s3.alerts.filter((a) => a.type === "drift")).toHaveLength(2);
+  });
+
+  it("doesn't check on a tick that wasn't given the review", () => {
+    found.current = [];
+    const s = serverTick(withTrades(24), { now: NOW, bars5: flat(), barsTf: flat(), prevDay: null });
+    expect(s.alerts.some((a) => a.type === "drift")).toBe(false);
+    expect(s.driftCheckedAt).toBe(0);
+  });
+});

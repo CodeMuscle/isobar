@@ -1,5 +1,6 @@
 import "server-only";
 import { formatIstTime } from "@/lib/time";
+import { DRIFT_EVERY_MS } from "@/lib/drift";
 import type { NotifyEvent } from "@/lib/notify";
 import {
   applyConfig,
@@ -15,7 +16,7 @@ import { hub } from "./hub";
 import { kv, type Kv } from "./kv";
 import { logger } from "./log";
 import { notify } from "./notify";
-import { keepLiveBars } from "./review";
+import { keepLiveBars, readReport } from "./review";
 
 const log = logger("runner");
 const VER = "isobar:runner:ver";
@@ -60,6 +61,7 @@ const META: Record<ServerAlert["type"], Pick<NotifyEvent, "category" | "severity
   skip: { category: "lifecycle", severity: "warning", title: "Setup skipped" },
   dayloss: { category: "lifecycle", severity: "warning", title: "Risk limit reached" },
   exec: { category: "execution", severity: "critical", title: "Trade not executed" },
+  drift: { category: "execution", severity: "warning", title: "Strategy behind its backtest" },
 };
 
 /**
@@ -97,6 +99,9 @@ export async function runTick(now = Date.now()) {
     h.getCandles("XAUUSD", "4h"),
     getCalendar().catch(() => null),
   ]);
+  // Live results are compared with the latest strategy review at most every few hours: the report is large.
+  const review =
+    now - (peek.driftCheckedAt ?? 0) >= DRIFT_EVERY_MS ? await readReport(store).catch(() => undefined) : undefined;
   const bars5 = b5.candles ?? [];
   const barsTf = bTf ? (bTf.candles ?? []) : bars5;
   const daily = d1.candles ?? [];
@@ -114,6 +119,7 @@ export async function runTick(now = Date.now()) {
         d1: daily,
         events: cal?.events ?? [],
       },
+      ...(review !== undefined ? { review } : {}),
     }),
   );
 
