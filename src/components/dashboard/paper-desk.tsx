@@ -316,7 +316,11 @@ export function PaperDesk({ events }: { events: CalendarEvent[] }) {
         <span className="text-muted-foreground">
           Daily loss limit <b className="num text-foreground font-semibold">{usd(lossLimit)}</b>
         </span>
-        <Link href="/risk-guard" className="ml-auto no-underline" title={block ?? "Every limit passes"}>
+        <Link
+          href="/risk-guard"
+          className="ml-auto inline-flex min-h-6 items-center no-underline"
+          title={block ?? "Every limit passes"}
+        >
           <Badge variant={block ? "down" : "up"}>{block ? "New trades blocked" : "Within limits"}</Badge>
         </Link>
       </div>

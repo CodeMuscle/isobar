@@ -621,7 +621,7 @@ function Results({ run, step, setStep }: { run: Run; step: number | null; setSte
         <input
           type="range"
           aria-label="Replay position"
-          className="accent-primary w-full"
+          className="accent-primary h-8 w-full"
           min={60}
           max={run.candles.length - 1}
           value={at}

@@ -216,7 +216,7 @@ export function TimeMachine() {
                       setCursor(Number(e.target.value));
                       setPlaying(false);
                     }}
-                    className="accent-primary min-w-[140px] flex-1"
+                    className="accent-primary h-8 min-w-[140px] flex-1"
                   />
                   <span className="num text-[13px]">
                     {dayBars[at] ? formatIstTime(dayBars[at].time * 1000) : ""} ·{" "}

@@ -57,7 +57,10 @@ export function CalendarPanel({
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <CardTitle>Today and upcoming{now ? ` · ${formatIstDay(now)}` : ""}</CardTitle>
         <div className="flex items-center gap-3">
-          <Link href="/economic-calendar" className="text-primary text-[13px] no-underline hover:underline">
+          <Link
+            href="/economic-calendar"
+            className="text-primary inline-flex min-h-6 items-center text-[13px] no-underline hover:underline"
+          >
             Full calendar ›
           </Link>
           <Tabs value={tab} onValueChange={(v) => setTab(v as "up" | "past")}>
