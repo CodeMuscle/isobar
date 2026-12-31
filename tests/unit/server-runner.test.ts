@@ -475,3 +475,47 @@ describe("strategy behind its backtest", () => {
     expect(s.driftCheckedAt).toBe(0);
   });
 });
+
+describe("weekly summary", () => {
+  // Sunday 18 Jan 2026, 18:30 IST, and the Monday that began its week.
+  const SUN = Date.UTC(2026, 0, 18, 13, 0);
+  const MON = Date.UTC(2026, 0, 11, 18, 30);
+  const won = {
+    id: "srv-w1",
+    symbol: "XAUUSD" as const,
+    side: 1 as const,
+    lots: 0.5,
+    entry: 4000,
+    stop: 3990,
+    target: 4020,
+    openedAt: MON + 864e5,
+    exit: 4020,
+    pnl: 1000,
+    closedAt: MON + 864e5 + 3_600_000,
+    strategy: "Daily breakout swing",
+    origin: "strategy" as const,
+  };
+
+  it("sends the week's summary on Sunday evening once, even with the runner switched off", () => {
+    found.current = [];
+    const start = applyConfig(
+      { ...EMPTY_STATE, ticks: 1 },
+      cfg({ on: false, account: { open: [], closed: [won], baseBalance: 50_000, peak: 50_000 } }),
+    );
+    const bars5 = flat();
+    const s1 = serverTick(start, { now: SUN, bars5, barsTf: bars5, prevDay: null, review: null });
+    const sum = s1.alerts.filter((a) => a.type === "summary");
+    expect(sum).toHaveLength(1);
+    expect(sum[0].id).toBe(`summary:${MON}`);
+    expect(sum[0].message.split("\n")).toEqual([
+      "Week: Mon 12 Jan – Sun 18 Jan (IST)",
+      "Bot trades: 1 closed, 1 won · +$1,000 · +2.0R",
+      "Daily breakout swing: 1 trade, 1 won · +$1,000 · +2.0R",
+      "Balance: $51,000 (+$1,000, +2.00% this week, all closed trades)",
+      "Against the backtest: No review on 3+ years of history yet, so nothing to compare with",
+    ]);
+    expect(s1.summaryWeek).toBe(MON);
+    const s2 = serverTick(s1, { now: SUN + 3e5, bars5, barsTf: bars5, prevDay: null });
+    expect(s2.alerts.filter((a) => a.type === "summary")).toHaveLength(1);
+  });
+});

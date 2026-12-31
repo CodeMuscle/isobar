@@ -27,6 +27,7 @@ import {
 import { deskSchema, validateLevels, type ClosedTrade, type Desk, type Position } from "./desk";
 import { DRIFT_REPEAT_TRADES, driftOf, driftText } from "./drift";
 import { formatNumber } from "./format";
+import { summaryDue, weeklySummary } from "./weekly";
 import { schedulesSchema, scheduleBlockFor, signalSchema, type SignalEvent } from "./insights";
 import { instrumentMeta } from "./instruments";
 import { NOTIFY_CATEGORIES, NOTIFY_SEVERITIES } from "./notify";
@@ -39,7 +40,7 @@ import { PAPER_LOTS } from "./sequence";
 import { levelsText, tpLevels, tpReachedText, tpsOf, tpsReached } from "./tp-levels";
 import type { ReviewReport } from "./review";
 import { checkTradeRules, ruleBlock } from "./trade-rules";
-import { istDayStart } from "./time";
+import { formatIstDate, istDayStart } from "./time";
 import type { CalendarEvent, Candle } from "./types";
 
 export const SRV_PREFIX = "srv-";
@@ -92,7 +93,7 @@ export type ServerLog = z.infer<typeof logLine>;
 const alertSchema = z.object({
   id: z.string(),
   time: z.number(),
-  type: z.enum(["entry", "stop", "target", "skip", "exec", "dayloss", "manage", "tp", "drift"]),
+  type: z.enum(["entry", "stop", "target", "skip", "exec", "dayloss", "manage", "tp", "drift", "summary"]),
   message: z.string(),
 });
 export type ServerAlert = z.infer<typeof alertSchema>;
@@ -123,6 +124,8 @@ export const serverStateSchema = z.object({
   h4: barsSchema.default([]),
   /** When live results were last compared with the strategy review (see driftOf). */
   driftCheckedAt: z.number().default(0),
+  /** The Monday (IST) of the last week whose summary was sent. */
+  summaryWeek: z.number().default(0),
 });
 export type ServerState = z.infer<typeof serverStateSchema>;
 
@@ -142,6 +145,7 @@ export const EMPTY_STATE: ServerState = {
   recentTicks: [],
   h4: [],
   driftCheckedAt: 0,
+  summaryWeek: 0,
 };
 
 export interface TickInput {
@@ -153,7 +157,10 @@ export interface TickInput {
   prevDay: { high: number; low: number } | null;
   /** Bars and the calendar for the desk plans; without them the plans wait. */
   plans?: { m15: Candle[]; h1: Candle[]; h4: Candle[]; d1: Candle[]; events: CalendarEvent[] };
-  /** The latest strategy review, read at most every DRIFT_EVERY_MS: live results are compared with it. */
+  /**
+   * The latest strategy review, read at most every DRIFT_EVERY_MS and for the weekly summary: live results are
+   * compared with it. Left out, nothing is compared; null, there is no review.
+   */
   review?: ReviewReport | null;
 }
 
@@ -336,6 +343,21 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
       if (!s.alerts.some((a) => a.id === id)) log("warn", driftText(d));
       alert("drift", driftText(d), id);
     }
+  }
+
+  // The weekly summary, Sunday from 6 PM IST: whether or not this runner trades, the bot's week on the account.
+  const week = summaryDue(now, s.summaryWeek);
+  if (week !== null) {
+    s.summaryWeek = week;
+    const balance = summarize(
+      desk,
+      { ...cfg.settings, startBalance: cfg.account.baseBalance, pnlFrom: undefined },
+      {},
+      now,
+    ).balance;
+    const fields = weeklySummary(desk.closed, balance, week, input.review);
+    alert("summary", fields.map(([k, v]) => `${k}: ${v}`).join("\n"), `summary:${week}`);
+    log("info", `Weekly summary ready for the week from ${formatIstDate(week)}.`);
   }
 
   if (!cfg.on || now < cfg.startDay) {

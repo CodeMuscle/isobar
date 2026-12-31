@@ -449,7 +449,7 @@ function Toasts() {
           )}
         >
           <b className="text-muted-foreground block text-xs font-medium">{ALERT_TYPES[t.type]}</b>
-          {t.message}
+          <span className="whitespace-pre-line">{t.message}</span>
           <span className="sr-only"> (tap to dismiss)</span>
         </button>
       ))}
