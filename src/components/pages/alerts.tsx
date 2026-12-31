@@ -138,7 +138,7 @@ export function Alerts() {
                         {ALERT_TYPES[i.type]}
                       </Chip>
                     </td>
-                    <td className={td}>{i.message}</td>
+                    <td className={cn(td, "whitespace-pre-line")}>{i.message}</td>
                     <td className={cn(td, "text-muted-foreground whitespace-nowrap", i.tg === "failed" && "text-down")}>
                       {i.tg === "sent" ? "Sent" : i.tg === "failed" ? "Failed" : "No"}
                     </td>

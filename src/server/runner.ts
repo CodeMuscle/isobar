@@ -1,6 +1,7 @@
 import "server-only";
 import { formatIstTime } from "@/lib/time";
 import { DRIFT_EVERY_MS } from "@/lib/drift";
+import { summaryDue } from "@/lib/weekly";
 import type { NotifyEvent } from "@/lib/notify";
 import {
   applyConfig,
@@ -62,6 +63,7 @@ const META: Record<ServerAlert["type"], Pick<NotifyEvent, "category" | "severity
   dayloss: { category: "lifecycle", severity: "warning", title: "Risk limit reached" },
   exec: { category: "execution", severity: "critical", title: "Trade not executed" },
   drift: { category: "execution", severity: "warning", title: "Strategy behind its backtest" },
+  summary: { category: "lifecycle", severity: "info", title: "Weekly summary" },
 };
 
 /**
@@ -100,8 +102,8 @@ export async function runTick(now = Date.now()) {
     getCalendar().catch(() => null),
   ]);
   // Live results are compared with the latest strategy review at most every few hours: the report is large.
-  const review =
-    now - (peek.driftCheckedAt ?? 0) >= DRIFT_EVERY_MS ? await readReport(store).catch(() => undefined) : undefined;
+  const due = now - (peek.driftCheckedAt ?? 0) >= DRIFT_EVERY_MS || summaryDue(now, peek.summaryWeek ?? 0) !== null;
+  const review = due ? await readReport(store).catch(() => undefined) : undefined;
   const bars5 = b5.candles ?? [];
   const barsTf = bTf ? (bTf.candles ?? []) : bars5;
   const daily = d1.candles ?? [];
@@ -144,10 +146,20 @@ export async function runTick(now = Date.now()) {
       await notify(
         {
           ...m,
-          fields: [
-            ["Event", a.message.slice(0, 300)],
-            ["Source", "Server runner"],
-          ],
+          // The weekly summary is already labelled lines; everything else is one event.
+          fields:
+            a.type === "summary"
+              ? a.message
+                  .split("\n")
+                  .slice(0, 12)
+                  .map((l): [string, string] => {
+                    const i = l.indexOf(": ");
+                    return [l.slice(0, i).slice(0, 40), l.slice(i + 2).slice(0, 300)];
+                  })
+              : [
+                  ["Event", a.message.slice(0, 300)],
+                  ["Source", "Server runner"],
+                ],
           time: a.time,
           key: `srv:${a.id}`,
         },
