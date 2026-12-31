@@ -73,6 +73,7 @@ export const ALERT_TYPES = {
   price: "Price alert",
   exec: "Trade not executed",
   skip: "Trade skipped by risk checks",
+  drift: "Strategy behind its backtest",
 } as const;
 export type AlertType = keyof typeof ALERT_TYPES;
 export const ALERT_GROUP: Record<AlertType, "signals" | "trades" | "risk" | "system"> = {
@@ -92,6 +93,7 @@ export const ALERT_GROUP: Record<AlertType, "signals" | "trades" | "risk" | "sys
   price: "signals",
   exec: "trades",
   skip: "risk",
+  drift: "risk",
 };
 
 /** How each alert is filed and how urgent it is, for Telegram. */
@@ -112,6 +114,7 @@ export const ALERT_META: Record<AlertType, { category: NotifyCategory; severity:
   feed: { category: "data", severity: "warning" },
   news: { category: "platform", severity: "info" },
   bot: { category: "agent", severity: "warning" },
+  drift: { category: "execution", severity: "warning" },
 };
 const alertItem = z.object({
   id: z.string(),

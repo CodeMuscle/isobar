@@ -25,6 +25,7 @@ import {
   lockClears,
 } from "./account";
 import { deskSchema, validateLevels, type ClosedTrade, type Desk, type Position } from "./desk";
+import { DRIFT_REPEAT_TRADES, driftOf, driftText } from "./drift";
 import { formatNumber } from "./format";
 import { schedulesSchema, scheduleBlockFor, signalSchema, type SignalEvent } from "./insights";
 import { instrumentMeta } from "./instruments";
@@ -36,6 +37,7 @@ import { channelLevel, DEFAULT_PLAN_RULES, mergeBars, planRulesSchema, planSetup
 import { dailyTrend } from "./strategies/indicators";
 import { PAPER_LOTS } from "./sequence";
 import { levelsText, tpLevels, tpReachedText, tpsOf, tpsReached } from "./tp-levels";
+import type { ReviewReport } from "./review";
 import { checkTradeRules, ruleBlock } from "./trade-rules";
 import { istDayStart } from "./time";
 import type { CalendarEvent, Candle } from "./types";
@@ -90,7 +92,7 @@ export type ServerLog = z.infer<typeof logLine>;
 const alertSchema = z.object({
   id: z.string(),
   time: z.number(),
-  type: z.enum(["entry", "stop", "target", "skip", "exec", "dayloss", "manage", "tp"]),
+  type: z.enum(["entry", "stop", "target", "skip", "exec", "dayloss", "manage", "tp", "drift"]),
   message: z.string(),
 });
 export type ServerAlert = z.infer<typeof alertSchema>;
@@ -119,6 +121,8 @@ export const serverStateSchema = z.object({
   recentTicks: z.array(z.number()).default([]),
   /** 4H bars kept between ticks: the feed serves about 180 and the trend pullback's 200 EMA needs 201. */
   h4: barsSchema.default([]),
+  /** When live results were last compared with the strategy review (see driftOf). */
+  driftCheckedAt: z.number().default(0),
 });
 export type ServerState = z.infer<typeof serverStateSchema>;
 
@@ -137,6 +141,7 @@ export const EMPTY_STATE: ServerState = {
   lockClearedAt: 0,
   recentTicks: [],
   h4: [],
+  driftCheckedAt: 0,
 };
 
 export interface TickInput {
@@ -148,6 +153,8 @@ export interface TickInput {
   prevDay: { high: number; low: number } | null;
   /** Bars and the calendar for the desk plans; without them the plans wait. */
   plans?: { m15: Candle[]; h1: Candle[]; h4: Candle[]; d1: Candle[]; events: CalendarEvent[] };
+  /** The latest strategy review, read at most every DRIFT_EVERY_MS: live results are compared with it. */
+  review?: ReviewReport | null;
 }
 
 const money = (v: number) => `${v < 0 ? "−" : "+"}$${formatNumber(Math.abs(v), 2)}`;
@@ -320,6 +327,16 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
       (a, b) => a.closedAt - b.closedAt,
     ),
   };
+
+  // Live results against the backtest: a strategy clearly behind is reported, and again every 10 trades if it stays so.
+  if (input.review !== undefined) {
+    s.driftCheckedAt = now;
+    for (const d of input.review ? driftOf(desk.closed, input.review) : []) {
+      const id = `drift:${d.strategy}:${Math.floor(d.trades / DRIFT_REPEAT_TRADES)}`;
+      if (!s.alerts.some((a) => a.id === id)) log("warn", driftText(d));
+      alert("drift", driftText(d), id);
+    }
+  }
 
   if (!cfg.on || now < cfg.startDay) {
     finish(s, now);
