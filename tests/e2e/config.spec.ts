@@ -2,8 +2,19 @@ import { expect, test } from "@playwright/test";
 
 const LIVE = "http://127.0.0.1:3100";
 
-test("Keys & config lists every key with its status, never a value", async ({ page }) => {
+test("Keys & config lists every key, and shows which are set to the owner only", async ({ page, request }) => {
+  // Without the passphrase the server doesn't say which keys are set.
+  const open = await (await request.get(`${LIVE}/api/health`)).json();
+  expect(open).not.toHaveProperty("keys");
+  expect(open).not.toHaveProperty("telegram");
+  expect(open).not.toHaveProperty("runner");
   await page.goto(`${LIVE}/config`);
+  await expect(page.getByTestId("config-locked")).toBeVisible();
+  await page.evaluate(() => localStorage.setItem("isobar.alert-passphrase", "e2e passphrase"));
+  await page.reload();
+  await expect(page.getByTestId("config-locked")).toHaveCount(0);
+  // "e2e passphrase" is 14 characters.
+  await expect(page.getByTestId("config-short-passphrase")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Keys & config", level: 1 })).toBeVisible();
   const server = page.getByTestId("config-server");
   for (const name of ["ISOBAR_PASSPHRASE", "RUNNER_TICK_SECRET", "TELEGRAM_BOT_TOKEN", "GROQ_API_KEY"])

@@ -51,7 +51,8 @@ export interface Health {
   passphraseSet: boolean;
   store: { configured: boolean; kind: string | null };
   ai: { provider: AiProvider | null; model: string | null; providers?: AiProvider[] };
-  telegram: { configured: boolean };
+  /** Owner only. */
+  telegram?: { configured: boolean };
 }
 
 type Msg = { tone: "up" | "down" | "muted"; text: string } | null;

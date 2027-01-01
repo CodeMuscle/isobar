@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Chip, Note, Page, PageHeader, Panel, TableWrap, td, th } from "@/components/shell/page";
-import { useOwnerKey } from "@/hooks/use-owner";
+import { ownerFetch, useOwnerKey } from "@/hooks/use-owner";
 import { startFresh } from "@/hooks/use-start-fresh";
 import { RunnerWhere } from "./server-runner-status";
 import { OwnerPanel, type Health } from "./settings";
@@ -16,15 +16,16 @@ type Row = { name: string; where: string; what: string; need: "required" | "opti
  * it. Only true or false comes back from the server, never a value.
  */
 export function Config() {
-  const [health, setHealth] = useState<(Health & { keys?: Keys }) | null>(null);
+  const [health, setHealth] = useState<(Health & { keys?: Keys; passphraseShort?: boolean }) | null>(null);
   const [err, setErr] = useState(false);
   const key = useOwnerKey();
   useEffect(() => {
-    fetch("/api/health", { cache: "no-store" })
+    // Which keys are set is shown to the owner only: the passphrase goes with the request when this browser has it.
+    (key ? ownerFetch("/api/health", {}, key) : fetch("/api/health", { cache: "no-store" }))
       .then((r) => r.json())
       .then(setHealth)
       .catch(() => setErr(true));
-  }, []);
+  }, [key]);
   const k = health?.keys;
   const has = (n: string) => (k ? Boolean(k[n]) : null);
 
@@ -131,6 +132,17 @@ export function Config() {
         subtitle="Every key, secret and variable Isobar uses, and where each one goes"
       />
       {err && <p className="text-down m-0 text-[13px]">Can&apos;t reach the app server, so its setup is unknown.</p>}
+      {health?.passphraseShort && (
+        <p className="text-amber m-0 text-[13px]" data-testid="config-short-passphrase">
+          Your ISOBAR_PASSPHRASE is shorter than 16 characters. Anyone can try guesses at this site, so use a long
+          random one: set it in Vercel, redeploy, then enter it here again.
+        </p>
+      )}
+      {health && !health.keys && (
+        <p className="text-muted-foreground m-0 text-[13px]" data-testid="config-locked">
+          Enter the owner passphrase below to see which keys are set. Only the owner sees that.
+        </p>
+      )}
       <div className="grid grid-cols-2 items-start gap-6 @max-[1100px]:grid-cols-1">
         <div className="grid gap-4">
           <KeyTable title="Server (Vercel)" rows={server} testId="config-server" />

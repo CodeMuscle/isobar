@@ -117,7 +117,7 @@ Each message names its **category** (trade execution, AI agent, platform health,
 
 Server-side checks run only while the server is running. On Vercel's free plan that means while someone has the site open.
 
-The server relays at most 20 messages a minute and 500 a day per instance, and locks sending for 10 minutes after 10 wrong passphrases. Never paste the token into an issue, a chat or the repository; if it leaks, send `/revoke` to @BotFather.
+The server relays at most 20 messages a minute and 500 a day per instance, and locks the passphrase for 10 minutes for whoever sends 10 wrong ones (100 from everyone together locks it for all). Never paste the token into an issue, a chat or the repository; if it leaks, send `/revoke` to @BotFather.
 
 ## Sync between devices
 
@@ -567,7 +567,7 @@ The app deploys to Vercel as is (import the repository, add the environment vari
 | `GET, POST /api/review`                | The daily strategy review: `GET` (owner) returns the latest report, the one before it and the stored history's months; `POST` (tick secret) stores a report.                                                                                                         |
 | `GET /api/releases`                    | The app's merged pull requests (number, title, date, area) for the build timeline, cached for six hours. Public.                                                                                                                                                     |
 | `GET, PUT /api/review/bars`            | Gold's 5M history by month: `GET` lists months, `GET ?month=YYYY-MM` returns `time,open,high,low,close` lines (owner or tick secret); `PUT ?month=` adds bars (owner).                                                                                               |
-| `GET /api/health`                      | Liveness, transports per symbol, REST poll interval, credit usage, and whether Telegram, the store, the passphrase and the AI brief are set up. Contains no secrets.                                                                                                 |
+| `GET /api/health`                      | Liveness, transports per symbol, REST poll interval, credit usage, and whether the store, the passphrase and the AI brief are set up. Contains no secrets. With `x-isobar-passphrase` it also lists which keys are set, Telegram and the runner's last checks.       |
 
 Types for these payloads live in [`src/lib/types.ts`](src/lib/types.ts).
 
@@ -623,7 +623,7 @@ CI (`.github/workflows/ci.yml`) runs lint, typecheck, format check, unit tests, 
 | Prices stop and show `Stale`                            | The per-minute or daily credit share is used up, or the account limit was hit by the other app. Check `/api/health` → `hub.credits`. |
 | Every widget shows `Disconnected`                       | The browser lost the app server. It reconnects automatically.                                                                        |
 | Alert center says Telegram is not set up                | `TELEGRAM_BOT_TOKEN` or `TELEGRAM_CHAT_ID` isn't set on the server, or the app wasn't redeployed after setting them.                 |
-| Telegram test says `Wrong passphrase`                   | The passphrase typed doesn't match `ISOBAR_PASSPHRASE`. After 10 wrong tries it is locked for 10 minutes.                            |
+| Telegram test says `Wrong passphrase`                   | The passphrase typed doesn't match `ISOBAR_PASSPHRASE`. After 10 wrong tries from one address it is locked there for 10 minutes.     |
 | Sync or MT5 says no store is set up                     | Add Upstash Redis from the Vercel Marketplace (or set `UPSTASH_REDIS_REST_*`) and redeploy.                                          |
 | Sync says the passphrase can't open the synced data     | The copy was saved with another passphrase. Save the current one on every device, or press **Replace server copy**.                  |
 | MT5 Experts tab shows error 4060 or 4014                | The Isobar address isn't in **Tools → Options → Expert Advisors → Allow WebRequest**.                                                |
@@ -636,7 +636,8 @@ CI (`.github/workflows/ci.yml`) runs lint, typecheck, format check, unit tests, 
 - API keys live in server environment variables only. They're read in `server-only` modules, sent as headers where the provider allows (Twelve Data, Finnhub, AllTick REST) and never logged. Where a provider requires the key in a WebSocket URL, that URL is never logged either.
 - `.env*` files are git-ignored except `.env.example`.
 - Paper trades, the journal and the rulebook stay in the browser's `localStorage`. With sync on, the server stores only an AES-GCM ciphertext made in the browser from your passphrase.
-- One owner passphrase guards Telegram, sync and the MT5 bridge: compared in constant time, with a lockout after 10 wrong tries in 10 minutes.
+- One owner passphrase guards Telegram, sync and the MT5 bridge: compared in constant time, with a lockout after 10 wrong tries in 10 minutes from one address, or 100 from everyone. Keys & config warns if it is shorter than 16 characters.
+- The runner-tick job's log on GitHub is public for a public repository, so it prints only whether the tick worked, never the bot's trades or risk state.
 - The MT5 bridge is read-only by construction (no trade calls in the EA, no order endpoint in Isobar). Its token is random, shown once and stored only as a SHA-256 hash; history uploads expire after six hours.
 - The AI brief is written server-side from computed market data only, cached and shared; no visitor input reaches the model.
 - The AI agent is owner-only and rate-limited. It has no tool that trades or sets anything: it returns suggestions, and only your click in the browser acts on them.
