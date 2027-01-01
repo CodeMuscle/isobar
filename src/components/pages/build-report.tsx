@@ -331,8 +331,11 @@ function Land3d({ strategies, years }: { strategies: ReviewStrategy[]; years: nu
   const maxAbs = Math.max(1, ...strategies.flatMap((s) => s.byYear.map((y) => Math.abs(y.r))));
   // Tallest block about 150px before scaling.
   const k = Math.min(3, 150 / maxAbs);
-  const scale = w ? Math.min(0.95, w / (Math.max(W, D) * 1.32)) : 0.5;
-  const height = Math.round(Math.max(320, (Math.max(W, D) * 1.05 + 240) * scale));
+  // Turned any way, the floor is never wider than its diagonal, nor deeper than that at the flattest tilt (20°), so
+  // sizing to the diagonal fills a phone's width without cropping the scene when it turns.
+  const diag = Math.hypot(W, D) * 1.2;
+  const scale = w ? Math.min(0.95, w / diag) : 0.5;
+  const height = Math.round(Math.max(280, (diag * 0.8 + 2 * maxAbs * k + 60) * scale));
   const clampTilt = (t: number) => Math.max(20, Math.min(75, t));
 
   useEffect(() => {

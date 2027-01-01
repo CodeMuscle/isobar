@@ -41,7 +41,10 @@ export function SessionsCard() {
             {status}
           </span>
         </div>
-        <Link href="/session-clock" className="text-primary text-[13px] no-underline hover:underline">
+        <Link
+          href="/session-clock"
+          className="text-primary inline-flex min-h-6 items-center text-[13px] no-underline hover:underline"
+        >
           Session clock ›
         </Link>
       </div>

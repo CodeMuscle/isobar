@@ -231,7 +231,7 @@ export function FedWatch() {
                     href={n.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-1 block text-sm font-medium hover:underline"
+                    className="mt-0.5 block py-0.5 text-sm font-medium hover:underline"
                   >
                     {n.headline}
                   </a>

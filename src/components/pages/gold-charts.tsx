@@ -346,7 +346,7 @@ export function GoldCharts() {
                     href={x.href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-primary justify-self-start underline-offset-2 hover:underline"
+                    className="text-primary inline-flex min-h-6 items-center justify-self-start underline-offset-2 hover:underline"
                   >
                     {x.name}
                   </a>

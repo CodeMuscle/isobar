@@ -270,7 +270,7 @@ export function TradeOverlay({
             aria-pressed={on}
             aria-label={`${t.side > 0 ? "Buy" : "Sell"} ${t.lots.toFixed(2)} lot${t.strategy ? `, ${t.strategy}` : ""}${v.pnl !== null ? `, ${v.pnl >= 0 ? "up" : "down"} $${formatNumber(Math.abs(v.pnl), 2)}` : ""}. ${on ? "Picked" : "Pick it to manage it on the chart"}.`}
             className={cn(
-              "num pointer-events-auto invisible absolute top-0 left-2 flex max-w-[calc(100%-6rem)] items-center gap-1.5 overflow-hidden rounded-md border px-2 py-1 text-[11px] leading-none whitespace-nowrap shadow-sm [&>span]:shrink-0",
+              "num pointer-events-auto invisible absolute top-0 left-2 flex min-h-6 max-w-[calc(100%-6rem)] items-center gap-1.5 overflow-hidden rounded-md border px-2 py-1 text-[11px] leading-none whitespace-nowrap shadow-sm [&>span]:shrink-0",
               "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
               on ? "bg-card border-foreground/30" : "bg-card/85 opacity-90",
             )}
