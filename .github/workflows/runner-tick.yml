@@ -30,7 +30,12 @@ jobs:
             echo "RUNNER_TICK_SECRET or ISOBAR_URL isn't set; nothing to do."
             exit 0
           fi
-          curl --fail-with-body -sS -m 60 -X POST \
+          # This repository's run logs are public, so the reply (the bot's trades and risk state) stays out of them.
+          code=$(curl -sS -m 60 -o /dev/null -w "%{http_code}" -X POST \
             -H "Authorization: Bearer $SECRET" \
-            "${URL%/}/api/runner/tick"
-          echo
+            "${URL%/}/api/runner/tick") || code="no answer"
+          if [ "$code" != "200" ]; then
+            echo "The runner tick failed (HTTP $code). Its reason is in the app's server log."
+            exit 1
+          fi
+          echo "Runner tick done."

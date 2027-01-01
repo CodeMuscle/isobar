@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { hub } from "@/server/hub";
 import { kvStatus } from "@/server/kv";
-import { ownerPassphrase } from "@/server/owner";
+import { clientOf, ownerPassphrase, passphraseHeader, passphraseLocked, passphraseOk } from "@/server/owner";
 import { env } from "@/server/env";
 import { telegramStatus } from "@/server/telegram";
 import { aiStatus } from "@/server/ai-brief";
@@ -25,21 +25,38 @@ function keysSet() {
   };
 }
 
-/** Liveness plus feed and credit stats. Contains no secrets: the services report only whether they are set up. */
-export async function GET() {
+/**
+ * Liveness plus feed and credit stats, for anyone. Contains no secrets. With the owner passphrase it also says which
+ * keys are set (true or false, never a value), whether Telegram is set up and when the always-on runner last ran:
+ * setup details an outsider has no use for.
+ */
+export async function GET(request: Request) {
   await connection();
-  return Response.json({
-    ok: true,
-    time: Date.now(),
-    hub: hub().stats(),
-    telegram: telegramStatus(),
-    store: kvStatus(),
-    passphraseSet: Boolean(ownerPassphrase()),
-    runnerTickSet: Boolean(env().RUNNER_TICK_SECRET),
-    ai: aiStatus(),
-    // Which optional keys are set, true or false only: never a value.
-    keys: keysSet(),
-    // When the always-on runner last checked the market, and the gaps between its recent checks (minutes).
-    runner: await tickCadence().catch(() => null),
-  });
+  const given = passphraseHeader(request);
+  const client = clientOf(request);
+  const owner = given !== null && !passphraseLocked(Date.now(), client) && passphraseOk(given, client);
+  return Response.json(
+    {
+      ok: true,
+      time: Date.now(),
+      hub: hub().stats(),
+      store: kvStatus(),
+      passphraseSet: Boolean(ownerPassphrase()),
+      // The brief already names who writes it.
+      ai: aiStatus(),
+      ...(owner
+        ? {
+            owner: true,
+            // Long random passphrases are what make guessing hopeless; the Config page warns below 16 characters.
+            passphraseShort: (ownerPassphrase()?.length ?? 0) < 16,
+            telegram: telegramStatus(),
+            runnerTickSet: Boolean(env().RUNNER_TICK_SECRET),
+            keys: keysSet(),
+            // When the always-on runner last checked the market, and the gaps between its recent checks (minutes).
+            runner: await tickCadence().catch(() => null),
+          }
+        : {}),
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }
