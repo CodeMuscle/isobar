@@ -519,3 +519,32 @@ describe("weekly summary", () => {
     expect(s2.alerts.filter((a) => a.type === "summary")).toHaveLength(1);
   });
 });
+
+describe("cautious restart", () => {
+  it("trades at the owner's size factor", () => {
+    found.current = [setup()];
+    const half = applyConfig({ ...EMPTY_STATE, ticks: 1 }, cfg({ settings: { ...DEFAULT_SETTINGS, sizeFactor: 0.5 } }));
+    expect(tick(half).own.open[0].lots).toBe(0.25);
+  });
+
+  it("holds new trades at an account drawdown, and trades again once the owner starts a fresh high", () => {
+    found.current = [setup()];
+    // 12% below the old high of $50,000.
+    const account = { open: [], closed: [], baseBalance: 44_000, peak: 50_000 };
+    const held = tick(applyConfig({ ...EMPTY_STATE, ticks: 1 }, cfg({ account })));
+    expect(held.own.open).toHaveLength(0);
+    expect(held.lock?.reason).toMatch(/account drawdown/);
+    // A minute later the owner applies the restart: a fresh high at today's equity.
+    const at = NOW + 6e4;
+    const fresh = cfg({
+      account: { ...account, peak: 0 },
+      guardState: { ...DEFAULT_GUARD_STATE, peak: 44_000, peakFrom: { at, equity: 44_000 }, resetAt: at },
+      pushedAt: at,
+    });
+    // The held setup was dealt with while locked and isn't traded late; the next one is.
+    found.current = [setup({ id: "S&D:2" })];
+    const s = tick(applyConfig(held, fresh), flat(), NOW + 12e4);
+    expect(s.lock).toBeNull();
+    expect(s.own.open).toHaveLength(1);
+  });
+});

@@ -16,8 +16,17 @@ export const settingsSchema = z.object({
   maxTrades: z.number().int().positive().max(50),
   /** The account's P&L counts trades closed from this moment (IST midnight) once it has passed. */
   pnlFrom: z.number().optional(),
+  /**
+   * The bots' trade size as a share of normal, set by the owner (a restart plan uses 0.5): fixed-lot trades and the
+   * desk plans' risk both scale by it. Left out, full size.
+   */
+  sizeFactor: z.number().min(0.1).max(1).optional(),
 });
 export type Settings = z.infer<typeof settingsSchema>;
+/** A bot's lot size at the owner's size factor: at least 0.01, in steps of 0.01. */
+export const scaledLots = (lots: number, factor: number | undefined) =>
+  Math.max(0.01, Math.round(lots * (factor ?? 1) * 100) / 100);
+
 export const DEFAULT_SETTINGS: Settings = { startBalance: 50_000, riskPct: 0.5, targetRR: 3, maxTrades: 3 };
 
 export const SESSION_KEYS = ["asian", "london", "newyork", "between"] as const;
@@ -88,6 +97,11 @@ export const guardStateSchema = z.object({
     .default(null),
   /** When the lock was last reset by hand, on any device: a lock set at or before this is a stale copy. */
   resetAt: z.number().default(0),
+  /**
+   * The account drawdown counts from here: the owner started a fresh high at this moment and equity. Closed
+   * trades before it no longer set the peak.
+   */
+  peakFrom: z.object({ at: z.number(), equity: z.number() }).nullable().default(null),
 });
 export type GuardState = z.infer<typeof guardStateSchema>;
 export const DEFAULT_GUARD_STATE: GuardState = {
@@ -98,6 +112,7 @@ export const DEFAULT_GUARD_STATE: GuardState = {
   peak: null,
   dayMarks: null,
   resetAt: 0,
+  peakFrom: null,
 };
 
 /** The last 5M close at or before the IST day's start, or null when the bars don't reach back that far. */
@@ -208,12 +223,14 @@ export function summarize(
   let consecutiveLosses = 0;
   for (let i = closed.length - 1; i >= 0 && closed[i].closedAt >= streakFrom && closed[i].pnl < 0; i--)
     consecutiveLosses++;
-  // Peak equity: the best closed balance so far, or the tracked live peak, whichever is higher.
+  // Peak equity: the best closed balance so far, or the tracked live peak, whichever is higher. After a fresh
+  // start of the high, only what came after it counts.
+  const peakFrom = guardState?.peakFrom ?? null;
   let run = settings.startBalance;
-  let peak = run;
+  let peak = peakFrom ? peakFrom.equity : run;
   for (const c of closed) {
     run += c.pnl;
-    peak = Math.max(peak, run);
+    if (!peakFrom || c.closedAt > peakFrom.at) peak = Math.max(peak, run);
   }
   peak = Math.max(peak, guardState?.peak ?? 0, equity);
   return {

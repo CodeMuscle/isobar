@@ -45,6 +45,12 @@ export function sharesMove(x: PlanSetup, open: Held[]): string | null {
   return open.some((p) => p.strategy === partner && p.side === side && p.symbol === "XAUUSD") ? partner : null;
 }
 
+/** The plans' rules at the owner's size factor: their risk a trade scales by it. */
+export const scaledRisk = (rules: PlanRules, factor: number | undefined): PlanRules =>
+  factor === undefined || factor === 1
+    ? rules
+    : { ...rules, riskPct: Math.round(rules.riskPct * factor * 1000) / 1000 };
+
 /**
  * The checks a desk plan's setup passes before it may open, after the runner's own (switched off, daily rule,
  * schedule, risk lock): no entries around US CPI, NFP and FOMC, and a size that risks the set share of the account
