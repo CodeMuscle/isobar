@@ -15,6 +15,7 @@ import {
   type ISeriesApi,
   type UTCTimestamp,
 } from "lightweight-charts";
+import { AlertOverlay, isAlertSymbol } from "@/components/trades/chart-alerts";
 import { TradeOverlay, type ChartTrades } from "@/components/trades/chart-trades";
 import { useChartColors } from "@/hooks/use-theme";
 import { drawnOf, feedMode, NOTHING_DRAWN } from "@/lib/candles";
@@ -77,6 +78,8 @@ interface Props {
   label?: string;
   /** Open trades to draw and manage on the chart (from useChartTrades). */
   trades?: ChartTrades;
+  /** Show this symbol's price alerts on the chart, to set, move and remove there. */
+  alertSymbol?: string;
 }
 
 export function CandleChart({
@@ -90,6 +93,7 @@ export function CandleChart({
   heightClass = "h-[460px] @max-[640px]:h-[320px]",
   label = "Candlestick chart",
   trades,
+  alertSymbol,
 }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
@@ -255,6 +259,16 @@ export function CandleChart({
         aria-label={label}
       />
       {trades && <TradeOverlay chart={chart} series={series} version={seriesKey} ct={trades} />}
+      {alertSymbol && isAlertSymbol(alertSymbol) && (
+        <AlertOverlay
+          chart={chart}
+          series={series}
+          version={seriesKey}
+          symbol={alertSymbol}
+          price={candles.at(-1)?.close ?? null}
+          decimals={decimals}
+        />
+      )}
     </div>
   );
 }

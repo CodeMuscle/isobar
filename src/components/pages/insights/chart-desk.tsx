@@ -150,6 +150,7 @@ export function ChartDesk() {
               heightClass="h-[440px] @max-[640px]:h-[300px]"
               label="Gold 5-minute chart with open trades, armed and draft order lines"
               trades={ct}
+              alertSymbol="XAUUSD"
             />
           ) : (
             <Empty>Waiting for 5M gold bars…</Empty>

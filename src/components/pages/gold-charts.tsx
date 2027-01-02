@@ -19,6 +19,7 @@ import {
 import { z } from "zod";
 import { Chip, Page, PageHeader, Panel, Seg } from "@/components/shell/page";
 import { LivePrice } from "@/components/shell/live-price";
+import { AlertOverlay } from "@/components/trades/chart-alerts";
 import { OverlayToggles } from "@/components/shell/overlay-toggles";
 import { useChartColors } from "@/hooks/use-theme";
 import { chartFont, type ChartColors } from "@/lib/theme";
@@ -642,6 +643,14 @@ function Chart({
         aria-label="XAUUSD candlestick chart with indicators"
       />
       <TradeOverlay chart={chart} series={main} version={layoutKey} ct={ct} />
+      <AlertOverlay
+        chart={chart}
+        series={main}
+        version={layoutKey}
+        symbol="XAUUSD"
+        price={candles.at(-1)?.close ?? null}
+        decimals={2}
+      />
     </div>
   );
 }

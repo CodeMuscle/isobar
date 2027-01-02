@@ -174,6 +174,9 @@ export function markTelegram(id: string, tg: "sent" | "failed") {
 
 // ---------- price alerts ----------
 
+/** An alert set above the price fires when it rises to it; one below, when it falls to it. */
+export const alertDirection = (level: number, now: number): "above" | "below" => (level >= now ? "above" : "below");
+
 const priceAlert = z.object({
   id: z.string(),
   symbol: z.enum(["XAUUSD", "BTCUSD", "WTOIL", "USTEC"]),
@@ -194,6 +197,16 @@ export function addPriceAlert(a: Omit<PriceAlert, "id" | "createdAt">): PriceAle
   return item;
 }
 export const removePriceAlert = (id: string) => priceAlertsStore.set((list) => list.filter((a) => a.id !== id));
+/** Moves a waiting alert to a new level; which way it fires follows from where the price is now. */
+export function movePriceAlert(id: string, price: number, now: number | null) {
+  priceAlertsStore.set((list) =>
+    list.map((a) =>
+      a.id === id && !a.firedAt
+        ? { ...a, price, direction: now === null ? a.direction : alertDirection(price, now) }
+        : a,
+    ),
+  );
+}
 
 // ---------- execution log ----------
 

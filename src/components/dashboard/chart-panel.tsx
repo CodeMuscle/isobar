@@ -203,6 +203,7 @@ export function ChartPanel() {
             onHover={(i) => setHover({ key, i })}
             dimmed={!isUsable(chartState)}
             levels={shownLevels}
+            alertSymbol={sym}
           />
           {candles.length === 0 && (
             <div className="text-muted-foreground absolute inset-0 grid place-items-center text-center text-sm">
