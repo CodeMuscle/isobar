@@ -220,6 +220,16 @@ The **Live trades** panel beside the chart lists each trade with its strategy, l
 
 Every change is checked against the live price (a long's stop below it, its target above it) and logged. A change to a trade the always-on runner opened is stamped and sent to the server, which takes it on its next tick; the newer change wins on every device.
 
+### Price alerts on the chart
+
+**Gold charts**, the home chart, **Chart desk** and **Open positions** draw every waiting price alert as an amber dotted line with a handle (↑ waits for a rise to the level, ↓ for a fall).
+
+- **Set one:** press **+ Alert** at the chart's top right, then tap the chart at the price to watch (Esc or **Cancel** to stop). Above the price it waits for a rise, below for a fall.
+- **Move one:** drag its handle, or focus it and use the arrow keys (0.10 a press, Shift for 1.00). Moving it across the price flips which way it waits.
+- **Remove one:** the **×** beside the handle.
+
+Alerts set by the agent or elsewhere show on the chart too. An alert fires once, in the Alert center and on Telegram if that is on, and never trades.
+
 ## Strategy runner and report
 
 The **strategy runner** trades gold on the paper account with every scanner strategy on its own, while Isobar is open in a browser tab, or on the server with no tab open (see [Always-on runner](#always-on-runner)):

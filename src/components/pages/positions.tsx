@@ -394,6 +394,7 @@ function TradesChart({ ct }: { ct: ReturnType<typeof useChartTrades> }) {
             heightClass="h-[420px] @max-[640px]:h-[320px]"
             label="Gold chart with the open trades' entry, stop-loss and take-profit lines"
             trades={ct}
+            alertSymbol="XAUUSD"
           />
         ) : (
           <Loading label="Loading gold bars…" />
