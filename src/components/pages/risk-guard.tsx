@@ -6,6 +6,7 @@ import { botStore, guardStateStore, guardStore, logBot, pushAlert, useAccount } 
 import { useCalendar } from "@/hooks/use-calendar";
 import { useMarketStream } from "@/hooks/market-stream";
 import { resetRiskLock } from "@/hooks/use-server-runner";
+import { DrawdownPanel } from "./drawdown-panel";
 import { executeClose } from "@/hooks/use-trading";
 import { deskStore } from "@/hooks/use-desk";
 import {
@@ -186,6 +187,7 @@ export function RiskGuard() {
         </Panel>
       </div>
 
+      <DrawdownPanel />
       <GuardSettings guard={guard} onSave={setGuard} />
       <TradeRulesPanel guard={guard} onSave={setGuard} />
     </Page>

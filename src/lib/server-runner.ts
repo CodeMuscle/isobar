@@ -23,6 +23,7 @@ import {
   type GuardState,
   dailyLockExpired,
   lockClears,
+  scaledLots,
 } from "./account";
 import { deskSchema, validateLevels, type ClosedTrade, type Desk, type Position } from "./desk";
 import { DRIFT_REPEAT_TRADES, driftOf, driftText } from "./drift";
@@ -32,7 +33,7 @@ import { schedulesSchema, scheduleBlockFor, signalSchema, type SignalEvent } fro
 import { instrumentMeta } from "./instruments";
 import { NOTIFY_CATEGORIES, NOTIFY_SEVERITIES } from "./notify";
 import { channelStop, managePlan, managedPnl } from "./plan-manage";
-import { barsSchema, isPlanSetup, planGate } from "./plan-runner";
+import { barsSchema, isPlanSetup, planGate, scaledRisk } from "./plan-runner";
 import { RUNNER_ORIGIN, runnerSetups, stillValid, strategyDay } from "./runner";
 import { channelLevel, DEFAULT_PLAN_RULES, mergeBars, planRulesSchema, planSetups } from "./strategies/desk-plans";
 import { dailyTrend } from "./strategies/indicators";
@@ -504,13 +505,17 @@ export function serverTick(prev: ServerState, input: TickInput): ServerState {
       continue;
     }
     const px = price!;
-    const gate = plan ? planGate(plan, rules, plans?.events ?? [], now, sum.balance, px, desk.open) : null;
+    // The owner's size factor (a restart plan's half size) scales the plans' risk and the fixed lot alike.
+    const factor = cfg.settings.sizeFactor;
+    const gate = plan
+      ? planGate(plan, scaledRisk(rules, factor), plans?.events ?? [], now, sum.balance, px, desk.open)
+      : null;
     if (gate && !gate.ok) {
       log("info", `${x.strategy}: ${word} setup skipped. ${gate.why}.`);
       sig(x, "skipped", gate.why);
       continue;
     }
-    const lots = gate?.ok ? gate.lots : PAPER_LOTS;
+    const lots = gate?.ok ? gate.lots : scaledLots(PAPER_LOTS, factor);
     const refuse =
       validateLevels(side, px, x.stop, x.target) ??
       ruleBlock(
@@ -599,7 +604,13 @@ export function applyConfig(prev: ServerState, cfg: RunnerConfig): ServerState {
 }
 
 /** The account copy a browser sends: open trades, recent closed ones, and the balance and peak from the rest. */
-export function compactAccount(desk: Desk, startBalance: number, pnlFrom: number | undefined, now: number) {
+export function compactAccount(
+  desk: Desk,
+  startBalance: number,
+  pnlFrom: number | undefined,
+  now: number,
+  peakFrom: { at: number } | null = null,
+) {
   const counted = desk.closed
     .filter((c) => pnlFrom === undefined || now < pnlFrom || c.closedAt >= pnlFrom)
     .sort((a, b) => a.closedAt - b.closedAt);
@@ -609,10 +620,12 @@ export function compactAccount(desk: Desk, startBalance: number, pnlFrom: number
     Math.max(0, counted.length - 50),
   );
   let base = startBalance;
-  let peak = startBalance;
+  // After a fresh high the peak is what came since; the device sends that high itself with the guard state.
+  let peak = peakFrom ? 0 : startBalance;
   for (const c of counted.slice(0, recentFrom)) {
     base += c.pnl;
-    peak = Math.max(peak, base);
+    // A fresh high started by the owner leaves older trades out of the peak.
+    if (!peakFrom || c.closedAt > peakFrom.at) peak = Math.max(peak, base);
   }
   return { open: desk.open, closed: counted.slice(recentFrom), baseBalance: base, peak };
 }

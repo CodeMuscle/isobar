@@ -1,9 +1,10 @@
 "use client";
 
 import { z } from "zod";
-import { summarize } from "@/lib/account";
+import { scaledLots, summarize } from "@/lib/account";
+import { PAPER_LOTS } from "@/lib/sequence";
 import { formatNumber } from "@/lib/format";
-import { barsSchema, isPlanSetup, planGate } from "@/lib/plan-runner";
+import { barsSchema, isPlanSetup, planGate, scaledRisk } from "@/lib/plan-runner";
 import { firstStartDay, RUNNER_LAUNCH, RUNNER_ORIGIN, runnerSetups, stillValid, strategyDay } from "@/lib/runner";
 import {
   channelLevel,
@@ -263,11 +264,13 @@ export function runnerTick(input: {
       );
       continue;
     }
-    // A desk plan stays out around the big US releases and sizes the trade by risk.
+    // A desk plan stays out around the big US releases and sizes the trade by risk. The owner's size factor (a
+    // restart plan's half size) scales the plans' risk and the fixed lot alike.
+    const factor = settingsStore.get().sizeFactor;
     const gate = plan
       ? planGate(
           plan,
-          rules,
+          scaledRisk(rules, factor),
           input.plans?.events ?? [],
           now,
           summarize(deskStore.get(), settingsStore.get(), {}, now).balance,
@@ -294,7 +297,10 @@ export function runnerTick(input: {
       },
       snap,
       feed,
-      { ignoreSequence: true, ...(gate?.ok ? { lots: gate.lots, manage: gate.manage } : {}) },
+      {
+        ignoreSequence: true,
+        ...(gate?.ok ? { lots: gate.lots, manage: gate.manage } : { lots: scaledLots(PAPER_LOTS, factor) }),
+      },
     );
     sig(x, out.ok ? "opened" : "refused", out.ok ? "Opened" : out.error, out.ok ? out.position.id : undefined);
     if (!out.ok)
