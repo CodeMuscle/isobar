@@ -16,6 +16,8 @@ import {
   updateCardIn,
 } from "@/hooks/use-chats";
 import { deskStore } from "@/hooks/use-desk";
+import { speechSupported, useSpeech } from "@/hooks/use-speech";
+import { parseSpoken, useVoiceActions, type VoiceHooks } from "@/hooks/use-voice";
 import { errorOf, ownerFetch, useOwnerKey, writeOwnerKey } from "@/hooks/use-owner";
 import { executeClose, executeOpen } from "@/hooks/use-trading";
 import { AGENT_MAX_CHARS, TOOL_LABELS, type AgentProvider, type AgentReply, type AgentStreamEvent } from "@/lib/agent";
@@ -98,8 +100,14 @@ export function ChatThread({
   className,
   listClassName,
   initialAsk,
+  voice,
+  voiceHooks,
 }: {
   conversationId: string;
+  /** Something said to the floating assistant (a question to send), or a request to start listening. Acted on when `n` changes. */
+  voice?: { n: number; text?: string; listen?: boolean };
+  /** What "new chat" and "close" do where this thread is shown. */
+  voiceHooks?: VoiceHooks;
   /** A question to send by itself when the conversation is new. */
   initialAsk?: string;
   ownerKey: string;
@@ -214,6 +222,36 @@ export function ChatThread({
     setBusy(false);
   };
 
+  // Push to talk: the words show in the box as they're heard; the phrase runs the moment it's final.
+  const runVoice = useVoiceActions();
+  const [heard, setHeard] = useState("");
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const [canSpeak, setCanSpeak] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setCanSpeak(speechSupported()), 0);
+    return () => clearTimeout(t);
+  }, []);
+  const spoken = (text: string) => {
+    const cmd = parseSpoken(text);
+    if (!cmd) return;
+    const done = runVoice(cmd, voiceHooks);
+    if (done === false) {
+      setVoiceNote(null);
+      if (cmd.kind === "ask") void send(cmd.text);
+    } else setVoiceNote(done);
+  };
+  const speech = useSpeech({ onFinal: spoken, onInterim: setHeard });
+  useEffect(() => {
+    if (!voice?.n) return;
+    const t = setTimeout(() => {
+      if (voice.text) spoken(voice.text);
+      else if (voice.listen) speech.start();
+    }, 0);
+    return () => clearTimeout(t);
+    // Only when something new is said to the floating assistant.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voice?.n]);
+
   // A trade conversation opens with a summary of the trade; a pill's question is sent as it opens. Once each.
   useEffect(() => {
     const first = convo?.kind === "trade" ? TRADE_SUMMARY_ASK : initialAsk;
@@ -292,7 +330,8 @@ export function ChatThread({
           id={`ask-${conversationId}`}
           rows={2}
           maxLength={AGENT_MAX_CHARS}
-          value={draft}
+          value={speech.listening && heard ? heard : draft}
+          readOnly={speech.listening}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -309,9 +348,43 @@ export function ChatThread({
           }
           className="bg-background focus-visible:border-ring min-h-11 min-w-0 flex-1 resize-none rounded-lg border px-3 py-2.5 text-sm outline-none"
         />
+        {canSpeak && (
+          <button
+            type="button"
+            aria-pressed={speech.listening}
+            aria-label={speech.listening ? "Stop listening" : "Speak (Alt+V)"}
+            title={speech.listening ? "Stop listening" : "Speak (Alt+V)"}
+            data-testid="mic"
+            onClick={() => (speech.listening ? speech.stop() : speech.start())}
+            className={cn(
+              "grid size-11 flex-none place-items-center rounded-lg border",
+              speech.listening ? "bg-primary text-primary-foreground border-transparent" : "hover:bg-accent",
+            )}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              className={cn("size-5 fill-none stroke-current", speech.listening && "motion-safe:animate-pulse")}
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="9" y="3" width="6" height="11" rx="3" />
+              <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+            </svg>
+          </button>
+        )}
         <button type="submit" className={primary} disabled={busy || !draft.trim()}>
           Send
         </button>
+        {(speech.error || voiceNote || speech.listening) && (
+          <p role="status" className="text-muted-foreground m-0 w-full text-xs" data-testid="voice-status">
+            {speech.error ??
+              (speech.listening
+                ? "Listening… say a question, or “open positions”, “dark mode”, “new chat”."
+                : voiceNote)}
+          </p>
+        )}
         {providers.length > 1 && (
           <label className="text-muted-foreground flex w-full items-center gap-2 text-xs">
             Answer with
