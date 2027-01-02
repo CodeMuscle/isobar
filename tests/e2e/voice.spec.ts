@@ -69,6 +69,8 @@ test.beforeEach(async ({ page }) => {
 
 test("Alt+V opens the assistant listening, and a spoken page name opens that page without the AI", async ({ page }) => {
   await page.evaluate(() => (window as unknown as { __say: string[] }).__say.push("open positions"));
+  // The shortcut is attached once the page has checked for speech recognition.
+  await expect(page.getByRole("button", { name: "Open AI assistant" })).toHaveAttribute("aria-keyshortcuts", "Alt+V");
   await page.keyboard.press("Alt+KeyV");
   await expect(page.getByRole("dialog", { name: "AI assistant" })).toBeVisible();
   await expect(page).toHaveURL(/\/positions$/);
