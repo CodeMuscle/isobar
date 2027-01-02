@@ -42,6 +42,7 @@ const ROUTES = [
   "/backtest",
   "/journal",
   "/discipline",
+  "/weekly-review",
   "/settings",
   "/config",
 ];

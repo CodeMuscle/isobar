@@ -37,6 +37,7 @@ const ALIASES: Record<string, string[]> = {
   "/strategy-report": ["strategy report", "report", "runner"],
   "/backtest": ["backtest", "replay"],
   "/settings": ["settings", "preferences"],
+  "/weekly-review": ["weekly review", "week review", "review", "my week", "this week"],
   "/config": ["keys", "config", "configuration"],
 };
 

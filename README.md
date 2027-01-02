@@ -209,6 +209,16 @@ Conversations stay in your browser and are not synced. Each question sends the r
 
 On wide screens the sidebar can be collapsed to icons (the **Collapse** button at its foot); the choice is kept per device. Phones and tablets keep the slide-out menu.
 
+## Weekly review
+
+**Performance → Weekly review** shows one IST week (Monday to Sunday) of closed paper trades at a time; ‹ and › step through the weeks since your first trade.
+
+- Trades closed and won, net in dollars and R, and the balance from the week's start.
+- The closed balance through the week, and each day's result.
+- **Rules kept or broken**: the Discipline page's measures (trade rules, sessions, widened stops, over-cap days, quick re-entries, stacked positions, losing runs) for that week alone, with the trades behind each one.
+- The best and worst three trades, each opening its trade conversation, and results by strategy or source.
+- **Notes for this week**: a box that keeps its own notes for each week, saved on this device as you type.
+
 ## Trades on the chart
 
 **Gold charts**, **Chart desk** and **Open positions** draw every open gold trade (yours and the bot's) on the chart: its entry with a label giving the side, size, live result in dollars and R and, for the trade you pick, its strategy; its stop-loss and take-profit; and TP1 to TP3 for the picked trade. The price scale widens to keep the picked trade's stop and target in view.
