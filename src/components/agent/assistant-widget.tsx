@@ -5,6 +5,9 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { chatsStore, getConversation, newConversation } from "@/hooks/use-chats";
 import { localStore } from "@/hooks/use-local";
+import { speechSupported, useSpeech } from "@/hooks/use-speech";
+import { parseSpoken, useVoiceActions, voiceStore } from "@/hooks/use-voice";
+import { WAKE } from "@/lib/voice";
 import { cn } from "@/lib/utils";
 import { z } from "zod";
 import { AgentGate, ChatThread } from "./chat-thread";
@@ -66,6 +69,72 @@ export function AssistantWidget() {
   const [ask, setAsk] = useState<{ id: string; text: string } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const hidden = pathname.startsWith("/agent");
+  const [voice, setVoice] = useState<{ n: number; text?: string; listen?: boolean } | undefined>(undefined);
+  const [voicePrefs, setVoicePrefs] = voiceStore.use();
+  const [canSpeak, setCanSpeak] = useState(false);
+  const runVoice = useVoiceActions();
+  const hold = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const held = useRef(false);
+  useEffect(() => {
+    const t = setTimeout(() => setCanSpeak(speechSupported()), 0);
+    return () => clearTimeout(t);
+  }, []);
+
+  /** Opens the assistant and either starts listening or hands it what was said. */
+  const talk = (text?: string) => {
+    setPill(null);
+    setOpen(true);
+    const c = chatsStore.get().current;
+    if (!c || getConversation(c)?.kind !== "general") newConversation("general");
+    setVoice((v) => ({ n: (v?.n ?? 0) + 1, ...(text ? { text } : { listen: true }) }));
+  };
+
+  // Alt+V anywhere opens the assistant listening.
+  useEffect(() => {
+    if (hidden || !canSpeak) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyV") {
+        e.preventDefault();
+        talk();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [hidden, canSpeak]);
+
+  // Hands-free: listens for "Hey Isobar" while the tab is open and shown, only once the owner turns it on.
+  const wake = useSpeech({
+    continuous: true,
+    onFinal: (said) => {
+      if (!WAKE.test(said)) return;
+      const rest = said.replace(WAKE, "").trim();
+      if (!rest) return talk();
+      const cmd = parseSpoken(rest);
+      if (!cmd) return;
+      if (cmd.kind === "ask") return talk(cmd.text);
+      runVoice(cmd, { close: () => setOpen(false), newChat: () => newConversation("general") });
+    },
+  });
+  const wakeOn = voicePrefs.wake && canSpeak && !hidden;
+  useEffect(() => {
+    if (!wakeOn) return;
+    let on = false;
+    const sync = () => {
+      const want = document.visibilityState === "visible";
+      if (want && !on) wake.start();
+      if (!want && on) wake.stop();
+      on = want;
+    };
+    const t = setTimeout(sync, 0);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("visibilitychange", sync);
+      wake.stop();
+    };
+    // start and stop are stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wakeOn]);
 
   // The pill: one idle timer, restarted by scrolling and clicking, and one timer to hide it again.
   useEffect(() => {
@@ -170,6 +239,14 @@ export function AssistantWidget() {
                     providers={providers}
                     prompts={asksFor(pathname)}
                     initialAsk={ask?.id === chats.current ? ask.text : undefined}
+                    voice={voice}
+                    voiceHooks={{
+                      newChat: () => newConversation("general"),
+                      close: () => {
+                        setOpen(false);
+                        button.current?.focus();
+                      },
+                    }}
                     className="min-h-0 flex-1"
                   />
                 ) : null
@@ -185,6 +262,23 @@ export function AssistantWidget() {
             />
             Suggest questions now and then
           </label>
+          {canSpeak && (
+            <label className="text-muted-foreground flex items-start gap-2 border-t px-4 py-2 text-xs">
+              <input
+                type="checkbox"
+                checked={voicePrefs.wake}
+                onChange={(e) => setVoicePrefs({ wake: e.target.checked })}
+                className="mt-px size-4 shrink-0"
+                data-testid="wake-toggle"
+              />
+              <span>
+                Listen for “Hey Isobar” while this tab is open
+                {voicePrefs.wake && wake.listening ? " · listening" : ""}. The browser sends what the microphone hears
+                to its speech service (Google, in Chrome) the whole time this is on.
+                {wake.error ? ` ${wake.error}` : ""}
+              </span>
+            </label>
+          )}
         </div>
       )}
       <div className="flex items-center gap-2">
@@ -220,9 +314,27 @@ export function AssistantWidget() {
           type="button"
           aria-expanded={open}
           aria-label={open ? "Close AI assistant" : "Open AI assistant"}
-          onClick={() => (open ? setOpen(false) : openWith())}
+          title={open ? undefined : canSpeak ? "AI assistant · hold or press Alt+V to speak" : "AI assistant"}
+          aria-keyshortcuts={canSpeak ? "Alt+V" : undefined}
+          onClick={() => {
+            if (held.current) return void (held.current = false);
+            if (open) setOpen(false);
+            else openWith();
+          }}
+          // Press and hold to speak.
+          onPointerDown={() => {
+            if (!canSpeak || open) return;
+            hold.current = setTimeout(() => {
+              held.current = true;
+              talk();
+            }, 450);
+          }}
+          onPointerUp={() => hold.current && clearTimeout(hold.current)}
+          onPointerLeave={() => hold.current && clearTimeout(hold.current)}
+          onContextMenu={(e) => canSpeak && e.preventDefault()}
           className={cn(
-            "bg-primary text-primary-foreground shadow-pop pointer-events-auto grid size-12 place-items-center rounded-full transition-transform hover:scale-105 motion-reduce:transition-none",
+            "bg-primary text-primary-foreground shadow-pop pointer-events-auto grid size-12 place-items-center rounded-full transition-transform select-none [-webkit-touch-callout:none] hover:scale-105 motion-reduce:transition-none",
+            wakeOn && wake.listening && "ring-primary/40 ring-4",
           )}
         >
           <svg
